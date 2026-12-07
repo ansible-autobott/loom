@@ -57,5 +57,8 @@ never `/rpc`.
 2. `make run` starts the dev server at `/transmission/web/`. It proxies the RPC to
    `TRANSMISSION_URL` (default `http://localhost:9091`) and adds Basic auth from
    `TRANSMISSION_USER` and `TRANSMISSION_PASSWORD`. Use `HOST=0.0.0.0` to reach it from a phone.
+
+   For a daemon behind a reverse proxy or an SSO login, open a tunnel yourself
+   (`ssh -L 9091:127.0.0.1:9091 myserver`), then run `make run` as usual.
 3. `make test` type-checks and runs the tests.
 4. `make build` writes `dist/`.
