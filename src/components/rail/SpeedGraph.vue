@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import RailSection from '@/components/shell/RailSection.vue'
 import { useSession } from '@/composables/useSession'
 import { useSessionStats } from '@/composables/useSessionStats'
 import { SPEED_HISTORY_SECONDS, speedSamples } from '@/composables/useSpeedHistory'
@@ -68,47 +67,45 @@ const up = computed(() => formatSpeed(stats.value?.upload_speed ?? 0))
 </script>
 
 <template>
-    <RailSection title="Speed" storage-key="speed">
-        <div class="speed-graph">
-            <svg
-                :viewBox="`0 0 ${W} ${H}`"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label="Download and upload speed over the last 5 minutes"
-            >
-                <g class="series-up" :class="upClass">
-                    <path class="area" :d="paths.up.area" />
-                    <path class="line" :d="paths.up.line" />
-                </g>
-                <g class="series-down" :class="downClass">
-                    <path class="area" :d="paths.down.area" />
-                    <path class="line" :d="paths.down.line" />
-                </g>
-                <line
-                    v-if="limits.up !== null"
-                    class="limit limit-up"
-                    :class="upClass"
-                    x1="0"
-                    :x2="W"
-                    :y1="y(limits.up)"
-                    :y2="y(limits.up)"
-                />
-                <line
-                    v-if="limits.down !== null"
-                    class="limit limit-down"
-                    :class="downClass"
-                    x1="0"
-                    :x2="W"
-                    :y1="y(limits.down)"
-                    :y2="y(limits.down)"
-                />
-            </svg>
-            <div class="readout">
-                <span :class="downClass">↓ {{ down }}</span>
-                <span :class="upClass">↑ {{ up }}</span>
-            </div>
+    <div class="speed-graph">
+        <svg
+            :viewBox="`0 0 ${W} ${H}`"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Download and upload speed over the last 5 minutes"
+        >
+            <g class="series-up" :class="upClass">
+                <path class="area" :d="paths.up.area" />
+                <path class="line" :d="paths.up.line" />
+            </g>
+            <g class="series-down" :class="downClass">
+                <path class="area" :d="paths.down.area" />
+                <path class="line" :d="paths.down.line" />
+            </g>
+            <line
+                v-if="limits.up !== null"
+                class="limit limit-up"
+                :class="upClass"
+                x1="0"
+                :x2="W"
+                :y1="y(limits.up)"
+                :y2="y(limits.up)"
+            />
+            <line
+                v-if="limits.down !== null"
+                class="limit limit-down"
+                :class="downClass"
+                x1="0"
+                :x2="W"
+                :y1="y(limits.down)"
+                :y2="y(limits.down)"
+            />
+        </svg>
+        <div class="readout">
+            <span :class="downClass">↓ {{ down }}</span>
+            <span :class="upClass">↑ {{ up }}</span>
         </div>
-    </RailSection>
+    </div>
 </template>
 
 <style scoped lang="scss">

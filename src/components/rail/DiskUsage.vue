@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import RailSection from '@/components/shell/RailSection.vue'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { useSession } from '@/composables/useSession'
 import { formatBytes } from '@/lib/format'
@@ -22,19 +21,17 @@ const usedPercent = computed(() => {
 </script>
 
 <template>
-    <RailSection v-if="enabled && path" title="Disk usage" storage-key="disk">
-        <div class="disk-usage">
-            <p v-if="isError" class="disk-text">Disk usage unavailable</p>
-            <template v-else-if="space">
-                <p class="disk-text">
-                    {{ formatBytes(space.size_bytes) }} free of {{ formatBytes(space.total_size) }}
-                </p>
-                <div class="disk-bar" aria-hidden="true">
-                    <div class="disk-fill" :style="{ width: `${usedPercent}%` }" />
-                </div>
-            </template>
-        </div>
-    </RailSection>
+    <div v-if="enabled && path" class="disk-usage">
+        <p v-if="isError" class="disk-text">Disk usage unavailable</p>
+        <template v-else-if="space">
+            <p class="disk-text">
+                {{ formatBytes(space.size_bytes) }} free of {{ formatBytes(space.total_size) }}
+            </p>
+            <div class="disk-bar" aria-hidden="true">
+                <div class="disk-fill" :style="{ width: `${usedPercent}%` }" />
+            </div>
+        </template>
+    </div>
 </template>
 
 <style scoped lang="scss">

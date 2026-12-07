@@ -15,6 +15,7 @@ import DiskUsage from '../DiskUsage.vue'
 import FilterList from '../FilterList.vue'
 import LabelFilters from '../LabelFilters.vue'
 import PriorityFilters from '../PriorityFilters.vue'
+import RailStats from '../RailStats.vue'
 import SpeedGraph from '../SpeedGraph.vue'
 import TrackerFilters from '../TrackerFilters.vue'
 
@@ -246,5 +247,40 @@ describe('DiskUsage', () => {
         mocks.getFreeSpace.mockRejectedValue(new Error('nope'))
         await mountDisk()
         expect(wrapper.text()).toContain('Disk usage unavailable')
+    })
+})
+
+describe('RailStats', () => {
+    const seed = () => {
+        qc.setQueryData(queryKeys.session, session())
+        qc.setQueryData(queryKeys.stats, {
+            download_speed: 1500,
+            upload_speed: 500
+        } as SessionStats)
+    }
+
+    it('shows the graph, then the disk line, with no toggle', async () => {
+        seed()
+        mountWith(RailStats)
+        await flushPromises()
+        const panel = wrapper.find('.rail-stats')
+        const parts = Array.from(panel.element.children).map((c) => c.className)
+        expect(parts).toEqual(['speed-graph', 'disk-usage'])
+        expect(panel.find('.disk-usage').text()).toContain('400.00 GB free')
+        expect(panel.find('button[aria-expanded]').exists()).toBe(false)
+    })
+
+    it('shows only the graph when the disk pref is off', async () => {
+        const pinia = createPinia()
+        setActivePinia(pinia)
+        usePrefsStore().set('showDiskUsage', false)
+        seed()
+        wrapper = mount(RailStats, {
+            global: { plugins: [PrimeVue, pinia, [VueQueryPlugin, { queryClient: qc }] as never] }
+        })
+        await flushPromises()
+        const parts = Array.from(wrapper.find('.rail-stats').element.children)
+        expect(parts.map((c) => c.className)).toEqual(['speed-graph'])
+        expect(mocks.getFreeSpace).not.toHaveBeenCalled()
     })
 })
