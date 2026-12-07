@@ -4,6 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
+import Select from 'primevue/select'
 import ToastService from 'primevue/toastservice'
 import { createAppRouter } from '@/router'
 import { queryKeys } from '@/composables/queryKeys'
@@ -185,6 +186,13 @@ describe('TorrentsView', () => {
         expect(prefs.prefs.sortDirection).toBe('desc')
         await wrapper.find('#rail .sort-control button.sort-direction').trigger('click')
         expect(prefs.prefs.sortDirection).toBe('asc')
+
+        expect(prefs.prefs.sortColumn).toBe('progress')
+        const column = wrapper
+            .findAllComponents(Select)
+            .find((s) => s.classes('sort-column') && s.element.closest('#rail'))!
+        await column.vm.$emit('update:modelValue', 'name')
+        expect(prefs.prefs.sortColumn).toBe('name')
     })
 
     it('shows a loading state until the first list arrives', async () => {
