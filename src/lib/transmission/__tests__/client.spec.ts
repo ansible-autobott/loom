@@ -58,6 +58,26 @@ describe('transmission client', () => {
         expect(client.rpcVersion).toBe('6.0.0')
     })
 
+    // A new session id means the daemon restarted, and may have renumbered its torrents.
+    it('counts a new session id as a new session generation', async () => {
+        const { client } = setup([
+            conflict('6.0.0', 'abc'),
+            ok({}),
+            conflict('6.0.0', 'abc'),
+            ok({}),
+            conflict('6.0.0', 'xyz'),
+            ok({})
+        ])
+        expect(client.sessionGeneration).toBe(0)
+        await client.call('session_get')
+        // The first handshake is not a restart.
+        expect(client.sessionGeneration).toBe(0)
+        await client.call('session_get')
+        expect(client.sessionGeneration).toBe(0)
+        await client.call('session_get')
+        expect(client.sessionGeneration).toBe(1)
+    })
+
     it('fails after a second 409 in a row', async () => {
         const { client } = setup([conflict(), conflict()])
         await expect(client.call('session_get')).rejects.toMatchObject({

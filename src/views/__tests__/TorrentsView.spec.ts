@@ -6,9 +6,11 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import { createAppRouter } from '@/router'
+import { queryKeys } from '@/composables/queryKeys'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
+import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import TorrentsView from '../TorrentsView.vue'
 
@@ -16,7 +18,8 @@ const mocks = vi.hoisted(() => ({
     getTorrents: vi.fn(),
     getSession: vi.fn(),
     getSessionStats: vi.fn(),
-    setSession: vi.fn()
+    setSession: vi.fn(),
+    sessionGeneration: vi.fn()
 }))
 
 vi.mock('@/lib/api', async (importOriginal) => ({
@@ -24,7 +27,8 @@ vi.mock('@/lib/api', async (importOriginal) => ({
     getTorrents: mocks.getTorrents,
     getSession: mocks.getSession,
     getSessionStats: mocks.getSessionStats,
-    setSession: mocks.setSession
+    setSession: mocks.setSession,
+    sessionGeneration: mocks.sessionGeneration
 }))
 
 const TORRENTS: Torrent[] = [
@@ -76,7 +80,7 @@ async function mountView() {
     })
     mounted.push(wrapper)
     await flushPromises()
-    return wrapper
+    return Object.assign(wrapper, { queryClient })
 }
 
 const tableNames = (wrapper: VueWrapper) =>
@@ -91,6 +95,7 @@ describe('TorrentsView', () => {
         mocks.getSession.mockResolvedValue(SESSION)
         mocks.getSessionStats.mockResolvedValue({ download_speed: 1_200_000, upload_speed: 0 })
         mocks.setSession.mockResolvedValue(undefined)
+        mocks.sessionGeneration.mockReturnValue(0)
     })
     afterEach(() => {
         mounted.splice(0).forEach((w) => w.unmount())
@@ -176,5 +181,29 @@ describe('TorrentsView', () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
         await flushPromises()
         expect(document.body.textContent).toContain('Remove torrents')
+    })
+
+    // After a restart that renumbers inside the old id range, id 1 is another torrent: a kept
+    // selection or an open dialog would act on it.
+    it('drops the selection and closes the detail after a daemon restart', async () => {
+        const wrapper = await mountView()
+        const listView = useListViewStore()
+        listView.select([1, 2])
+        wrapper.findComponent(TorrentTable).vm.$emit('open', 1)
+        await flushPromises()
+        expect(wrapper.findComponent(TorrentDetailDialog).exists()).toBe(true)
+
+        const renumbered: Torrent[] = [
+            { id: 1, name: 'fedora-41.iso', status: TorrentStatus.Seed, percent_done: 1 },
+            { id: 2, name: 'mint-22.iso', status: TorrentStatus.Stopped, percent_done: 0 }
+        ]
+        mocks.getTorrents.mockResolvedValue({ torrents: renumbered, removed: [] })
+        mocks.sessionGeneration.mockReturnValue(1)
+        await wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+
+        expect(tableNames(wrapper).sort()).toEqual(['fedora-41.iso', 'mint-22.iso'])
+        expect(listView.selection.size).toBe(0)
+        expect(wrapper.findComponent(TorrentDetailDialog).exists()).toBe(false)
     })
 })

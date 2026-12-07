@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddButton from '@/components/topbar/AddButton.vue'
 import SettingsLink from '@/components/topbar/SettingsLink.vue'
 import SortControl from '@/components/topbar/SortControl.vue'
@@ -29,7 +29,7 @@ import { useListViewStore } from '@/stores/listView'
 // The torrent list: the table, its controls in the top bar and its filters in the rail. The table
 // sorts what it is given, so it gets the filtered list as it is. A failed load needs nothing here:
 // the shell shows the connection banner.
-const { torrents, isLoading } = useTorrentList()
+const { torrents, isLoading, sessionGeneration } = useTorrentList()
 const listView = useListViewStore()
 const { isMobile } = useBreakpoints()
 // Recorded here, not in the graph: the phone drawer unmounts the rail when it closes.
@@ -71,6 +71,13 @@ const selectedIds = computed(() => selectedTorrents.value.map((t) => t.id))
 function closeDialog() {
     openDialog.value = null
 }
+
+// After a daemon restart the ids may name other torrents: nothing chosen by id may stay chosen.
+// Add acts on no torrent, so it stays open.
+watch(sessionGeneration, () => {
+    listView.clearSelection()
+    if (openDialog.value !== 'add') openDialog.value = null
+})
 
 // Delete removes the selection, unless the key belongs to a field or a dialog.
 function onDelete(e: KeyboardEvent) {

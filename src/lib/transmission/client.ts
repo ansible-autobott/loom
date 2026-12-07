@@ -15,6 +15,9 @@ const VERSION_HEADER = 'X-Transmission-Rpc-Version'
 export interface TransmissionClient {
     call<T>(method: string, params?: Record<string, unknown>): Promise<T>
     readonly rpcVersion: string | null
+    // Goes up each time a 409 brings a session id other than the one held: the daemon restarted,
+    // and its torrent ids may now name other torrents.
+    readonly sessionGeneration: number
 }
 
 interface RpcBody {
@@ -42,6 +45,7 @@ export function createTransmissionClient(opts: {
     const http = axios.create({ adapter: opts.adapter, validateStatus: () => true })
     let sessionId: string | null = null
     let rpcVersion: string | null = null
+    let sessionGeneration = 0
     let unsupported: UnsupportedVersionError | null = null
     let nextId = 1
 
@@ -65,7 +69,9 @@ export function createTransmissionClient(opts: {
 
     function handleConflict(res: AxiosResponse) {
         const headers = AxiosHeaders.from(res.headers as RawAxiosHeaders)
-        sessionId = (headers.get(SESSION_HEADER) as string | undefined) ?? sessionId
+        const id = (headers.get(SESSION_HEADER) as string | undefined) ?? sessionId
+        if (sessionId !== null && id !== sessionId) sessionGeneration++
+        sessionId = id
         rpcVersion = (headers.get(VERSION_HEADER) as string | undefined) ?? null
         if (rpcVersion === null || !(major(rpcVersion) >= major(MIN_RPC_VERSION))) {
             unsupported = new UnsupportedVersionError(rpcVersion, MIN_RPC_VERSION)
@@ -76,6 +82,9 @@ export function createTransmissionClient(opts: {
     return {
         get rpcVersion() {
             return rpcVersion
+        },
+        get sessionGeneration() {
+            return sessionGeneration
         },
         async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
             if (unsupported) throw unsupported

@@ -8,11 +8,12 @@ import { usePrefsStore } from '@/stores/prefs'
 import { listFields } from '@/lib/columns'
 import { BUILTIN_DEFAULTS } from '@/lib/config'
 
-const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getTorrents: vi.fn(), sessionGeneration: vi.fn() }))
 
 vi.mock('@/lib/api', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/lib/api')>()),
-    getTorrents: mocks.getTorrents
+    getTorrents: mocks.getTorrents,
+    sessionGeneration: mocks.sessionGeneration
 }))
 
 const defaultFields = listFields(BUILTIN_DEFAULTS.columns.filter((c) => c.enabled).map((c) => c.id))
@@ -35,6 +36,8 @@ describe('useTorrentList', () => {
     beforeEach(() => {
         localStorage.clear()
         mocks.getTorrents.mockReset()
+        mocks.sessionGeneration.mockReset()
+        mocks.sessionGeneration.mockReturnValue(0)
         // The clock only moves when a test sets it, so polls are never more than 45 s apart.
         vi.useFakeTimers({ toFake: ['Date'] })
     })
@@ -126,6 +129,61 @@ describe('useTorrentList', () => {
         await poll(queryClient)
         expect(mocks.getTorrents.mock.calls[2][1]).toBeUndefined()
         expect(ids(result.torrents.value)).toEqual([99])
+    })
+
+    // A restart can renumber the torrents inside the old id range: no id is new, yet id 1 is now
+    // another torrent. The new session id is what gives it away.
+    it('refetches everything after a daemon restart that reuses the ids', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({
+                torrents: [
+                    { id: 1, name: 'a' },
+                    { id: 2, name: 'b' }
+                ]
+            })
+            .mockResolvedValueOnce({ torrents: [{ id: 1, name: 'x' }] })
+        const { result, queryClient } = await mountList()
+        expect(result.sessionGeneration.value).toBe(0)
+
+        // Another poll met the new session first.
+        mocks.sessionGeneration.mockReturnValue(1)
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[1][1]).toBeUndefined()
+        expect(result.torrents.value).toEqual([{ id: 1, name: 'x' }])
+        expect(result.sessionGeneration.value).toBe(1)
+    })
+
+    it('refetches everything at once when the restart shows up during a delta', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({
+                torrents: [
+                    { id: 1, name: 'a' },
+                    { id: 2, name: 'b' }
+                ]
+            })
+            .mockImplementationOnce(async () => {
+                // This very request met the new session.
+                mocks.sessionGeneration.mockReturnValue(1)
+                return { torrents: [{ id: 1, name: 'x' }], removed: [] }
+            })
+            .mockResolvedValueOnce({
+                torrents: [
+                    { id: 1, name: 'x' },
+                    { id: 2, name: 'y' }
+                ]
+            })
+        const { result, queryClient } = await mountList()
+
+        await poll(queryClient)
+        const calls = mocks.getTorrents.mock.calls
+        expect(calls).toHaveLength(3)
+        expect(calls[1][1]).toBe('recently_active')
+        expect(calls[2][1]).toBeUndefined()
+        expect(result.torrents.value).toEqual([
+            { id: 1, name: 'x' },
+            { id: 2, name: 'y' }
+        ])
+        expect(result.sessionGeneration.value).toBe(1)
     })
 
     // Transmission reports recently_active and removed for the last 60 s only. A longer gap

@@ -14,6 +14,11 @@ import type {
 export type TorrentAction =
     'torrent_start' | 'torrent_start_now' | 'torrent_stop' | 'torrent_verify' | 'torrent_reannounce'
 
+// Goes up when the daemon restarts; see TransmissionClient.sessionGeneration.
+export function sessionGeneration(): number {
+    return rpc.sessionGeneration
+}
+
 export async function getTorrents(
     fields: string[],
     ids?: TorrentId[] | 'recently_active'

@@ -1,6 +1,6 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, readonly, ref, type Ref } from 'vue'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
-import { getTorrents } from '@/lib/api'
+import { getTorrents, sessionGeneration } from '@/lib/api'
 import { listFields } from '@/lib/columns'
 import { mergeTorrents } from '@/lib/torrentMerge'
 import type { UiPrefs } from '@/lib/config'
@@ -24,6 +24,9 @@ interface ListState {
     lastSuccessAt: number
     // Consecutive failed fetches, read by useConnection.
     failures: Ref<number>
+    // The client's session generation the list was last fetched in. A new one means a restart,
+    // which may have renumbered the torrents: the ids held anywhere name other torrents now.
+    generation: Ref<number>
 }
 
 const states = new WeakMap<QueryClient, ListState>()
@@ -31,7 +34,13 @@ const states = new WeakMap<QueryClient, ListState>()
 function stateFor(qc: QueryClient): ListState {
     let state = states.get(qc)
     if (!state) {
-        state = { fields: '', full: false, lastSuccessAt: 0, failures: ref(0) }
+        state = {
+            fields: '',
+            full: false,
+            lastSuccessAt: 0,
+            failures: ref(0),
+            generation: ref(sessionGeneration())
+        }
         states.set(qc, state)
     }
     return state
@@ -42,8 +51,12 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
     const key = fields.join(',')
     const cached = qc.getQueryData<Torrent[]>(queryKeys.torrents)
     const sentAt = Date.now()
+    let generation = sessionGeneration()
     const full =
-        state.full || key !== state.fields || sentAt - state.lastSuccessAt > MAX_DELTA_GAP_MS
+        state.full ||
+        key !== state.fields ||
+        generation !== state.generation.value ||
+        sentAt - state.lastSuccessAt > MAX_DELTA_GAP_MS
     // Taken before the await, so a full refresh requested while this fetch runs is kept.
     state.full = false
     try {
@@ -59,6 +72,15 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
             if (torrents.some((t) => !known.has(t.id))) state.full = true
             list = mergeTorrents(cached, torrents, removed ?? [])
         }
+        // The daemon restarted while this fetch ran (its handshake, or another call's, met a new
+        // session). A delta from it would merge into rows of other torrents: fetch everything now.
+        // Once only: a session that changes on every call must not loop here.
+        if (sessionGeneration() !== generation) {
+            generation = sessionGeneration()
+            list = (await getTorrents(fields)).torrents
+            state.fields = key
+        }
+        state.generation.value = generation
         state.failures.value = 0
         state.lastSuccessAt = sentAt
         return list
@@ -93,8 +115,9 @@ export function torrentListQueryOptions(qc: QueryClient, store: ReturnType<typeo
 }
 
 export function useTorrentList() {
+    const qc = useQueryClient()
     const query = useQuery({
-        ...torrentListQueryOptions(useQueryClient(), usePrefsStore()),
+        ...torrentListQueryOptions(qc, usePrefsStore()),
         // A reader: it fetches only when there is no data yet; useServerPolling polls.
         refetchInterval: false,
         staleTime: Infinity
@@ -102,7 +125,9 @@ export function useTorrentList() {
     return {
         torrents: computed<Torrent[]>(() => query.data.value ?? []),
         isLoading: query.isLoading,
-        error: query.error
+        error: query.error,
+        // Changes when a daemon restart has been seen and the list refetched for it.
+        sessionGeneration: readonly(stateFor(qc).generation)
     }
 }
 
