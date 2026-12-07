@@ -11,6 +11,8 @@ import '@fontsource-variable/inter'
 import '@/assets/main.scss'
 
 import App from './App.vue'
+import { loadServerDefaults } from './lib/config'
+import { usePrefsStore } from './stores/prefs'
 
 // Async so startup steps that must finish before mount (Task 6) can be awaited without a
 // top-level await, which Vite's default build target rejects.
@@ -28,6 +30,7 @@ async function bootstrap() {
     app.use(ToastService)
     app.use(ConfirmationService)
     app.use(createPinia())
+    usePrefsStore().init(await loadServerDefaults())
 
     const queryClient = new QueryClient({
         defaultOptions: {
