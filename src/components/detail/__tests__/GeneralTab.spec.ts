@@ -51,6 +51,22 @@ function mountTab(torrent: Partial<Torrent> = {}) {
 
 const input = (id: string) => wrapper.get<HTMLInputElement>(`#${id}`)
 
+// A write the test settles by hand.
+function deferred() {
+    let resolve!: () => void
+    let reject!: (err: Error) => void
+    const promise = new Promise<void>((res, rej) => {
+        resolve = res
+        reject = rej
+    })
+    return { promise, resolve, reject }
+}
+
+async function edit(id: string, value: string) {
+    await input(id).setValue(value)
+    await input(id).trigger('blur')
+}
+
 describe('GeneralTab', () => {
     beforeEach(() => {
         mocks.setTorrents.mockReset()
@@ -104,10 +120,50 @@ describe('GeneralTab', () => {
     })
 
     it('restores the server value when the write fails', async () => {
-        mocks.setTorrents.mockRejectedValue(new Error('nope'))
+        const write = deferred()
+        mocks.setTorrents.mockReturnValue(write.promise)
         mountTab({ download_limited: true })
-        await input('limit-down').setValue('500')
-        await input('limit-down').trigger('blur')
+        await edit('limit-down', '500')
+        await flushPromises()
+        expect(input('limit-down').element.value).toBe('500')
+
+        write.reject(new Error('nope'))
+        await flushPromises()
+        expect(input('limit-down').element.value).toBe('100')
+    })
+
+    // Each write clears only what it wrote, however the writes overlap.
+    it('restores both controls when overlapping writes settle and the first fails', async () => {
+        const first = deferred()
+        const second = deferred()
+        mocks.setTorrents.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        mountTab({ download_limited: true, upload_limited: true })
+        await edit('limit-down', '500')
+        await edit('limit-up', '60')
+        expect(input('limit-down').element.value).toBe('500')
+        expect(input('limit-up').element.value).toBe('60')
+
+        first.reject(new Error('nope'))
+        second.resolve()
+        await flushPromises()
+        // No poll brought new data, so the server values are still the old ones.
+        expect(input('limit-down').element.value).toBe('100')
+        expect(input('limit-up').element.value).toBe('50')
+    })
+
+    it('keeps a later write of the same field shown when an earlier one settles', async () => {
+        const first = deferred()
+        const second = deferred()
+        mocks.setTorrents.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        mountTab({ download_limited: true })
+        await edit('limit-down', '500')
+        await edit('limit-down', '600')
+
+        first.reject(new Error('nope'))
+        await flushPromises()
+        expect(input('limit-down').element.value).toBe('600')
+
+        second.resolve()
         await flushPromises()
         expect(input('limit-down').element.value).toBe('100')
     })
@@ -131,6 +187,7 @@ describe('GeneralTab', () => {
     it('sends nothing when the current mode is selected again', async () => {
         mountTab()
         await wrapper.findAllComponents(Select)[0]!.vm.$emit('update:modelValue', 0)
+        await flushPromises()
         expect(mocks.setTorrents).not.toHaveBeenCalled()
     })
 

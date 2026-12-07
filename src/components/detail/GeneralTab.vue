@@ -57,14 +57,28 @@ watch(
     }
 )
 
+// The latest write of each field. Writes may overlap, and each one clears only its own entry:
+// an earlier write settling must not drop a later value.
+const writes: Partial<Record<SavedKey, number>> = {}
+let nextToken = 0
+
 function saveIfChanged<K extends SavedKey>(key: K, value: NonNullable<Torrent[K]>) {
     if (value === current(key)) return
+    const token = ++nextToken
+    writes[key] = token
     pending[key] = value
-    setTorrent.mutate(
-        { ids: [props.torrent.id], args: { [key]: value } },
-        // After the refetch the hook awaits, so the server value is what the control returns to.
-        { onSettled: () => delete pending[key] }
-    )
+    setTorrent
+        .mutateAsync({ ids: [props.torrent.id], args: { [key]: value } })
+        // The hook already toasts the error; this only keeps the rejection from being unhandled.
+        .catch(() => {})
+        // mutateAsync settles after the hook's onSettled, which awaits the invalidation of
+        // ['torrents']. That key is a prefix of this torrent's detail key, so the detail has been
+        // refetched by then and the server value is what the control returns to.
+        .finally(() => {
+            if (writes[key] !== token) return
+            delete writes[key]
+            delete pending[key]
+        })
 }
 
 const shown = (key: NumberKey) => drafts[key] ?? String(current(key) ?? '')
