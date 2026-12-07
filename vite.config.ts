@@ -1,6 +1,7 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import pkg from './package.json'
 
 // The dev server proxies Transmission's RPC endpoint and, when TRANSMISSION_USER is set, signs
 // requests in with Basic auth (production relies on the browser's own Basic auth prompt). A
@@ -8,11 +9,15 @@ import vue from '@vitejs/plugin-vue'
 const target = process.env.TRANSMISSION_URL ?? 'http://localhost:9091'
 const user = process.env.TRANSMISSION_USER
 const basic = user
-    ? 'Basic ' + Buffer.from(`${user}:${process.env.TRANSMISSION_PASSWORD ?? ''}`).toString('base64')
+    ? 'Basic ' +
+      Buffer.from(`${user}:${process.env.TRANSMISSION_PASSWORD ?? ''}`).toString('base64')
     : undefined
 
 export default defineConfig(({ command }) => ({
     plugins: [vue()],
+    define: {
+        'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version)
+    },
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./src', import.meta.url))
