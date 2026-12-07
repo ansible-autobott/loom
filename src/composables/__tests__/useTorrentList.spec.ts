@@ -17,7 +17,7 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 
 const defaultFields = listFields(BUILTIN_DEFAULTS.columns.filter((c) => c.enabled).map((c) => c.id))
 
-// A poll is driven by hand; the real refetchInterval never fires (setInterval is faked).
+// A poll is driven by hand: useTorrentList only reads, and no poller is mounted here.
 async function poll(queryClient: QueryClient) {
     await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
     await flushPromises()
@@ -35,7 +35,8 @@ describe('useTorrentList', () => {
     beforeEach(() => {
         localStorage.clear()
         mocks.getTorrents.mockReset()
-        vi.useFakeTimers({ toFake: ['setInterval'] })
+        // The clock only moves when a test sets it, so polls are never more than 45 s apart.
+        vi.useFakeTimers({ toFake: ['Date'] })
     })
     afterEach(() => {
         vi.useRealTimers()
@@ -125,6 +126,27 @@ describe('useTorrentList', () => {
         await poll(queryClient)
         expect(mocks.getTorrents.mock.calls[2][1]).toBeUndefined()
         expect(ids(result.torrents.value)).toEqual([99])
+    })
+
+    // Transmission reports recently_active and removed for the last 60 s only. A longer gap
+    // (hidden tab, suspend, a long poll interval) would leave stale and removed torrents behind.
+    it('refetches everything when the last successful poll is more than 45 s old', async () => {
+        const start = new Date('2026-12-07T10:00:00Z').getTime()
+        vi.setSystemTime(start)
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }, { id: 2 }] })
+            .mockResolvedValueOnce({ torrents: [], removed: [] })
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }] })
+        const { result, queryClient } = await mountList()
+
+        vi.setSystemTime(start + 45_000)
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[1][1]).toBe('recently_active')
+
+        vi.setSystemTime(start + 45_000 + 45_001)
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[2][1]).toBeUndefined()
+        expect(ids(result.torrents.value)).toEqual([1])
     })
 
     it('refetches everything after a failed poll', async () => {

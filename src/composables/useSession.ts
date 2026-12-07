@@ -5,11 +5,20 @@ import { errorMessage } from '@/lib/errors'
 import type { SessionSetArgs } from '@/lib/types'
 import { queryKeys } from './queryKeys'
 
+// Shared by the reader below and useServerPolling, the only observer that polls.
+export function sessionQueryOptions() {
+    return {
+        queryKey: queryKeys.session,
+        queryFn: () => getSession()
+    }
+}
+
 export function useSession() {
     return useQuery({
-        queryKey: queryKeys.session,
-        queryFn: () => getSession(),
-        refetchInterval: 30_000
+        ...sessionQueryOptions(),
+        // A reader: it fetches only when there is no data yet; useServerPolling polls.
+        refetchInterval: false,
+        staleTime: Infinity
     })
 }
 

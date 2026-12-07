@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import type { QueryClient } from '@tanstack/vue-query'
 import { withQuery } from '@/__tests__/withQuery'
@@ -29,10 +29,6 @@ describe('useConnection', () => {
     beforeEach(() => {
         localStorage.clear()
         mocks.getTorrents.mockReset()
-        vi.useFakeTimers({ toFake: ['setInterval'] })
-    })
-    afterEach(() => {
-        vi.useRealTimers()
     })
 
     it('reports lost after 3 failures and clears on success', async () => {

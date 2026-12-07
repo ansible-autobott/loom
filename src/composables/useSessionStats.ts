@@ -1,14 +1,20 @@
-import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { getSessionStats } from '@/lib/api'
-import { usePrefsStore } from '@/stores/prefs'
 import { queryKeys } from './queryKeys'
 
-export function useSessionStats() {
-    const store = usePrefsStore()
-    return useQuery({
+// Shared by the reader below and useServerPolling, the only observer that polls.
+export function sessionStatsQueryOptions() {
+    return {
         queryKey: queryKeys.stats,
-        queryFn: () => getSessionStats(),
-        refetchInterval: computed(() => store.prefs.pollIntervalMs)
+        queryFn: () => getSessionStats()
+    }
+}
+
+export function useSessionStats() {
+    return useQuery({
+        ...sessionStatsQueryOptions(),
+        // A reader: it fetches only when there is no data yet; useServerPolling polls.
+        refetchInterval: false,
+        staleTime: Infinity
     })
 }

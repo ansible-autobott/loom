@@ -7,6 +7,11 @@ import type { Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { queryKeys } from './queryKeys'
 
+// Transmission's recently_active and removed cover the last 60 s only. After a longer gap since
+// the last successful poll (hidden tab, suspend, a long poll interval) a delta would leave removed
+// and settled torrents stale, so the fetch is full. The margin covers clock and request time.
+const MAX_DELTA_GAP_MS = 45_000
+
 // What the delta protocol remembers between polls. It describes one cache, so it is kept per
 // QueryClient: a test's fresh client starts clean, and nothing leaks between clients.
 interface ListState {
@@ -14,6 +19,8 @@ interface ListState {
     fields: string
     // The next fetch must ask for every torrent.
     full: boolean
+    // When the last successful fetch was sent (ms since epoch).
+    lastSuccessAt: number
     // Consecutive failed fetches, read by useConnection.
     failures: Ref<number>
 }
@@ -23,7 +30,7 @@ const states = new WeakMap<QueryClient, ListState>()
 function stateFor(qc: QueryClient): ListState {
     let state = states.get(qc)
     if (!state) {
-        state = { fields: '', full: false, failures: ref(0) }
+        state = { fields: '', full: false, lastSuccessAt: 0, failures: ref(0) }
         states.set(qc, state)
     }
     return state
@@ -33,12 +40,16 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
     const state = stateFor(qc)
     const key = fields.join(',')
     const cached = qc.getQueryData<Torrent[]>(queryKeys.torrents)
+    const sentAt = Date.now()
+    const full =
+        state.full || key !== state.fields || sentAt - state.lastSuccessAt > MAX_DELTA_GAP_MS
+    // Taken before the await, so a full refresh requested while this fetch runs is kept.
+    state.full = false
     try {
         let list: Torrent[]
-        if (!cached || state.full || key !== state.fields) {
+        if (!cached || full) {
             list = (await getTorrents(fields)).torrents
             state.fields = key
-            state.full = false
         } else {
             const { torrents, removed } = await getTorrents(fields, 'recently_active')
             // An id the cache never saw means a torrent was added elsewhere or the daemon restarted
@@ -48,6 +59,7 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
             list = mergeTorrents(cached, torrents, removed ?? [])
         }
         state.failures.value = 0
+        state.lastSuccessAt = sentAt
         return list
     } catch (err) {
         state.failures.value++
@@ -57,21 +69,30 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
     }
 }
 
-export function useTorrentList() {
-    const qc = useQueryClient()
-    const store = usePrefsStore()
-    // The fields are read on every run instead of being part of the key, so turning a column on
-    // keeps the list on screen and only makes the next fetch a full one.
-    const query = useQuery({
+/**
+ * The list query's shared options. Only useServerPolling adds a refetchInterval; every other
+ * observer reads. The fields are read on every run instead of being part of the key, so turning a
+ * column on keeps the list on screen and only makes the next fetch a full one.
+ */
+export function torrentListQueryOptions(qc: QueryClient, store: ReturnType<typeof usePrefsStore>) {
+    return {
         queryKey: queryKeys.torrents,
         queryFn: () =>
             fetchList(
                 qc,
                 listFields(store.prefs.columns.filter((c) => c.enabled).map((c) => c.id))
             ),
-        refetchInterval: computed(() => store.prefs.pollIntervalMs),
         // The next poll is the retry.
         retry: 0
+    }
+}
+
+export function useTorrentList() {
+    const query = useQuery({
+        ...torrentListQueryOptions(useQueryClient(), usePrefsStore()),
+        // A reader: it fetches only when there is no data yet; useServerPolling polls.
+        refetchInterval: false,
+        staleTime: Infinity
     })
     return {
         torrents: computed<Torrent[]>(() => query.data.value ?? []),
