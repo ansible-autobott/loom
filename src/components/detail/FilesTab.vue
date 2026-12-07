@@ -45,20 +45,72 @@ interface Row {
     wanted: FileNode['wanted']
     priority: FileNode['priority']
 }
+// The extra row at the end of a folder whose children are only partly shown.
+interface MoreRow {
+    folderKey: string
+    hidden: number
+}
+
+// Each folder shows its first PAGE children; "Show more" raises its limit by PAGE. Every row mounts
+// a Checkbox and a Select, so a folder with thousands of files must not render them all.
+const PAGE = 200
+const limits = ref<Record<string, number>>({})
+const limitOf = (key: string) => limits.value[key] ?? PAGE
+const showMore = (folderKey: string) => {
+    limits.value = { ...limits.value, [folderKey]: limitOf(folderKey) + PAGE }
+}
+
+// Converted rows by key, kept between rebuilds: a row is recreated only when what it displays
+// changed, so a poll that moves a few progress values does not diff every visible row.
+let rowCache = new Map<string, TreeNode>()
+
+const sameChildren = (a: TreeNode[] | undefined, b: TreeNode[] | undefined) =>
+    a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]))
 
 const rows = computed<TreeNode[]>(() => {
     const w = pendingWanted.value
     const p = pendingPriority.value
+    const lim = limits.value
+    const next = new Map<string, TreeNode>()
+    const reuse = (key: string, data: object, children: TreeNode[] | undefined, same: boolean) => {
+        const old = rowCache.get(key)
+        const row =
+            old && same && sameChildren(old.children, children) ? old : { key, data, children }
+        next.set(key, row)
+        return row
+    }
     const convert = (node: FileNode): TreeNode => {
         const pw = w[node.key]
-        const data: Row = {
-            node,
-            wanted: pw ? (pw.value ? 'all' : 'none') : node.wanted,
-            priority: p[node.key]?.value ?? node.priority
+        const wanted = pw ? (pw.value ? 'all' : 'none') : node.wanted
+        const priority = p[node.key]?.value ?? node.priority
+        let children: TreeNode[] | undefined
+        if (node.children) {
+            const limit = lim[node.key] ?? PAGE
+            children = node.children.slice(0, limit).map(convert)
+            const hidden = node.children.length - limit
+            if (hidden > 0) {
+                const key = `${node.key}\u0000more`
+                const old = rowCache.get(key)
+                const same = !!old && (old.data as MoreRow).hidden === hidden
+                children.push(
+                    reuse(key, { folderKey: node.key, hidden } as MoreRow, undefined, same)
+                )
+            }
         }
-        return { key: node.key, data, children: node.children?.map(convert) }
+        const old = rowCache.get(node.key)?.data as Row | undefined
+        const same =
+            !!old &&
+            old.wanted === wanted &&
+            old.priority === priority &&
+            old.node.name === node.name &&
+            old.node.size === node.size &&
+            old.node.done === node.done &&
+            old.node.indices.length === node.indices.length
+        return reuse(node.key, { node, wanted, priority } as Row, children, same)
     }
-    return tree.value.map(convert)
+    const result = tree.value.map(convert)
+    rowCache = next
+    return result
 })
 
 // The single top folder starts open; after that the user owns the state, polling never touches it.
@@ -139,6 +191,7 @@ function setPriority(row: Row, p: Priority | null) {
 }
 
 const rowOf = (node: TreeNode) => node.data as Row
+const moreOf = (node: TreeNode) => ('hidden' in node.data ? (node.data as MoreRow) : null)
 const progress = (n: FileNode) => formatPercent(n.size > 0 ? n.done / n.size : 0)
 </script>
 
@@ -147,18 +200,31 @@ const progress = (n: FileNode) => formatPercent(n.size > 0 ? n.done / n.size : 0
     <TreeTable v-else v-model:expanded-keys="expandedKeys" :value="rows" size="small" class="files">
         <Column field="name" header="Name" expander>
             <template #body="{ node }">
-                <span class="name">{{ rowOf(node).node.name }}</span>
+                <button
+                    v-if="moreOf(node)"
+                    type="button"
+                    class="more"
+                    @click="showMore(moreOf(node)!.folderKey)"
+                >
+                    Show {{ moreOf(node)!.hidden }} more
+                </button>
+                <span v-else class="name">{{ rowOf(node).node.name }}</span>
             </template>
         </Column>
         <Column v-if="!isMobile" header="Size" class="num">
-            <template #body="{ node }">{{ formatBytes(rowOf(node).node.size) }}</template>
+            <template #body="{ node }">
+                <template v-if="!moreOf(node)">{{ formatBytes(rowOf(node).node.size) }}</template>
+            </template>
         </Column>
         <Column header="Done" class="num">
-            <template #body="{ node }">{{ progress(rowOf(node).node) }}</template>
+            <template #body="{ node }">
+                <template v-if="!moreOf(node)">{{ progress(rowOf(node).node) }}</template>
+            </template>
         </Column>
         <Column header="Get">
             <template #body="{ node }">
                 <Checkbox
+                    v-if="!moreOf(node)"
                     binary
                     :data-testid="`wanted-${node.key}`"
                     :aria-label="`Download ${rowOf(node).node.name}`"
@@ -171,6 +237,7 @@ const progress = (n: FileNode) => formatPercent(n.size > 0 ? n.done / n.size : 0
         <Column header="Priority">
             <template #body="{ node }">
                 <Select
+                    v-if="!moreOf(node)"
                     size="small"
                     placeholder="Mixed"
                     :data-testid="`priority-${node.key}`"
@@ -200,6 +267,15 @@ const progress = (n: FileNode) => formatPercent(n.size > 0 ? n.done / n.size : 0
 
 .name {
     overflow-wrap: anywhere;
+}
+
+.more {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--app-text-dim);
+    font: inherit;
+    cursor: pointer;
 }
 
 .num {

@@ -4,6 +4,8 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import type { FileStat, Priority, Torrent, TorrentFile } from '@/lib/types'
+import TreeTable from 'primevue/treetable'
+import type { TreeNode } from 'primevue/treenode'
 import FilesTab from '../FilesTab.vue'
 
 const mocks = vi.hoisted(() => ({ setTorrents: vi.fn() }))
@@ -168,5 +170,65 @@ describe('FilesTab', () => {
         expect(rowNames()).toEqual(['t', 'a', '1', '2', 'b'])
         await wrapper.setProps({ torrent: torrent([stat(), stat(), stat(false, 0, 3)]) })
         expect(rowNames()).toEqual(['t', 'a', '1', '2', 'b'])
+    })
+
+    describe('large folders', { timeout: 20000 }, () => {
+        const big = () => {
+            const files = Array.from({ length: 450 }, (_, i) =>
+                file(`t/f${String(i).padStart(3, '0')}`, 10, 1)
+            )
+            return { files, stats: files.map(() => stat()) }
+        }
+        const bigTorrent = (done = 1) => {
+            const { files, stats } = big()
+            return torrent(
+                stats.map((s) => ({ ...s, bytes_completed: done })),
+                files.map((f) => ({ ...f, bytes_completed: done }))
+            )
+        }
+        const names = () => wrapper.findAll('tbody tr').length
+        const moreButton = () => wrapper.find('button.more')
+
+        it('renders 200 file rows plus a show-more row', () => {
+            mountTab(bigTorrent())
+            // t + 200 files + the more row
+            expect(names()).toBe(1 + 200 + 1)
+            expect(moreButton().text()).toBe('Show 250 more')
+            expect(wrapper.findAll('[data-testid^="wanted-"]')).toHaveLength(201)
+        })
+
+        it('raises the limit by 200 per click and keeps it across a refetch', async () => {
+            mountTab(bigTorrent())
+            await moreButton().trigger('click')
+            expect(wrapper.findAll('[data-testid^="wanted-"]')).toHaveLength(401)
+            expect(moreButton().text()).toBe('Show 50 more')
+            await wrapper.setProps({ torrent: bigTorrent(2) })
+            expect(wrapper.findAll('[data-testid^="wanted-"]')).toHaveLength(401)
+            await moreButton().trigger('click')
+            expect(moreButton().exists()).toBe(false)
+            expect(wrapper.findAll('[data-testid^="wanted-"]')).toHaveLength(451)
+        })
+
+        it('keeps row identity for rows that did not change across a poll', async () => {
+            mountTab(bigTorrent())
+            const find = (key: string) => {
+                const walk = (nodes: TreeNode[]): TreeNode | undefined => {
+                    for (const n of nodes) {
+                        if (n.key === key) return n
+                        const hit = n.children && walk(n.children)
+                        if (hit) return hit
+                    }
+                }
+                return walk(wrapper.getComponent(TreeTable).props('value') as TreeNode[])
+            }
+            const before = find('t/f005')
+            const changedBefore = find('t/f006')
+            const next = bigTorrent()
+            next.file_stats![6].bytes_completed = 9
+            next.files![6].bytes_completed = 9
+            await wrapper.setProps({ torrent: next })
+            expect(find('t/f005')).toBe(before)
+            expect(find('t/f006')).not.toBe(changedBefore)
+        })
     })
 })
