@@ -150,6 +150,8 @@ watch(isMobile, (mobile) => {
 </style>
 
 <style lang="scss">
+@use '@/assets/rail';
+
 /* The phone's sheet is portaled to <body>, out of reach of the scoped styles. It wears the rail's
    chrome (main.scss sets the chrome --app-* tokens on .rail-sheet too): PrimeVue's own drawer and
    close-button tokens point at them, and the content runs edge to edge as the rail's rows do. */
@@ -158,6 +160,8 @@ watch(isMobile, (mobile) => {
     --p-drawer-border-color: var(--app-chrome-seam);
     --p-drawer-color: var(--app-text-primary);
     --p-drawer-content-padding: 0 0 var(--p-overlay-modal-padding);
+    /* The title and the close button's box line up with the rail rows' inset. */
+    --p-drawer-header-padding: var(--p-overlay-modal-padding) #{rail.$row-inset};
     --p-button-text-secondary-color: var(--app-text-secondary);
     --p-button-text-secondary-hover-background: var(--app-hover-strong);
     --p-button-text-secondary-active-background: var(--app-hover-strong);
