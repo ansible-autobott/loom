@@ -1,0 +1,148 @@
+// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows. The rules sit
+// under .torrent-table .p-datatable so they outrank the theme's own, whatever order they load in.
+@use 'list-row' as lr;
+
+.torrent-table {
+    // switchSpeedColors swaps which class a cell takes, not these.
+    --speed-down: var(--app-success);
+    --speed-up: var(--app-accent);
+
+    // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+
+    .p-datatable {
+        flex: 1;
+        min-height: 0;
+        background: var(--app-surface);
+    }
+
+    .p-datatable .p-datatable-thead > tr > th {
+        background: var(--app-surface);
+        color: var(--app-text-dim);
+        border: 0 solid var(--app-border);
+        border-bottom-width: 1px;
+        padding: 0.55rem 0.6rem;
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        white-space: nowrap;
+
+        &:not(.p-datatable-column-sorted):hover {
+            background: var(--app-surface-raised);
+            color: var(--app-text-secondary);
+        }
+
+        &.p-datatable-column-sorted {
+            color: var(--app-accent);
+        }
+
+        .p-datatable-sort-icon {
+            color: inherit;
+            width: 0.65rem;
+            height: 0.65rem;
+        }
+
+        &.align-right .p-datatable-column-header-content {
+            justify-content: flex-end;
+        }
+    }
+
+    .p-datatable .p-datatable-column-title {
+        @include lr.clip;
+        font-weight: 600;
+    }
+
+    &.wrap-header .p-datatable .p-datatable-thead > tr > th {
+        white-space: normal;
+
+        .p-datatable-column-title {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    // A row is exactly the virtual scroller's item size, or the scroller loses its place.
+    .p-datatable .p-datatable-tbody > tr {
+        @include lr.row;
+        height: 44px;
+
+        &:not(.p-datatable-row-selected):hover {
+            background: var(--app-surface-raised);
+            color: var(--app-text-secondary);
+        }
+
+        &.p-datatable-row-selected {
+            @include lr.selected;
+            color: var(--app-text-secondary);
+        }
+
+        > td {
+            padding: 0 0.6rem;
+            border: 0 solid var(--app-border);
+            border-bottom-width: 1px;
+            overflow: hidden;
+            white-space: nowrap;
+
+            &.align-right {
+                text-align: right;
+            }
+        }
+    }
+
+    // A phone's card: taller rows, and no long-press callout or text selection to fight the menu.
+    &.stacked .p-datatable .p-datatable-tbody > tr {
+        height: 64px;
+        -webkit-touch-callout: none;
+
+        > td {
+            padding: 0 0.75rem;
+        }
+    }
+
+    .cell-text {
+        @include lr.clip;
+        display: block;
+    }
+
+    .cell-name {
+        @include lr.name;
+    }
+
+    .cell-data {
+        @include lr.data;
+    }
+
+    .speed-down {
+        color: var(--speed-down);
+    }
+
+    .speed-up {
+        color: var(--speed-up);
+    }
+
+    .cell-labels {
+        display: flex;
+        gap: 0.25rem;
+        overflow: hidden;
+    }
+
+    .cell-chip {
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        background: var(--app-accent-soft);
+        color: var(--app-accent);
+        font-size: 0.68rem;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+
+    .cell-private .pi {
+        font-size: 0.75rem;
+        color: var(--app-text-dim);
+    }
+}
