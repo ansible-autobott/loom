@@ -113,7 +113,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     <Teleport to="#rail" defer>
         <RailStats />
         <div v-if="isMobile" class="rail-phone-controls">
-            <SpeedReadout :turtle="false" />
             <SortControl />
         </div>
         <StatusFilters :counts="counts.status" />
@@ -164,15 +163,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 <style scoped lang="scss">
 @use '@/assets/rail';
 
-// The sheet's head: what a phone's bar has no room for. The sheet runs edge to edge, so the head
-// keeps the rail rows' inset.
+// What a phone's bar has no room for. It sits under the pinned stats panel and scrolls with the
+// filters; the sheet runs edge to edge, so it keeps the rail rows' inset.
 .rail-phone-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
-    padding: 0 rail.$row-inset 0.75rem;
+    padding: 0.75rem rail.$row-inset;
 }
 
 // A bounded column the table fills: its DataTable scrolls itself (scrollHeight="flex").

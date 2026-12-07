@@ -203,6 +203,18 @@ describe('TorrentsView', () => {
         expect(prefs.prefs.sortColumn).toBe('name')
     })
 
+    // On a phone the panel leads the sheet and carries the speeds: no second readout under it.
+    it('leads the phone sheet with the stats panel, then the sort control', async () => {
+        viewport.mobile = true
+        const wrapper = await mountView()
+        const rail = wrapper.find('#rail').element
+        expect(rail.children[0]!.classList.contains('rail-stats')).toBe(true)
+        expect(rail.children[1]!.classList.contains('rail-phone-controls')).toBe(true)
+        expect(rail.children[0]!.textContent).toContain('1.2 MB/s')
+        expect(wrapper.find('#rail .speed-readout').exists()).toBe(false)
+        expect(wrapper.find('#rail .sort-control').exists()).toBe(true)
+    })
+
     it('shows a loading state until the first list arrives', async () => {
         mocks.getTorrents.mockReturnValue(new Promise(() => {}))
         const wrapper = await mountView()

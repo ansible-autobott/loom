@@ -10,11 +10,9 @@ import { usePrefsStore } from '@/stores/prefs'
 // off. The turtle waits for the session: its state and its tooltip come from there.
 const vTooltip = Tooltip
 
-// A phone's bar has room for the turtle alone: the speeds go to the rail sheet, which shows them
-// without it.
-withDefaults(defineProps<{ speeds?: boolean; turtle?: boolean }>(), {
-    speeds: true,
-    turtle: true
+// A phone's bar has room for the turtle alone: there the rail's stats panel shows the speeds.
+withDefaults(defineProps<{ speeds?: boolean }>(), {
+    speeds: true
 })
 
 const { data: stats } = useSessionStats()
@@ -58,7 +56,6 @@ function toggle() {
             <span :class="upClass" title="Upload speed">↑ {{ up }}</span>
         </span>
         <button
-            v-if="turtle"
             v-tooltip.bottom="tooltip"
             type="button"
             class="turtle icon-only"
