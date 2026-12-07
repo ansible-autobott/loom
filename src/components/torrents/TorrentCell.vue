@@ -20,7 +20,9 @@ const props = defineProps<{ torrent: Torrent; column: ColumnId }>()
 const prefs = usePrefsStore()
 
 const peers = (some?: number, connected?: number) => `${some ?? 0} of ${connected ?? 0}`
-const sortValueOf = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!.sortValue
+const DEFS = new Map(COLUMNS.map((c) => [c.id, c]))
+const seeders = DEFS.get('seeders')!.sortValue
+const leechers = DEFS.get('leechers')!.sortValue
 
 function trackers(t: Torrent): string {
     const hosts = new Set((t.trackers ?? []).map((tr) => trackerHost(tr.announce)))
@@ -52,14 +54,20 @@ const TEXT: Record<TextColumn, (t: Torrent, h24: boolean) => string> = {
     ratio: (t) => formatRatio(t.upload_ratio ?? -1),
     status: (t) => statusLabel(t),
     trackers,
-    leechers: (t) => String(sortValueOf('leechers')(t)),
-    seeders: (t) => String(sortValueOf('seeders')(t)),
+    leechers: (t) => String(leechers(t)),
+    seeders: (t) => String(seeders(t)),
     percent: (t) => formatPercent(t.percent_done ?? 0)
 }
 
-const DATA_COLUMNS = new Set<ColumnId>(['added', 'created', 'done', 'activity', 'hash'])
-const isData = (id: ColumnId) =>
-    DATA_COLUMNS.has(id) || COLUMNS.find((c) => c.id === id)?.align === 'right'
+// Drawn in the mono face: the dates, the hash and every right-aligned figure.
+const DATA_COLUMNS = new Set<ColumnId>([
+    'added',
+    'created',
+    'done',
+    'activity',
+    'hash',
+    ...COLUMNS.filter((c) => c.align === 'right').map((c) => c.id)
+])
 
 const text = computed(() => {
     const render = TEXT[props.column as TextColumn]
@@ -75,7 +83,7 @@ const textClass = computed(() => {
     if (column === 'upload-speed' && (torrent.rate_upload ?? 0) > 0)
         return ['cell-data', swap ? 'speed-down' : 'speed-up']
     if (column === 'name') return ['cell-name']
-    return isData(column) ? ['cell-data'] : []
+    return DATA_COLUMNS.has(column) ? ['cell-data'] : []
 })
 </script>
 

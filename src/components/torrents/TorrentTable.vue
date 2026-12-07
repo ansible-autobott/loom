@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, toRaw, watch } from 'vue'
 import DataTable, {
     type DataTableColumnReorderEvent,
     type DataTableColumnResizeEndEvent,
@@ -38,10 +38,11 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
+// Exactly the stored widths: a table stretched to fill its box would draw every column wider than
+// stored, and undo part of each shrink.
 const tableStyle = computed(() => ({
     tableLayout: 'fixed',
-    width: isMobile.value ? '100%' : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`,
-    minWidth: '100%'
+    width: isMobile.value ? '100%' : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
 }))
 
 // After a drag the DataTable keeps a column order of its own, which would outrank a later change
@@ -68,8 +69,14 @@ function onSort(e: DataTableSortEvent) {
 }
 
 // The store holds ids; the DataTable matches row objects by dataKey, so a row a poll replaced
-// with a new object stays selected.
-const selectedRows = computed(() => rows.value.filter((t) => listView.selection.has(t.id)))
+// with a new object stays selected. The store replaces the Set on every change, so one read of it
+// is the only dependency needed, not one per row.
+const selectedRows = computed(() => {
+    const selection = listView.selection
+    if (selection.size === 0) return []
+    const ids = toRaw(selection)
+    return rows.value.filter((t) => ids.has(t.id))
+})
 
 function onSelection(value: Torrent[] | Torrent | null | undefined) {
     const list = Array.isArray(value) ? value : value ? [value] : []
@@ -95,14 +102,18 @@ function onReorder(e: DataTableColumnReorderEvent) {
     )
 }
 
-// By now the DataTable has drawn the column at its new width.
+// By now the DataTable has drawn the column at its new width. Every column is stored as drawn, in
+// one update, so no stored width can drift from what is on screen.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
-    const id = e.element.dataset.column
-    const width = Math.round(e.element.offsetWidth)
-    if (!id || width <= 0) return
+    const drawn = new Map<string, number>()
+    e.element.parentElement?.querySelectorAll<HTMLElement>('th[data-column]').forEach((th) => {
+        const width = Math.round(th.offsetWidth)
+        if (th.dataset.column && width > 0) drawn.set(th.dataset.column, width)
+    })
+    if (drawn.size === 0) return
     prefsStore.set(
         'columns',
-        prefs.value.columns.map((c) => (c.id === id ? { ...c, width } : c))
+        prefs.value.columns.map((c) => (drawn.has(c.id) ? { ...c, width: drawn.get(c.id)! } : c))
     )
 }
 
@@ -123,12 +134,20 @@ function onRowContext(e: DataTableRowContextMenuEvent) {
     openContext((e.data as Torrent).id, e.originalEvent as MouseEvent)
 }
 
-// data-p-index is the row's index in `rows`, virtual scrolling or not.
+// The torrent is taken when the finger comes down (data-p-index is the row's index in `rows`,
+// virtual scrolling or not): a poll may reorder or remove the rows during the press.
+let pressedId: TorrentId | undefined
+
 const press = useLongPress((event) => {
-    const row = (event.target as Element | null)?.closest<HTMLElement>('tr[data-p-index]')
-    const torrent = row ? rows.value[Number(row.dataset.pIndex)] : undefined
-    if (torrent) openContext(torrent.id, event)
+    const id = pressedId
+    if (id !== undefined && props.torrents.some((t) => t.id === id)) openContext(id, event)
 })
+
+function onTouchstart(e: TouchEvent) {
+    const row = (e.target as Element | null)?.closest<HTMLElement>('tr[data-p-index]')
+    pressedId = row ? rows.value[Number(row.dataset.pIndex)]?.id : undefined
+    press.onTouchstart(e)
+}
 
 // The DataTable's own Ctrl+A takes only the rows the virtual scroller has drawn.
 function onKeydown(e: KeyboardEvent) {
@@ -143,7 +162,7 @@ function onKeydown(e: KeyboardEvent) {
         class="torrent-table"
         :class="{ 'wrap-header': prefs.wrapHeader, stacked: isMobile }"
         @keydown="onKeydown"
-        @touchstart.passive="press.onTouchstart"
+        @touchstart.passive="onTouchstart"
         @touchmove.passive="press.onTouchmove"
         @touchend="press.onTouchend"
         @touchcancel="press.onTouchend"

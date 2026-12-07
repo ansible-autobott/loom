@@ -20,7 +20,7 @@ function mountPressable(onLongPress: (e: TouchEvent) => void, onClick = vi.fn())
                             onClickCapture: press.onClickCapture,
                             onContextmenuCapture: press.onContextmenuCapture
                         },
-                        h('span', { class: 'inner', onClick })
+                        [h('span', { class: 'inner', onClick }), h('span', { class: 'other' })]
                     )
             }
         })
@@ -114,6 +114,58 @@ describe('useLongPress', () => {
         // A mouse's right click, with no finger down, is left alone.
         await inner.trigger('touchend')
         await inner.trigger('contextmenu')
+        expect(outside).toHaveBeenCalledTimes(1)
+    })
+
+    it('lets a mouse right-click through once the press is over, with no click to end it', async () => {
+        const click = vi.fn()
+        const wrapper = mountPressable(vi.fn(), click)
+        const inner = wrapper.find('.inner')
+        const outside = vi.fn()
+        wrapper.element.addEventListener('contextmenu', outside)
+
+        await inner.trigger('touchstart', at(10, 10))
+        vi.advanceTimersByTime(500)
+        await inner.trigger('touchend')
+        // No click follows; a while later the mouse is used.
+        vi.advanceTimersByTime(700)
+        await inner.trigger('contextmenu')
+        await inner.trigger('contextmenu')
+        expect(outside).toHaveBeenCalledTimes(2)
+        await inner.trigger('click')
+        expect(click).toHaveBeenCalledTimes(1)
+    })
+
+    it('swallows only one context menu after the finger lifts', async () => {
+        const wrapper = mountPressable(vi.fn())
+        const inner = wrapper.find('.inner')
+        const outside = vi.fn()
+        wrapper.element.addEventListener('contextmenu', outside)
+
+        await inner.trigger('touchstart', at(10, 10))
+        vi.advanceTimersByTime(500)
+        await inner.trigger('touchend')
+        await inner.trigger('contextmenu')
+        await inner.trigger('contextmenu')
+        expect(outside).toHaveBeenCalledTimes(1)
+    })
+
+    it('sees the finger lift on an element that left the page during the press', async () => {
+        const fired = vi.fn()
+        const wrapper = mountPressable(fired)
+        const inner = wrapper.find('.inner')
+        const outside = vi.fn()
+        wrapper.element.addEventListener('contextmenu', outside)
+
+        await inner.trigger('touchstart', at(10, 10))
+        inner.element.remove()
+        // The touchend goes to the detached element and never reaches the bound one.
+        inner.element.dispatchEvent(new TouchEvent('touchend', { bubbles: true }))
+        vi.advanceTimersByTime(500)
+        // The press was really under way: lifting the finger is what stopped it.
+        expect(fired).not.toHaveBeenCalled()
+
+        await wrapper.find('.other').trigger('contextmenu')
         expect(outside).toHaveBeenCalledTimes(1)
     })
 

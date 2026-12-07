@@ -142,18 +142,33 @@ describe('TorrentTable', () => {
     })
 
     it('writes the width after a resize', async () => {
+        const prefs = usePrefsStore()
+        prefs.set('columns', [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'eta', width: 100, enabled: true },
+            { id: 'ratio', width: 80, enabled: true }
+        ] as ColumnPref[])
         const wrapper = await mountTable()
-        const th = wrapper.find('thead th[data-column="eta"]')
-        // The DataTable has already given the cell its new width when it reports the resize.
-        Object.defineProperty(th.element, 'offsetWidth', { value: 180 })
+        // The DataTable has drawn the new width when it reports the resize. The table was
+        // narrower than its box, so the others are drawn wider than stored, and are stored so.
+        const drawn: Record<string, number> = { name: 420, eta: 180, ratio: 110 }
+        for (const [id, width] of Object.entries(drawn)) {
+            const th = wrapper.find(`thead th[data-column="${id}"]`).element
+            Object.defineProperty(th, 'offsetWidth', { value: width })
+        }
 
         wrapper.findComponent(DataTable).vm.$emit('column-resize-end', {
-            element: th.element,
+            element: wrapper.find('thead th[data-column="eta"]').element,
             delta: 80
         })
 
-        const eta = usePrefsStore().prefs.columns.find((c) => c.id === 'eta')!
-        expect(eta.width).toBe(180)
+        expect(prefs.prefs.columns.map((c) => [c.id, c.width]).slice(0, 4)).toEqual([
+            ['name', 420],
+            ['hash', 100],
+            ['eta', 180],
+            ['ratio', 110]
+        ])
     })
 
     it('sizes each column from prefs', async () => {
@@ -360,6 +375,41 @@ describe('TorrentTable', () => {
             await name.trigger('touchend')
             await name.trigger('click')
             expect(wrapper.emitted('open')).toBeUndefined()
+        })
+
+        it('keeps to the pressed torrent when a poll reorders the rows', async () => {
+            vi.useFakeTimers()
+            const wrapper = await mountTable()
+            const listView = useListViewStore()
+
+            await rowOf(wrapper, 'charlie')
+                .find('.stacked-name')
+                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            // charlie finishes and moves to the top.
+            const polled = fresh().map((t) => (t.id === 3 ? { ...t, percent_done: 1 } : t))
+            polled[1].percent_done = 0
+            await wrapper.setProps({ torrents: polled })
+            vi.advanceTimersByTime(500)
+
+            expect([...listView.selection]).toEqual([3])
+            expect(wrapper.emitted('context')).toHaveLength(1)
+        })
+
+        it('does nothing when the pressed torrent leaves the list during the press', async () => {
+            vi.useFakeTimers()
+            const wrapper = await mountTable()
+            const listView = useListViewStore()
+            listView.select([2])
+
+            // alpha is the middle row: its stale index would now point at charlie.
+            await rowOf(wrapper, 'alpha')
+                .find('.stacked-name')
+                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            await wrapper.setProps({ torrents: fresh().filter((t) => t.id !== 1) })
+            vi.advanceTimersByTime(500)
+
+            expect([...listView.selection]).toEqual([2])
+            expect(wrapper.emitted('context')).toBeUndefined()
         })
     })
 })
