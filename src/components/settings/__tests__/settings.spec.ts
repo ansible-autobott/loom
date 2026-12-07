@@ -1,0 +1,224 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createPinia } from 'pinia'
+import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { queryKeys } from '@/composables/queryKeys'
+import type { Session } from '@/lib/types'
+import SettingsView from '@/views/SettingsView.vue'
+import NetworkSettings from '../NetworkSettings.vue'
+import PeersSettings from '../PeersSettings.vue'
+import SpeedSettings from '../SpeedSettings.vue'
+import TorrentsSettings from '../TorrentsSettings.vue'
+
+const mocks = vi.hoisted(() => ({
+    getSession: vi.fn(),
+    setSession: vi.fn(),
+    testPort: vi.fn(),
+    updateBlocklist: vi.fn()
+}))
+vi.mock('@/lib/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/api')>()),
+    ...mocks
+}))
+
+const baseSession = {
+    speed_limit_down: 100,
+    speed_limit_down_enabled: false,
+    speed_limit_up: 50,
+    speed_limit_up_enabled: false,
+    alt_speed_down: 10,
+    alt_speed_up: 10,
+    alt_speed_enabled: false,
+    alt_speed_time_enabled: false,
+    alt_speed_time_begin: 540,
+    alt_speed_time_end: 1020,
+    alt_speed_time_day: 127,
+    peer_limit_global: 200,
+    peer_limit_per_torrent: 50,
+    peer_port: 51413,
+    peer_port_random_on_start: false,
+    port_forwarding_enabled: true,
+    preferred_transports: ['utp', 'tcp'],
+    encryption: 'preferred',
+    blocklist_url: '',
+    seed_ratio_limit: 2,
+    download_queue_size: 5,
+    seed_queue_size: 10,
+    queue_stalled_minutes: 30,
+    idle_seeding_limit: 30,
+    script_torrent_done_enabled: false,
+    script_torrent_done_filename: '',
+    version: '4.1.0',
+    rpc_version_semver: '6.0.0',
+    config_dir: '/cfg'
+} as unknown as Session
+
+let qc: QueryClient
+let session: Session
+
+function mountSection(component: object, props = {}): VueWrapper {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    qc.setQueryData(queryKeys.session, session)
+    return mount(component, {
+        props,
+        global: {
+            plugins: [PrimeVue, ToastService, createPinia(), [VueQueryPlugin, { queryClient: qc }]]
+        }
+    })
+}
+
+const input = (w: VueWrapper, id: string) => w.find<HTMLInputElement>(`#${id}`)
+const saveButton = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Save')!
+
+beforeEach(() => {
+    vi.clearAllMocks()
+    session = { ...baseSession }
+    mocks.getSession.mockImplementation(async () => session)
+    mocks.setSession.mockImplementation(async (args: Partial<Session>) => {
+        session = { ...session, ...args }
+        return {}
+    })
+})
+
+describe('settings', () => {
+    it('saves the Speed section through session_set', async () => {
+        const w = mountSection(SpeedSettings)
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+        await input(w, 'speed-down').setValue('250')
+        expect(saveButton(w).attributes('disabled')).toBeUndefined()
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ speed_limit_down: 250 })
+        // The draft follows the server again.
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+        expect(input(w, 'speed-down').element.value).toBe('250')
+    })
+
+    it('keeps the draft over a refetch while dirty and follows it otherwise', async () => {
+        const w = mountSection(SpeedSettings)
+        qc.setQueryData(queryKeys.session, { ...session, speed_limit_up: 60 })
+        await flushPromises()
+        expect(input(w, 'speed-up').element.value).toBe('60')
+        await input(w, 'speed-down').setValue('300')
+        qc.setQueryData(queryKeys.session, { ...session, speed_limit_up: 70 })
+        await flushPromises()
+        expect(input(w, 'speed-down').element.value).toBe('300')
+        const reset = w.findAll('button').find((b) => b.text() === 'Reset')!
+        await reset.trigger('click')
+        expect(input(w, 'speed-down').element.value).toBe('100')
+        expect(input(w, 'speed-up').element.value).toBe('70')
+    })
+
+    it('disables Save and shows a message for an invalid field', async () => {
+        const w = mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('-5')
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+        expect(w.text()).toContain('Enter a whole number of 0 or more')
+    })
+
+    it('sets the schedule days from a preset', async () => {
+        const w = mountSection(SpeedSettings)
+        await w
+            .findAll('button')
+            .find((b) => b.text() === 'Weekend')!
+            .trigger('click')
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ alt_speed_time_day: 65 })
+    })
+
+    it('saves a schedule time in minutes', async () => {
+        const w = mountSection(SpeedSettings)
+        await input(w, 'alt-from').setValue('10:30')
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ alt_speed_time_begin: 630 })
+    })
+
+    it('validates the port', async () => {
+        const w = mountSection(NetworkSettings)
+        await input(w, 'peer-port').setValue('70000')
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+        expect(w.text()).toContain('1 to 65535')
+    })
+
+    it('keeps one transport on', async () => {
+        const w = mountSection(NetworkSettings)
+        await input(w, 'transport-utp').setValue(false)
+        expect(input(w, 'transport-tcp').attributes('disabled')).toBeDefined()
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ preferred_transports: ['tcp'] })
+    })
+
+    it('shows the port test result per protocol', async () => {
+        mocks.testPort.mockImplementation(async (p: string) => {
+            if (p === 'ipv6') throw new Error('no ipv6')
+            return { port_is_open: true }
+        })
+        const w = mountSection(NetworkSettings)
+        await w
+            .findAll('button')
+            .find((b) => b.text() === 'Test port')!
+            .trigger('click')
+        await flushPromises()
+        expect(mocks.testPort).toHaveBeenCalledWith('ipv4')
+        expect(mocks.testPort).toHaveBeenCalledWith('ipv6')
+        expect(w.text()).toContain('IPv4: Open')
+        expect(w.text()).toContain('IPv6: Unavailable')
+    })
+
+    it('reports the blocklist size or the error', async () => {
+        mocks.updateBlocklist.mockResolvedValueOnce({ blocklist_size: 1234 })
+        const w = mountSection(PeersSettings)
+        const btn = () => w.findAll('button').find((b) => b.text() === 'Update blocklist')!
+        await btn().trigger('click')
+        await flushPromises()
+        expect(w.text()).toContain('Blocklist updated: 1234 rules')
+        mocks.updateBlocklist.mockRejectedValueOnce(new Error('boom'))
+        await btn().trigger('click')
+        await flushPromises()
+        expect(w.text()).toContain('boom')
+    })
+
+    it('enables a script filename only with its checkbox', async () => {
+        const w = mountSection(TorrentsSettings)
+        expect(input(w, 'script_torrent_done-file').attributes('disabled')).toBeDefined()
+        await input(w, 'script_torrent_done-on').setValue(true)
+        expect(input(w, 'script_torrent_done-file').attributes('disabled')).toBeUndefined()
+        await input(w, 'script_torrent_done-file').setValue('/bin/done.sh')
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({
+            script_torrent_done_enabled: true,
+            script_torrent_done_filename: '/bin/done.sh'
+        })
+    })
+
+    it('redirects an unknown section to speed', async () => {
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: '/settings/:section', component: SettingsView }]
+        })
+        await router.push('/settings/nonsense')
+        qc = new QueryClient()
+        qc.setQueryData(queryKeys.session, session)
+        mount(SettingsView, {
+            global: {
+                plugins: [
+                    PrimeVue,
+                    ToastService,
+                    createPinia(),
+                    router,
+                    [VueQueryPlugin, { queryClient: qc }]
+                ],
+                stubs: { Teleport: true }
+            }
+        })
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+    })
+})

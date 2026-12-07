@@ -1,0 +1,22 @@
+// Shared by the settings sections: a bounded column with a heading per card.
+.settings-section {
+    display: flex;
+    flex-direction: column;
+    max-width: 44rem;
+    padding: 1rem 1.25rem 2rem;
+
+    h2 {
+        margin: 0 0 0.75rem;
+        font-size: 1.15rem;
+    }
+
+    h3 {
+        margin: 1.25rem 0 0.5rem;
+        font-size: 0.95rem;
+    }
+}
+
+// The number fields are native inputs (PrimeVue's InputText is string-typed).
+.settings-section input[aria-invalid='true'] {
+    border-color: var(--app-danger);
+}

@@ -1,0 +1,13 @@
+@use 'breakpoints' as bp;
+
+// Dialogs are teleported to the body, so this has to be global. On a phone they fill the screen.
+// !important: PrimeVue sets the width inline, and its own breakpoint rule only covers width.
+@media (max-width: bp.$mobile-max) {
+    .loom-dialog {
+        width: 100vw !important;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+    }
+}

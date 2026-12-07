@@ -1,0 +1,415 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import PrimeVue from 'primevue/config'
+import DataTable from 'primevue/datatable'
+import Column from 'primevue/column'
+import { COLUMNS, type ColumnId } from '@/lib/columns'
+import type { ColumnPref } from '@/lib/config'
+import { TorrentStatus, type Torrent } from '@/lib/types'
+import { usePrefsStore } from '@/stores/prefs'
+import { useListViewStore } from '@/stores/listView'
+import TorrentTable from '../TorrentTable.vue'
+import TorrentStackedCell from '../TorrentStackedCell.vue'
+
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock('@/composables/useBreakpoints', async () => {
+    const { ref } = await import('vue')
+    return {
+        useBreakpoints: () => ({
+            isMobile: ref(viewport.mobile),
+            isTablet: ref(false),
+            isDesktop: ref(!viewport.mobile)
+        })
+    }
+})
+
+const TORRENTS: Torrent[] = [
+    {
+        id: 1,
+        name: 'alpha',
+        status: TorrentStatus.Download,
+        percent_done: 0.5,
+        rate_download: 2000,
+        rate_upload: 1000,
+        eta: 90
+    },
+    { id: 2, name: 'bravo', status: TorrentStatus.Seed, percent_done: 1, rate_upload: 3000 },
+    { id: 3, name: 'charlie', status: TorrentStatus.Stopped, percent_done: 0.1, eta: -1 }
+]
+
+const fresh = () => TORRENTS.map((t) => ({ ...t }))
+
+// Attached, so the stylesheet below reaches it: the virtual scroller reads the content's padding.
+// Each test unmounts its own and leaves an empty body. The rows settle a tick after mounting.
+const mounted: VueWrapper[] = []
+let layoutStyle: HTMLStyleElement
+
+async function mountTable(torrents: Torrent[] = fresh(), listeners: Record<string, unknown> = {}) {
+    const wrapper = mount(TorrentTable, {
+        props: { torrents, ...listeners },
+        attachTo: document.body,
+        global: { plugins: [PrimeVue] }
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+    return wrapper
+}
+
+type Wrapper = VueWrapper<InstanceType<typeof TorrentTable>>
+
+const headerTitles = (wrapper: Wrapper) =>
+    wrapper.findAll('thead th .p-datatable-column-title').map((th) => th.text())
+
+const rowNames = (wrapper: Wrapper) =>
+    wrapper.findAll('tbody tr[data-p-index]').map((tr) => tr.find('td').text())
+
+const rowOf = (wrapper: Wrapper, name: string) => {
+    const row = wrapper.findAll('tbody tr[data-p-index]').find((tr) => tr.text().includes(name))
+    if (!row) throw new Error(`no row for ${name}`)
+    return row
+}
+
+const enabledIds = (columns: ColumnPref[]) => columns.filter((c) => c.enabled).map((c) => c.id)
+
+const labelOf = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!.label
+
+describe('TorrentTable', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        viewport.mobile = false
+        setActivePinia(createPinia())
+        // jsdom lays nothing out; the virtual scroller draws rows only into a visible, sized box
+        // whose padding it can read.
+        layoutStyle = document.createElement('style')
+        layoutStyle.textContent = '* { padding: 0px }'
+        document.head.appendChild(layoutStyle)
+        vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+        mounted.splice(0).forEach((w) => w.unmount())
+        document.body.innerHTML = ''
+        layoutStyle.remove()
+    })
+
+    it('renders enabled columns in prefs order', async () => {
+        const prefs = usePrefsStore()
+        prefs.set('columns', [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'ratio', width: 80, enabled: true },
+            { id: 'status', width: 120, enabled: true }
+        ] as ColumnPref[])
+        const wrapper = await mountTable()
+        expect(headerTitles(wrapper)).toEqual(['Name', 'Ratio', 'Status'])
+    })
+
+    it('renders the default columns from the built-in prefs', async () => {
+        const wrapper = await mountTable()
+        expect(headerTitles(wrapper)).toEqual(
+            enabledIds(usePrefsStore().prefs.columns).map(labelOf)
+        )
+    })
+
+    it('writes the new order to prefs after a reorder', async () => {
+        const prefs = usePrefsStore()
+        prefs.set('columns', [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'progress', width: 200, enabled: true },
+            { id: 'eta', width: 80, enabled: true },
+            { id: 'ratio', width: 80, enabled: true }
+        ] as ColumnPref[])
+        const wrapper = await mountTable()
+
+        // Name dropped after ETA.
+        wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
+            originalEvent: new Event('drop'),
+            dragIndex: 0,
+            dropIndex: 2
+        })
+        await wrapper.vm.$nextTick()
+
+        expect(enabledIds(prefs.prefs.columns)).toEqual(['progress', 'eta', 'name', 'ratio'])
+        // A hidden column keeps its slot.
+        expect(prefs.prefs.columns[1].id).toBe('hash')
+        expect(headerTitles(wrapper)).toEqual(['Progress', 'ETA', 'Name', 'Ratio'])
+    })
+
+    it('writes the width after a resize', async () => {
+        const prefs = usePrefsStore()
+        prefs.set('columns', [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'eta', width: 100, enabled: true },
+            { id: 'ratio', width: 80, enabled: true }
+        ] as ColumnPref[])
+        const wrapper = await mountTable()
+        // The DataTable has drawn the new width when it reports the resize. The table was
+        // narrower than its box, so the others are drawn wider than stored, and are stored so.
+        const drawn: Record<string, number> = { name: 420, eta: 180, ratio: 110 }
+        for (const [id, width] of Object.entries(drawn)) {
+            const th = wrapper.find(`thead th[data-column="${id}"]`).element
+            Object.defineProperty(th, 'offsetWidth', { value: width })
+        }
+
+        wrapper.findComponent(DataTable).vm.$emit('column-resize-end', {
+            element: wrapper.find('thead th[data-column="eta"]').element,
+            delta: 80
+        })
+
+        expect(prefs.prefs.columns.map((c) => [c.id, c.width]).slice(0, 4)).toEqual([
+            ['name', 420],
+            ['hash', 100],
+            ['eta', 180],
+            ['ratio', 110]
+        ])
+    })
+
+    it('sizes each column from prefs', async () => {
+        const wrapper = await mountTable()
+        expect(wrapper.find('thead th[data-column="name"]').attributes('style')).toContain(
+            'width: 600px'
+        )
+    })
+
+    it('orders the rows by the sort prefs', async () => {
+        const wrapper = await mountTable()
+        // Default: Progress, descending.
+        expect(rowNames(wrapper)).toEqual(['bravo', 'alpha', 'charlie'])
+
+        const prefs = usePrefsStore()
+        prefs.set('sortColumn', 'name')
+        prefs.set('sortDirection', 'asc')
+        await wrapper.vm.$nextTick()
+        expect(rowNames(wrapper)).toEqual(['alpha', 'bravo', 'charlie'])
+
+        prefs.set('sortDirection', 'desc')
+        await wrapper.vm.$nextTick()
+        expect(rowNames(wrapper)).toEqual(['charlie', 'bravo', 'alpha'])
+
+        // An unknown ETA (-1) sorts last, as sortTorrents says, not first as a plain number would.
+        prefs.set('sortColumn', 'eta')
+        prefs.set('sortDirection', 'asc')
+        await wrapper.vm.$nextTick()
+        expect(rowNames(wrapper)).toEqual(['bravo', 'alpha', 'charlie'])
+    })
+
+    it('sorts by a clicked header, and flips the direction on a second click', async () => {
+        const wrapper = await mountTable()
+        const prefs = usePrefsStore()
+        const nameHeader = () => wrapper.find('thead th[data-column="name"]')
+
+        await nameHeader().find('.p-datatable-column-title').trigger('click')
+        expect(prefs.prefs.sortColumn).toBe('name')
+        expect(prefs.prefs.sortDirection).toBe('asc')
+        expect(rowNames(wrapper)).toEqual(['alpha', 'bravo', 'charlie'])
+        expect(nameHeader().attributes('aria-sort')).toBe('ascending')
+
+        await nameHeader().find('.p-datatable-column-title').trigger('click')
+        expect(prefs.prefs.sortDirection).toBe('desc')
+        expect(rowNames(wrapper)).toEqual(['charlie', 'bravo', 'alpha'])
+        expect(nameHeader().attributes('aria-sort')).toBe('descending')
+    })
+
+    it('shows the sort indicator on the prefs sort column', async () => {
+        const wrapper = await mountTable()
+        expect(wrapper.find('thead th[data-column="progress"]').attributes('aria-sort')).toBe(
+            'descending'
+        )
+        expect(wrapper.find('thead th[data-column="name"]').attributes('aria-sort')).toBe('none')
+    })
+
+    it('selects rows by id and keeps them selected across a poll', async () => {
+        const wrapper = await mountTable()
+        const listView = useListViewStore()
+
+        await rowOf(wrapper, 'alpha').trigger('click')
+        expect([...listView.selection]).toEqual([1])
+        await rowOf(wrapper, 'charlie').trigger('click', { ctrlKey: true })
+        expect([...listView.selection].sort()).toEqual([1, 3])
+
+        // A poll hands over new objects for the same torrents.
+        await wrapper.setProps({ torrents: fresh() })
+        expect(rowOf(wrapper, 'alpha').attributes('data-p-selected')).toBe('true')
+        expect(rowOf(wrapper, 'charlie').attributes('data-p-selected')).toBe('true')
+        expect(rowOf(wrapper, 'bravo').attributes('data-p-selected')).toBe('false')
+    })
+
+    it('drops the selection of torrents that have left the list', async () => {
+        const wrapper = await mountTable()
+        const listView = useListViewStore()
+        listView.select([1, 2])
+        await wrapper.setProps({ torrents: fresh().filter((t) => t.id !== 2) })
+        expect([...listView.selection]).toEqual([1])
+    })
+
+    it('selects every row with Ctrl+A, drawn or not', async () => {
+        // More rows than the virtual scroller draws into its 600 px.
+        const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
+        const wrapper = await mountTable(many)
+        expect(wrapper.findAll('tbody tr[data-p-index]').length).toBeLessThan(60)
+
+        const listView = useListViewStore()
+        await wrapper
+            .find('tbody tr[data-p-index]')
+            .trigger('keydown', { code: 'KeyA', key: 'a', ctrlKey: true })
+        expect(listView.selection.size).toBe(60)
+    })
+
+    it('emits open on double click', async () => {
+        const wrapper = await mountTable()
+        await rowOf(wrapper, 'bravo').trigger('dblclick')
+        expect(wrapper.emitted('open')).toEqual([[2]])
+    })
+
+    it('emits open on Enter in a focused row', async () => {
+        const wrapper = await mountTable()
+        await rowOf(wrapper, 'charlie').trigger('keydown', { code: 'Enter', key: 'Enter' })
+        expect(wrapper.emitted('open')).toEqual([[3]])
+    })
+
+    it('does not open on a plain click', async () => {
+        const wrapper = await mountTable()
+        await rowOf(wrapper, 'charlie').trigger('click')
+        expect(wrapper.emitted('open')).toBeUndefined()
+    })
+
+    it('selects the row on right click before emitting context', async () => {
+        const listView = useListViewStore()
+        listView.select([2])
+        let selectionAtEmit: number[] = []
+        const wrapper = await mountTable(fresh(), {
+            onContext: () => (selectionAtEmit = [...listView.selection])
+        })
+
+        await rowOf(wrapper, 'alpha').trigger('contextmenu')
+
+        expect(selectionAtEmit).toEqual([1])
+        expect([...listView.selection]).toEqual([1])
+        const emitted = wrapper.emitted('context')!
+        expect(emitted).toHaveLength(1)
+        expect((emitted[0][0] as Event).type).toBe('contextmenu')
+    })
+
+    it('keeps a multiple selection when right-clicking one of its rows', async () => {
+        const wrapper = await mountTable()
+        const listView = useListViewStore()
+        listView.select([1, 3])
+        await rowOf(wrapper, 'charlie').trigger('contextmenu')
+        expect([...listView.selection]).toEqual([1, 3])
+        expect(wrapper.emitted('context')).toHaveLength(1)
+    })
+
+    it('swaps the speed colors when the prefs say so', async () => {
+        const wrapper = await mountTable()
+        const row = () => rowOf(wrapper, 'alpha')
+        const cell = (id: string) =>
+            row().findAll('td')[enabledIds(usePrefsStore().prefs.columns).indexOf(id as ColumnId)]
+
+        expect(cell('download-speed').find('.speed-down').exists()).toBe(true)
+        expect(cell('upload-speed').find('.speed-up').exists()).toBe(true)
+
+        usePrefsStore().set('switchSpeedColors', true)
+        await wrapper.vm.$nextTick()
+        expect(cell('download-speed').find('.speed-up').exists()).toBe(true)
+        expect(cell('upload-speed').find('.speed-down').exists()).toBe(true)
+    })
+
+    it('wraps the header text when the prefs say so', async () => {
+        const wrapper = await mountTable()
+        expect(wrapper.find('.torrent-table').classes()).not.toContain('wrap-header')
+        usePrefsStore().set('wrapHeader', true)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.find('.torrent-table').classes()).toContain('wrap-header')
+    })
+
+    it('uses virtual scrolling with 32 px rows on a desktop', async () => {
+        const table = (await mountTable()).findComponent(DataTable)
+        expect(table.props('virtualScrollerOptions')).toEqual({ itemSize: 32 })
+        expect(table.props('dataKey')).toBe('id')
+        expect(table.props('scrollHeight')).toBe('flex')
+    })
+
+    describe('on a phone', () => {
+        beforeEach(() => {
+            viewport.mobile = true
+        })
+
+        it('renders one stacked column on mobile', async () => {
+            const wrapper = await mountTable()
+            expect(wrapper.findAllComponents(Column)).toHaveLength(1)
+            expect(wrapper.findAllComponents(TorrentStackedCell)).toHaveLength(3)
+            expect(wrapper.findComponent(DataTable).props('virtualScrollerOptions')).toEqual({
+                itemSize: 64
+            })
+        })
+
+        it('opens a torrent on tap', async () => {
+            const wrapper = await mountTable()
+            await rowOf(wrapper, 'alpha').trigger('click')
+            expect(wrapper.emitted('open')).toEqual([[1]])
+        })
+
+        it('selects the row and emits context on a long press', async () => {
+            vi.useFakeTimers()
+            const wrapper = await mountTable()
+            const listView = useListViewStore()
+            listView.select([2])
+            const name = rowOf(wrapper, 'charlie').find('.stacked-name')
+
+            await name.trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            vi.advanceTimersByTime(500)
+
+            expect([...listView.selection]).toEqual([3])
+            const emitted = wrapper.emitted('context')!
+            expect(emitted).toHaveLength(1)
+            expect((emitted[0][0] as Event).type).toBe('touchstart')
+
+            // The click that ends the press does not open the torrent.
+            await name.trigger('touchend')
+            await name.trigger('click')
+            expect(wrapper.emitted('open')).toBeUndefined()
+        })
+
+        it('keeps to the pressed torrent when a poll reorders the rows', async () => {
+            vi.useFakeTimers()
+            const wrapper = await mountTable()
+            const listView = useListViewStore()
+
+            await rowOf(wrapper, 'charlie')
+                .find('.stacked-name')
+                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            // charlie finishes and moves to the top.
+            const polled = fresh().map((t) => (t.id === 3 ? { ...t, percent_done: 1 } : t))
+            polled[1].percent_done = 0
+            await wrapper.setProps({ torrents: polled })
+            vi.advanceTimersByTime(500)
+
+            expect([...listView.selection]).toEqual([3])
+            expect(wrapper.emitted('context')).toHaveLength(1)
+        })
+
+        it('does nothing when the pressed torrent leaves the list during the press', async () => {
+            vi.useFakeTimers()
+            const wrapper = await mountTable()
+            const listView = useListViewStore()
+            listView.select([2])
+
+            // alpha is the middle row: its stale index would now point at charlie.
+            await rowOf(wrapper, 'alpha')
+                .find('.stacked-name')
+                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            await wrapper.setProps({ torrents: fresh().filter((t) => t.id !== 1) })
+            vi.advanceTimersByTime(500)
+
+            expect([...listView.selection]).toEqual([2])
+            expect(wrapper.emitted('context')).toBeUndefined()
+        })
+    })
+})

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#141a22">
+    <title>loom</title>
+    <script>
+      // Apply the saved mode + theme before first paint to avoid a flash. Two
+      // axes: mode (light/dark/auto; auto tracks the OS and is the default) and
+      // theme (accent identity, default glacier). The ui store takes over as the
+      // source of truth once Vue mounts.
+      (function () {
+        var mode = localStorage.getItem('loom-mode')
+        var theme = localStorage.getItem('loom-theme')
+        if (mode !== 'light' && mode !== 'dark' && mode !== 'auto') mode = 'auto'
+        // Keep in step with THEMES in src/theme.ts.
+        var themes = ['glacier', 'amber', 'moss', 'iris', 'rose']
+        if (themes.indexOf(theme) < 0) theme = 'glacier'
+        var dark =
+          mode === 'dark' ||
+          (mode === 'auto' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches)
+        if (dark) document.documentElement.classList.add('dark-mode')
+        document.documentElement.classList.add('theme-' + theme)
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

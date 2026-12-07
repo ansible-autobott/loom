@@ -1,0 +1,34 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import RailSection from '@/components/shell/RailSection.vue'
+import { ALL_KEY, type Counts } from '@/lib/filters'
+import { useListViewStore } from '@/stores/listView'
+import FilterList from './FilterList.vue'
+
+// The rail's Trackers section, by host. The counts arrive sorted by count, then name.
+const props = defineProps<{ counts: Counts }>()
+
+const listView = useListViewStore()
+
+const pinned = computed(() => [{ key: ALL_KEY, label: 'All', count: props.counts.status.all }])
+
+const items = computed(() => [
+    ...props.counts.trackers.map(([host, count]) => ({ key: host, label: host, count }))
+])
+
+function select(key: string) {
+    listView.setFilter('tracker', key === ALL_KEY ? null : key)
+}
+</script>
+
+<template>
+    <RailSection title="Trackers" storage-key="trackers">
+        <FilterList
+            :items="items"
+            :pinned="pinned"
+            :active="listView.filters.tracker ?? ALL_KEY"
+            :limit="4"
+            @select="select"
+        />
+    </RailSection>
+</template>

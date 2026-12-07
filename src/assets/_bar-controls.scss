@@ -1,0 +1,72 @@
+// The look of the buttons of a Media file's bars (FileNavBar, FileActionBar), which is the look of
+// the top bar's own controls (the calendar's ‹ Today ›, the Media layout switch): 2rem high, on
+// the surface, in a hairline border with 8px corners, with the accent, border and all, under the
+// pointer. The tokens are those of the place the button is drawn in: the chrome's in the top bar
+// (main.scss redefines them there), the canvas's in a page. An icon alone (`icon-only`) makes a
+// square; with a label the button is as wide as the label needs. A link is drawn as a button is.
+@mixin button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 2rem;
+    padding: 0 0.7rem;
+    border: 1px solid var(--app-border);
+    border-radius: 8px;
+    background: var(--app-surface);
+    color: var(--app-text-secondary);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        color 0.15s;
+
+    .pi {
+        font-size: 0.9rem;
+    }
+
+    &.icon-only {
+        width: 2rem;
+        padding: 0;
+    }
+
+    &:hover:not(:disabled) {
+        border-color: var(--app-accent);
+        color: var(--app-accent);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--app-accent);
+        outline-offset: 2px;
+    }
+
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+// A button that destroys something: as quiet as the others until the pointer is over it, and then
+// in the danger colour where the others take the accent.
+@mixin danger {
+    &:hover:not(:disabled) {
+        border-color: var(--app-danger);
+        color: var(--app-danger);
+    }
+}
+
+// The faint upright line that sets one group of a bar apart from the next, as the top bar's
+// spacers do (App.vue, `calnav-spacer`).
+@mixin divider {
+    flex: none;
+    width: 1px;
+    height: 1.4rem;
+    margin: 0 0.45rem;
+    background: var(--app-border);
+}

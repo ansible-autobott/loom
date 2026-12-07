@@ -1,0 +1,84 @@
+// The rows of the sidebar, drawn as the Media rail's tag rows (FileFacetRow's .tree-leaf): edge to
+// edge of the rail and square, one against the next, so that a hover lights the whole line and a
+// selection reads as one block. Each row keeps its inset in its own padding (`$row-inset`), not in
+// a padding of its list, which would stop the line short of the edge.
+
+// The room a flat row keeps from the rail's edges; a tree row is set in further by its depth.
+$row-inset: 1.1rem;
+
+@mixin row {
+    border: 1px solid transparent;
+    border-width: 1px 0;
+    border-radius: 0;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease,
+        color 0.15s ease;
+}
+
+@mixin row-hover {
+    background: var(--app-hover-strong);
+    color: var(--app-text-primary);
+}
+
+@mixin row-active {
+    background: var(--app-accent-soft);
+    border-color: var(--app-accent-soft-hover);
+    color: var(--app-accent);
+}
+
+// A row runs under the rail's edges, which would clip a ring drawn outside it: it is drawn inside.
+@mixin row-focus {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--app-focus-ring);
+}
+
+// The foot of a rail, under its sections past a seam: Media's count of files with its Clear filters
+// (MediaNavControls' .media-foot), the Wiki's Clear filters (WikiNavControls' .wiki-foot). Both sit
+// at the bottom of the rail (Media's under its scrolling sections, the Wiki's pinned there by the
+// room above it) and stick to the foot of the phone's drawer; how is the rail's own.
+@mixin foot {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.5rem 0.6rem 0.75rem;
+    border-top: 1px solid var(--app-chrome-seam);
+    background: var(--app-background);
+}
+
+// The foot's Clear filters, which takes every filter of the rail away at once (the search stays: it
+// is the top bar's, with its own clear). Always shown while a filter is set (not only on hover, as
+// the sections' own clears are): it is the way out of every filter at once, and it sits clear of
+// the trees.
+@mixin clear-all {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 1.6rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+    color: var(--app-text-secondary);
+    font-family: var(--font-family);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
+
+    .pi {
+        font-size: 0.7rem;
+    }
+
+    &:hover {
+        background: var(--app-hover);
+        color: var(--app-accent);
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
+}

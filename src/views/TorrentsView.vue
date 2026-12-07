@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AddButton from '@/components/topbar/AddButton.vue'
+import SettingsLink from '@/components/topbar/SettingsLink.vue'
+import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
+import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
+import LabelFilters from '@/components/rail/LabelFilters.vue'
+import PriorityFilters from '@/components/rail/PriorityFilters.vue'
+import RailStats from '@/components/rail/RailStats.vue'
+import StatusFilters from '@/components/rail/StatusFilters.vue'
+import TrackerFilters from '@/components/rail/TrackerFilters.vue'
+import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
+import AddDialog from '@/components/dialogs/AddDialog.vue'
+import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
+import LocationDialog from '@/components/dialogs/LocationDialog.vue'
+import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
+import SortControl from '@/components/torrents/SortControl.vue'
+import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
+import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
+import TorrentTable from '@/components/torrents/TorrentTable.vue'
+import { useBreakpoints } from '@/composables/useBreakpoints'
+import { useConnection } from '@/composables/useConnection'
+import { useSpeedHistory } from '@/composables/useSpeedHistory'
+import { useTorrentList } from '@/composables/useTorrentList'
+import { errorMessage } from '@/lib/errors'
+import { countBy, filterTorrents } from '@/lib/filters'
+import type { TorrentId } from '@/lib/types'
+import { useListViewStore } from '@/stores/listView'
+
+// The torrent list: the table, its controls in the top bar and its filters in the rail. The table
+// sorts what it is given, so it gets the filtered list as it is. Once a list has loaded, a failed
+// poll needs nothing here (the shell shows the connection banner); before that, the view says why.
+const { torrents, loaded, sessionGeneration } = useTorrentList()
+// The settled error, steady while a retry runs: no swap between the spinner and the message.
+const { error: loadError } = useConnection()
+const listView = useListViewStore()
+const { isMobile } = useBreakpoints()
+// Recorded here, not in the graph: the phone drawer unmounts the rail when it closes.
+useSpeedHistory()
+
+const shown = computed(() => filterTorrents(torrents.value, listView.filters))
+// Over the whole list, so each filter's count holds whatever else is filtered.
+const counts = computed(() => countBy(torrents.value))
+
+// Which dialog is open, and what it acts on. The dialogs come in later tasks.
+type DialogName = 'add' | 'remove' | 'labels' | 'location' | 'detail'
+const openDialog = ref<DialogName | null>(null)
+const detailId = ref<TorrentId | null>(null)
+const addFiles = ref<File[]>([])
+
+function openAdd() {
+    addFiles.value = []
+    openDialog.value = 'add'
+}
+
+function openAddWith(files: File[]) {
+    addFiles.value = files
+    openDialog.value = 'add'
+}
+
+function openDetail(id: TorrentId) {
+    detailId.value = id
+    openDialog.value = 'detail'
+}
+
+const menu = ref<InstanceType<typeof TorrentContextMenu> | null>(null)
+// Every action takes the selected torrents of the filtered list, never a hidden one.
+const selectedTorrents = computed(() => {
+    const ids = new Set(listView.selectedIds(shown.value))
+    return shown.value.filter((t) => ids.has(t.id))
+})
+const selectedIds = computed(() => selectedTorrents.value.map((t) => t.id))
+
+function closeDialog() {
+    openDialog.value = null
+}
+
+// After a daemon restart the ids may name other torrents: nothing chosen by id may stay chosen.
+// Add acts on no torrent, so it stays open.
+watch(sessionGeneration, () => {
+    listView.clearSelection()
+    if (openDialog.value !== 'add') openDialog.value = null
+})
+
+// Delete removes the selection, unless the key belongs to a field or a dialog.
+function onDelete(e: KeyboardEvent) {
+    if (e.key !== 'Delete' || openDialog.value !== null) return
+    const target = e.target
+    if (
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable], .p-dialog')
+    )
+        return
+    if (selectedIds.value.length === 0) return
+    openDialog.value = 'remove'
+}
+
+onMounted(() => window.addEventListener('keydown', onDelete))
+onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
+</script>
+
+<template>
+    <Teleport to="#topbar-left" defer>
+        <AddButton @add="openAdd" />
+    </Teleport>
+    <Teleport to="#topbar-center" defer>
+        <TorrentSearch :compact="isMobile" />
+    </Teleport>
+    <Teleport to="#topbar-right" defer>
+        <SpeedReadout :speeds="!isMobile" />
+        <SettingsLink />
+    </Teleport>
+    <Teleport to="#rail" defer>
+        <RailStats />
+        <div v-if="isMobile" class="rail-phone-controls">
+            <SortControl />
+        </div>
+        <StatusFilters :counts="counts.status" />
+        <PriorityFilters :counts="counts" />
+        <LabelFilters :counts="counts" />
+        <TrackerFilters :counts="counts" />
+    </Teleport>
+
+    <div class="torrents-view">
+        <h1 class="visually-hidden">Torrents</h1>
+        <div v-if="!loaded && loadError" class="torrents-state torrents-error" role="alert">
+            <i class="pi pi-exclamation-triangle" aria-hidden="true" />
+            <span>{{ errorMessage(loadError) }} Retrying…</span>
+        </div>
+        <div v-else-if="!loaded" class="torrents-state torrents-loading" role="status">
+            <i class="pi pi-spin pi-spinner" aria-hidden="true" />
+            <span>Loading torrents…</span>
+        </div>
+        <TorrentDropzone v-else @drop="openAddWith">
+            <TorrentTable :torrents="shown" @open="openDetail" @context="(e) => menu?.show(e)" />
+        </TorrentDropzone>
+        <TorrentContextMenu
+            ref="menu"
+            :torrents="shown"
+            @remove="openDialog = 'remove'"
+            @labels="openDialog = 'labels'"
+            @location="openDialog = 'location'"
+            @details="openDetail"
+        />
+        <TorrentDetailDialog v-if="openDialog === 'detail'" :id="detailId" @close="closeDialog" />
+        <AddDialog v-if="openDialog === 'add'" :files="addFiles" @close="closeDialog" />
+        <RemoveDialog v-if="openDialog === 'remove'" :ids="selectedIds" @close="closeDialog" />
+        <LabelsDialog
+            v-if="openDialog === 'labels'"
+            :selected="selectedTorrents"
+            :all="torrents"
+            @close="closeDialog"
+        />
+        <LocationDialog
+            v-if="openDialog === 'location'"
+            :selected="selectedTorrents"
+            :all="torrents"
+            @close="closeDialog"
+        />
+    </div>
+</template>
+
+<style scoped lang="scss">
+@use '@/assets/rail';
+
+// What a phone's bar has no room for. It sits under the pinned stats panel and scrolls with the
+// filters; the sheet runs edge to edge, so it keeps the rail rows' inset.
+.rail-phone-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem rail.$row-inset;
+}
+
+// A bounded column the table fills: its DataTable scrolls itself (scrollHeight="flex").
+.torrents-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.torrents-state {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 1rem;
+    color: var(--app-text-dim);
+    text-align: center;
+    font-size: 0.85rem;
+}
+
+.torrents-error {
+    color: var(--app-danger);
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+</style>
