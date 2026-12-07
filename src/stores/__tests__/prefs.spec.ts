@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { usePrefsStore } from '../prefs'
 import { BUILTIN_DEFAULTS } from '@/lib/config'
@@ -66,5 +66,51 @@ describe('usePrefsStore', () => {
         s.reset()
         expect(localStorage.getItem('loom-prefs')).toBeNull()
         expect(s.prefs.wrapHeader).toBe(true)
+    })
+
+    it('drops local values of the wrong type or shape', () => {
+        localStorage.setItem(
+            'loom-prefs',
+            JSON.stringify({
+                notation24h: 'yes',
+                wrapHeader: true,
+                pollIntervalMs: 0,
+                sortDirection: 'up',
+                sortColumn: 'nope',
+                commonPaths: 'x',
+                columns: [
+                    { id: 'ratio', width: 'wide', enabled: true },
+                    { id: 'eta', width: 0, enabled: true },
+                    { id: 'size', width: 80, enabled: 1 },
+                    { id: 'name', width: 90, enabled: true }
+                ]
+            })
+        )
+        const s = usePrefsStore()
+        s.init({})
+        expect(s.prefs.notation24h).toBe(BUILTIN_DEFAULTS.notation24h)
+        expect(s.prefs.wrapHeader).toBe(true)
+        expect(s.prefs.pollIntervalMs).toBe(BUILTIN_DEFAULTS.pollIntervalMs)
+        expect(s.prefs.sortDirection).toBe(BUILTIN_DEFAULTS.sortDirection)
+        expect(s.prefs.sortColumn).toBe(BUILTIN_DEFAULTS.sortColumn)
+        expect(s.prefs.commonPaths).toEqual([])
+        expect(s.prefs.columns[0]).toEqual({ id: 'name', width: 90, enabled: true })
+        expect(s.prefs.columns).toHaveLength(COLUMNS.length)
+    })
+
+    it('keeps the in-memory value when storage throws', () => {
+        const s = usePrefsStore()
+        s.init({})
+        const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('quota')
+        })
+        const rm = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+            throw new Error('blocked')
+        })
+        expect(() => s.set('wrapHeader', true)).not.toThrow()
+        expect(s.prefs.wrapHeader).toBe(true)
+        expect(() => s.reset()).not.toThrow()
+        spy.mockRestore()
+        rm.mockRestore()
     })
 })

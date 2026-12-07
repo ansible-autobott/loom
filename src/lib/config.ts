@@ -60,7 +60,47 @@ export const BUILTIN_DEFAULTS: UiPrefs = {
 const isObject = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v)
 
-function parseColumns(raw: unknown): ColumnPref[] | undefined {
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
+const isPositive = (v: unknown): v is number => typeof v === 'number' && v > 0
+const KNOWN_IDS = new Set<string>(COLUMNS.map((c) => c.id))
+
+function validColumns(v: unknown): ColumnPref[] | undefined {
+    if (!Array.isArray(v)) return undefined
+    const listed = v.filter(
+        (c): c is ColumnPref =>
+            isObject(c) && KNOWN_IDS.has(c.id as string) && isPositive(c.width) && isBool(c.enabled)
+    )
+    return completeColumns(listed.map(({ id, width, enabled }) => ({ id, width, enabled })))
+}
+
+// One validator per preference; each returns undefined for an unusable value. Shared by the
+// config file and the local store so both accept exactly the same shapes.
+const VALIDATORS: { [K in keyof UiPrefs]: (v: unknown) => UiPrefs[K] | undefined } = {
+    notation24h: (v) => (isBool(v) ? v : undefined),
+    switchSpeedColors: (v) => (isBool(v) ? v : undefined),
+    wrapHeader: (v) => (isBool(v) ? v : undefined),
+    showDiskUsage: (v) => (isBool(v) ? v : undefined),
+    peerCountryLookup: (v) => (isBool(v) ? v : undefined),
+    pollIntervalMs: (v) => (isPositive(v) ? v : undefined),
+    sortDirection: (v) => (v === 'asc' || v === 'desc' ? v : undefined),
+    sortColumn: (v) => (typeof v === 'string' && KNOWN_IDS.has(v) ? (v as ColumnId) : undefined),
+    commonPaths: (v) =>
+        Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : undefined,
+    columns: validColumns
+}
+
+export function sanitizePrefs(raw: unknown): Partial<UiPrefs> {
+    if (!isObject(raw)) return {}
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(VALIDATORS) as (keyof UiPrefs)[]) {
+        if (!(key in raw)) continue
+        const value = VALIDATORS[key](raw[key])
+        if (value !== undefined) out[key] = value
+    }
+    return out as Partial<UiPrefs>
+}
+
+function columnsFromLabels(raw: unknown): unknown {
     if (!Array.isArray(raw)) return undefined
     const listed: ColumnPref[] = []
     for (const item of raw) {
@@ -69,50 +109,29 @@ function parseColumns(raw: unknown): ColumnPref[] | undefined {
         if (!def) continue
         listed.push({
             id: def.id,
-            width: typeof item.width === 'number' && item.width > 0 ? item.width : DEFAULT_WIDTH,
-            enabled: typeof item.enabled === 'boolean' ? item.enabled : true
+            width: isPositive(item.width) ? item.width : DEFAULT_WIDTH,
+            enabled: isBool(item.enabled) ? item.enabled : true
         })
     }
-    return completeColumns(listed)
+    return listed
 }
 
 export function parseConfigFile(json: unknown): Partial<UiPrefs> {
     if (!isObject(json)) return {}
-    const out: Partial<UiPrefs> = {}
-    const bool = <
-        K extends
-            | 'notation24h'
-            | 'switchSpeedColors'
-            | 'wrapHeader'
-            | 'showDiskUsage'
-            | 'peerCountryLookup'
-    >(
-        key: K,
-        file: string
-    ) => {
-        if (typeof json[file] === 'boolean') out[key] = json[file] as boolean as UiPrefs[K]
-    }
-    bool('notation24h', 'NOTATION_24H')
-    bool('switchSpeedColors', 'SWITCH_COLORS')
-    bool('wrapHeader', 'WRAP_HEADER')
-    bool('showDiskUsage', 'SHOW_DISK_USAGE')
-    bool('peerCountryLookup', 'PEER_COUNTRY_LOOKUP')
-
-    if (Array.isArray(json.COMMON_PATH)) {
-        out.commonPaths = json.COMMON_PATH.filter((p): p is string => typeof p === 'string')
-    }
-    const columns = parseColumns(json.COLUMNS)
-    if (columns) out.columns = columns
-    if (typeof json.SORT_COLUMN === 'string') {
-        const def = columnByLabel(json.SORT_COLUMN)
-        if (def) out.sortColumn = def.id
-    }
-    if (json.SORT_DIRECTION === 'asc' || json.SORT_DIRECTION === 'desc') {
-        out.sortDirection = json.SORT_DIRECTION
-    }
-    const poll = json.POLL_INTERVAL_MS
-    if (typeof poll === 'number' && poll > 0) out.pollIntervalMs = poll
-    return out
+    const sortDef =
+        typeof json.SORT_COLUMN === 'string' ? columnByLabel(json.SORT_COLUMN) : undefined
+    return sanitizePrefs({
+        notation24h: json.NOTATION_24H,
+        switchSpeedColors: json.SWITCH_COLORS,
+        wrapHeader: json.WRAP_HEADER,
+        commonPaths: json.COMMON_PATH,
+        columns: columnsFromLabels(json.COLUMNS),
+        sortColumn: sortDef?.id,
+        sortDirection: json.SORT_DIRECTION,
+        showDiskUsage: json.SHOW_DISK_USAGE,
+        pollIntervalMs: json.POLL_INTERVAL_MS,
+        peerCountryLookup: json.PEER_COUNTRY_LOOKUP
+    })
 }
 
 export async function loadServerDefaults(fetchFn: typeof fetch = fetch): Promise<Partial<UiPrefs>> {
@@ -122,8 +141,8 @@ export async function loadServerDefaults(fetchFn: typeof fetch = fetch): Promise
             if (!res.ok) continue
             return parseConfigFile(JSON.parse(await res.text()))
         } catch {
-            // Invalid JSON or network failure: the file is unusable, so use no defaults.
-            return {}
+            // Network failure or invalid JSON: this file is unusable, try the next one.
+            continue
         }
     }
     return {}

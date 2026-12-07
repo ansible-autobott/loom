@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { BUILTIN_DEFAULTS, loadServerDefaults, parseConfigFile } from '../config'
 import { COLUMNS } from '../columns'
+import { readFileSync } from 'node:fs'
 
 const res = (status: number, body: string) =>
     ({ ok: status >= 200 && status < 300, status, text: async () => body }) as Response
@@ -101,15 +102,37 @@ describe('loadServerDefaults', () => {
         expect(await loadServerDefaults(async () => res(404, ''))).toEqual({})
     })
 
-    it('treats invalid JSON as {}', async () => {
+    it('continues to the next file on invalid JSON, then falls back to {}', async () => {
+        const f = vi
+            .fn()
+            .mockResolvedValueOnce(res(200, '<html>'))
+            .mockResolvedValueOnce(res(200, '{"WRAP_HEADER":true}'))
+        expect(await loadServerDefaults(f)).toEqual({ wrapHeader: true })
         expect(await loadServerDefaults(async () => res(200, '<html>'))).toEqual({})
     })
 
-    it('treats a network failure as {}', async () => {
+    it('continues to the next file when fetch throws', async () => {
+        const f = vi
+            .fn()
+            .mockRejectedValueOnce(new Error('down'))
+            .mockResolvedValueOnce(res(200, '{"WRAP_HEADER":true}'))
+        expect(await loadServerDefaults(f)).toEqual({ wrapHeader: true })
         expect(
             await loadServerDefaults(async () => {
                 throw new Error('down')
             })
         ).toEqual({})
+    })
+})
+
+describe('public/config.json.defaults', () => {
+    it('matches BUILTIN_DEFAULTS for every key it contains', () => {
+        const parsed = parseConfigFile(
+            JSON.parse(readFileSync('public/config.json.defaults', 'utf8'))
+        )
+        expect(Object.keys(parsed).length).toBeGreaterThan(0)
+        for (const [k, v] of Object.entries(parsed)) {
+            expect(v, k).toEqual(BUILTIN_DEFAULTS[k as keyof typeof BUILTIN_DEFAULTS])
+        }
     })
 })
