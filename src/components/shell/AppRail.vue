@@ -10,26 +10,29 @@ const emit = defineEmits<{ resizing: [active: boolean] }>()
 
 const ui = useUiStore()
 
-// Where a drag began: its pointer, the x and the width then. Only that pointer's moves and release
-// are the drag's.
-let from: { pointer: number; x: number; width: number } | null = null
+// Where a drag began: its pointer, the x, the width drawn and the width stored then. Only that
+// pointer's moves and release are the drag's. The edge moves from where it is drawn, which a
+// narrow window can draw short of the stored width.
+let from: { pointer: number; x: number; width: number; kept: number } | null = null
 
 function startResize(e: PointerEvent) {
     if (e.button !== 0) return
-    from = { pointer: e.pointerId, x: e.clientX, width: ui.railWidth }
+    from = { pointer: e.pointerId, x: e.clientX, width: ui.drawnRailWidth, kept: ui.railWidth }
     emit('resizing', true)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onRelease)
     window.addEventListener('pointercancel', onRelease)
 }
 
-// A move with no button down is a release the window did not hear (outside the browser).
+// A move with no button down is a release the window did not hear (outside the browser). A move
+// that has not left the start column moves no edge, and leaves the stored width as it is.
 function onMove(e: PointerEvent) {
     if (!from || e.pointerId !== from.pointer) return
     if (e.buttons === 0) {
         endResize()
         return
     }
+    if (e.clientX === from.x && ui.railWidth === from.kept) return
     ui.setRailWidth(from.width + e.clientX - from.x)
 }
 
@@ -45,7 +48,7 @@ function stopListening() {
 
 // A press that moved nothing keeps nothing, so a device whose user never chose a width keeps none.
 function endResize() {
-    const changed = from !== null && ui.railWidth !== from.width
+    const changed = from !== null && ui.railWidth !== from.kept
     from = null
     stopListening()
     emit('resizing', false)
@@ -61,10 +64,10 @@ function onKey(e: KeyboardEvent) {
     let width: number
     switch (e.key) {
         case 'ArrowLeft':
-            width = ui.railWidth - RAIL_WIDTH_STEP
+            width = ui.drawnRailWidth - RAIL_WIDTH_STEP
             break
         case 'ArrowRight':
-            width = ui.railWidth + RAIL_WIDTH_STEP
+            width = ui.drawnRailWidth + RAIL_WIDTH_STEP
             break
         case 'Home':
             width = RAIL_WIDTH_MIN
@@ -93,7 +96,7 @@ function onKey(e: KeyboardEvent) {
             aria-orientation="vertical"
             aria-label="Resize sidebar"
             tabindex="0"
-            :aria-valuenow="ui.railWidth"
+            :aria-valuenow="ui.drawnRailWidth"
             :aria-valuemin="RAIL_WIDTH_MIN"
             :aria-valuemax="RAIL_WIDTH_MAX"
             @pointerdown="startResize"

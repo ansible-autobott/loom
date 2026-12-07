@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, type ComponentPublicInstance } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import Drawer from 'primevue/drawer'
 import Toast from 'primevue/toast'
@@ -24,8 +24,13 @@ const route = useRoute()
 const resizing = ref(false)
 
 // On a phone the rail is a bottom sheet. #rail stays mounted in the (hidden) rail and moves into
-// the sheet while it is open: a view's teleport resolves its target once, at mount.
+// the sheet while it is open: a view's teleport resolves its target once, at mount. It moves back
+// once the sheet has slid out (after-hide), not as it starts to, so the sheet never leaves empty.
 const sheet = ref<HTMLElement | null>(null)
+
+function keepSheet(el: Element | ComponentPublicInstance | null) {
+    if (el instanceof HTMLElement) sheet.value = el
+}
 
 function onToggleRail() {
     if (isMobile.value) ui.openMobileNav()
@@ -36,8 +41,12 @@ watch(
     () => route.path,
     () => ui.closeMobileNav()
 )
+// A window grown past the phone size drops the sheet at once, with no after-hide: take #rail back
+// before the sheet goes (this runs before the render that removes it).
 watch(isMobile, (mobile) => {
-    if (!mobile) ui.closeMobileNav()
+    if (mobile) return
+    ui.closeMobileNav()
+    sheet.value = null
 })
 </script>
 
@@ -47,7 +56,7 @@ watch(isMobile, (mobile) => {
         v-else
         class="app-container"
         :class="{ resizing }"
-        :style="{ '--app-sidebar-width': `${ui.railWidth}px` }"
+        :style="{ '--app-sidebar-width': `${ui.drawnRailWidth}px` }"
     >
         <AppTopbar :collapsed="ui.railCollapsed" :mobile="isMobile" @toggle-rail="onToggleRail">
             <template #left><div id="topbar-left" class="teleport-target" /></template>
@@ -71,8 +80,9 @@ watch(isMobile, (mobile) => {
             position="bottom"
             header="Filters"
             class="rail-sheet"
+            @after-hide="sheet = null"
         >
-            <div ref="sheet" class="rail-sheet-body" />
+            <div :ref="keepSheet" class="rail-sheet-body" />
         </Drawer>
         <Toast />
     </div>

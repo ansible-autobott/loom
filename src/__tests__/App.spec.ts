@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, h, Teleport } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick, Teleport } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
@@ -34,6 +34,10 @@ const TeleportingView = defineComponent({
     ]
 })
 
+// Every app is attached to the document (teleports resolve there), so each test unmounts its own
+// and starts from an empty body: a leftover #rail would answer another test's query.
+const mounted: VueWrapper[] = []
+
 async function mountApp(path = '/') {
     const router = createAppRouter()
     router.addRoute({ path: '/probe', component: TeleportingView })
@@ -42,6 +46,8 @@ async function mountApp(path = '/') {
     const wrapper = mount(App, {
         attachTo: document.body,
         global: {
+            // The real transition, so the sheet's after-hide fires as in the browser.
+            stubs: { transition: false },
             plugins: [
                 createPinia(),
                 PrimeVue,
@@ -51,6 +57,7 @@ async function mountApp(path = '/') {
             ]
         }
     })
+    mounted.push(wrapper)
     await flushPromises()
     return { wrapper, router, queryClient }
 }
@@ -69,6 +76,7 @@ function emulateMobile() {
 
 describe('App', () => {
     beforeEach(() => {
+        expect(document.body.innerHTML).toBe('')
         localStorage.clear()
         vi.clearAllMocks()
         mocks.getTorrents.mockResolvedValue({ torrents: [] })
@@ -76,6 +84,8 @@ describe('App', () => {
         mocks.getSessionStats.mockResolvedValue({ download_speed: 0 })
     })
     afterEach(() => {
+        mounted.splice(0).forEach((w) => w.unmount())
+        document.body.innerHTML = ''
         vi.restoreAllMocks()
     })
 
@@ -145,17 +155,67 @@ describe('App', () => {
         emulateMobile()
         const { wrapper } = await mountApp('/probe')
         const ui = useUiStore()
-        expect(wrapper.find('.sidebar').isVisible()).toBe(false)
+        const sidebar = wrapper.find('.sidebar')
+        expect(sidebar.isVisible()).toBe(false)
+        expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
 
-        document.querySelector<HTMLElement>('.mobile-nav-toggle')!.click()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
         await flushPromises()
         expect(ui.mobileNavOpen).toBe(true)
+        // The sheet is portaled to <body>, out of the wrapper.
         expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
+        expect(sidebar.find('#rail').exists()).toBe(false)
 
         ui.closeMobileNav()
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
+        expect(document.querySelectorAll('#rail')).toHaveLength(1)
+    })
+
+    it('keeps the rail in the sheet until the sheet has slid out', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        ui.closeMobileNav()
+        await nextTick()
+        await nextTick()
+        // Leaving: the panel is still drawn, with the rail in it.
+        expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
+
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
+    it('takes the rail back when a phone-sized window grows while the sheet is open', async () => {
+        let mobile = true
+        const listeners: (() => void)[] = []
+        vi.spyOn(window, 'matchMedia').mockImplementation(
+            (query: string) =>
+                ({
+                    get matches() {
+                        return mobile && query.includes('max-width')
+                    },
+                    media: query,
+                    addEventListener: (_: string, cb: () => void) => listeners.push(cb),
+                    removeEventListener: () => {}
+                }) as unknown as MediaQueryList
+        )
+        const { wrapper } = await mountApp('/probe')
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer #rail')).not.toBeNull()
+
+        mobile = false
+        listeners.forEach((cb) => cb())
         await flushPromises()
         expect(document.querySelector('.p-drawer')).toBeNull()
-        expect(document.querySelector('.sidebar #rail .in-rail')).not.toBeNull()
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+        expect(wrapper.find('.sidebar').isVisible()).toBe(true)
     })
 
     it('uses hash history', async () => {

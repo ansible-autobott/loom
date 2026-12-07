@@ -12,7 +12,13 @@ vi.mock('@primeuix/themes', async (importOriginal) => ({
 
 const html = () => document.documentElement.classList
 
+function resizeWindow(width: number) {
+    window.innerWidth = width
+    window.dispatchEvent(new Event('resize'))
+}
+
 beforeEach(() => {
+    resizeWindow(1920)
     localStorage.clear()
     document.documentElement.className = ''
     mocks.updatePrimaryPalette.mockReset()
@@ -51,6 +57,22 @@ describe('useUiStore', () => {
         localStorage.setItem('loom-rail-width', '9000')
         setActivePinia(createPinia())
         expect(useUiStore().railWidth).toBe(RAIL_WIDTH_MAX)
+    })
+
+    it('draws the rail no wider than half the window, keeping the stored width', () => {
+        const ui = useUiStore()
+        ui.setRailWidth(400)
+        expect(ui.drawnRailWidth).toBe(400)
+
+        resizeWindow(600)
+        expect(ui.drawnRailWidth).toBe(300)
+        expect(ui.railWidth).toBe(400)
+
+        resizeWindow(300)
+        expect(ui.drawnRailWidth).toBe(RAIL_WIDTH_MIN)
+
+        resizeWindow(1920)
+        expect(ui.drawnRailWidth).toBe(400)
     })
 
     it('collapses the rail and keeps it collapsed on the device', () => {

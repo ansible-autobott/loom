@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { updatePrimaryPalette } from '@primeuix/themes'
 import {
     THEMES,
@@ -108,6 +108,17 @@ function railState() {
     const railWidth = ref(loadRailWidth())
     const mobileNavOpen = ref(false)
 
+    // The width drawn: the stored one, but no more than half the window, so the list keeps its
+    // room. The stored width is not cut, so a window made wider draws it again.
+    const viewportWidth = ref(window.innerWidth)
+    window.addEventListener('resize', () => (viewportWidth.value = window.innerWidth))
+    const drawnRailWidth = computed(() =>
+        Math.max(
+            RAIL_WIDTH_MIN,
+            Math.min(railWidth.value, RAIL_WIDTH_MAX, Math.floor(viewportWidth.value / 2))
+        )
+    )
+
     function toggleRail() {
         railCollapsed.value = !railCollapsed.value
         write(RAIL_COLLAPSED_KEY, String(railCollapsed.value))
@@ -133,6 +144,7 @@ function railState() {
     return {
         railCollapsed,
         railWidth,
+        drawnRailWidth,
         mobileNavOpen,
         toggleRail,
         setRailWidth,

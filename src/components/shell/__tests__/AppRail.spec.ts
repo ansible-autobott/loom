@@ -20,8 +20,14 @@ function pointer(type: string, init: { clientX: number; buttons?: number }) {
     return new PointerEvent(type, { pointerId: 1, button: 0, buttons: 1, ...init })
 }
 
+function resizeWindow(width: number) {
+    window.innerWidth = width
+    window.dispatchEvent(new Event('resize'))
+}
+
 beforeEach(() => {
     localStorage.clear()
+    resizeWindow(1920)
 })
 
 describe('AppRail', () => {
@@ -94,5 +100,39 @@ describe('AppRail', () => {
             .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
         window.dispatchEvent(pointer('pointerup', { clientX: 264, buttons: 0 }))
         expect(localStorage.getItem('loom-rail-width')).toBeNull()
+    })
+
+    it('moves the edge from where it is drawn in a narrow window', async () => {
+        localStorage.setItem('loom-rail-width', '400')
+        const wrapper = mountRail()
+        const ui = useUiStore()
+        resizeWindow(600)
+        await wrapper.vm.$nextTick()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuenow')).toBe('300')
+
+        await handle.trigger('keydown', { key: 'ArrowRight' })
+        expect(ui.railWidth).toBe(316)
+    })
+
+    it('keeps the stored width for a press that does not move in a narrow window', () => {
+        localStorage.setItem('loom-rail-width', '400')
+        const wrapper = mountRail()
+        const ui = useUiStore()
+        resizeWindow(600)
+        const handle = wrapper.find('[role="separator"]').element
+        handle.dispatchEvent(pointer('pointerdown', { clientX: 300 }))
+        // Straight down: no move of the edge.
+        window.dispatchEvent(pointer('pointermove', { clientX: 300 }))
+        window.dispatchEvent(pointer('pointerup', { clientX: 300, buttons: 0 }))
+        expect(ui.railWidth).toBe(400)
+        expect(localStorage.getItem('loom-rail-width')).toBe('400')
+
+        // A drag starts from the drawn edge.
+        handle.dispatchEvent(pointer('pointerdown', { clientX: 300 }))
+        window.dispatchEvent(pointer('pointermove', { clientX: 280 }))
+        window.dispatchEvent(pointer('pointerup', { clientX: 280, buttons: 0 }))
+        expect(ui.railWidth).toBe(280)
+        expect(localStorage.getItem('loom-rail-width')).toBe('280')
     })
 })
