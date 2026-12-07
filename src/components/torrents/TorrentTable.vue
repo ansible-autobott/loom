@@ -15,6 +15,7 @@ import { useLongPress } from '@/composables/useLongPress'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
 import type { ColumnPref } from '@/lib/config'
 import { sortTorrents } from '@/lib/filters'
+import { matchesStatus } from '@/lib/torrentStatus'
 import type { Torrent, TorrentId } from '@/lib/types'
 import { useListViewStore } from '@/stores/listView'
 import { usePrefsStore } from '@/stores/prefs'
@@ -56,6 +57,9 @@ const rows = computed(() =>
     sortTorrents(props.torrents, prefs.value.sortColumn, prefs.value.sortDirection)
 )
 const sortOrder = computed(() => (prefs.value.sortDirection === 'asc' ? 1 : -1))
+
+// A stopped torrent's row is greyed out (assets/_torrent-table.scss).
+const rowClass = (t: Torrent) => ({ 'row-stopped': matchesStatus(t, 'stopped') })
 
 function onSort(e: DataTableSortEvent) {
     const column = e.sortField as ColumnId
@@ -190,6 +194,7 @@ function onKeydown(e: KeyboardEvent) {
             :reorderable-columns="!isMobile"
             :show-headers="!isMobile"
             :table-style="tableStyle"
+            :row-class="rowClass"
             @update:selection="onSelection"
             @sort="onSort"
             @column-reorder="onReorder"

@@ -31,6 +31,7 @@ const summary = computed(() =>
             aria-valuemax="100"
             :aria-valuenow="Math.round(fraction * 100)"
             :aria-valuetext="summary"
+            :style="{ '--fill': `${fraction * 100}%` }"
         >
             <div class="torrent-progress-fill" :style="{ width: `${fraction * 100}%` }" />
         </div>
@@ -90,10 +91,14 @@ const summary = computed(() =>
     color: var(--tone);
 }
 
+// The track is drawn only to the right of the fill (--fill), never under it: under the fill's
+// anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
+// track white. A selected row sets --track (assets/_torrent-table.scss).
 .torrent-progress-track {
+    --track: var(--app-border);
     height: 4px;
     border-radius: 2px;
-    background: var(--app-border);
+    background: linear-gradient(to right, transparent var(--fill), var(--track) var(--fill));
     overflow: hidden;
 }
 

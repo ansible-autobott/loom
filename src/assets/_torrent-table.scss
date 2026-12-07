@@ -6,6 +6,11 @@
     // switchSpeedColors swaps which class a cell takes, not these.
     --speed-down: var(--app-success);
     --speed-up: var(--app-accent);
+    // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
+    // the figures of a row, a pale grey for a stopped torrent's.
+    --row-name: #4c677e;
+    --row-text: #4c677e;
+    --row-text-stopped: #c2cbd2;
 
     // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
     display: flex;
@@ -13,6 +18,13 @@
     flex: 1;
     min-height: 0;
     height: 100%;
+
+    // The dark canvas keeps its own text colours.
+    .dark-mode & {
+        --row-name: var(--app-text-primary);
+        --row-text: var(--app-text-secondary);
+        --row-text-stopped: var(--app-text-dim);
+    }
 
     .p-datatable {
         flex: 1;
@@ -71,10 +83,11 @@
     .p-datatable .p-datatable-tbody > tr {
         @include lr.row;
         height: 32px;
+        color: var(--row-text);
 
         &:not(.p-datatable-row-selected):hover {
             background: var(--app-surface-raised);
-            color: var(--app-text-secondary);
+            color: var(--row-text);
         }
 
         // Every piece of a selected row takes the on-accent colour, the speeds too whichever way
@@ -100,11 +113,31 @@
             }
 
             // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
-            // colour. An outer 1px shadow frames a full fill against the row; it takes no layout
-            // space, so the bar stays 4px, and the track's overflow: hidden does not clip it.
+            // colour, with no frame around it.
             .torrent-progress-track {
-                background: var(--app-on-selected);
-                box-shadow: 0 0 0 1px var(--app-on-selected);
+                --track: var(--app-on-selected);
+            }
+        }
+
+        // A stopped torrent is greyed out: every piece of text in the dim colour, the name not
+        // bold, and the label chips faded. Its bar is already grey (ProgressBar's stopped tone).
+        // A selected row keeps the on-accent colours above.
+        &.row-stopped:not(.p-datatable-row-selected) {
+            --row-name: var(--row-text-stopped);
+            --speed-down: var(--row-text-stopped);
+            --speed-up: var(--row-text-stopped);
+            color: var(--row-text-stopped);
+
+            .torrent-progress-percent {
+                color: var(--row-text-stopped);
+            }
+
+            .cell-name {
+                font-weight: 400;
+            }
+
+            .cell-chip {
+                opacity: 0.6;
             }
         }
 
@@ -139,6 +172,7 @@
 
     .cell-name {
         @include lr.name;
+        color: var(--row-name);
     }
 
     .cell-data {
