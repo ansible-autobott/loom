@@ -7,6 +7,7 @@ import PeersSettings from '@/components/settings/PeersSettings.vue'
 import SettingsRail from '@/components/settings/SettingsRail.vue'
 import SpeedSettings from '@/components/settings/SpeedSettings.vue'
 import TorrentsSettings from '@/components/settings/TorrentsSettings.vue'
+import UiSettings from '@/components/settings/UiSettings.vue'
 import { isSettingsSection, type SettingsSection } from '@/lib/sessionForm'
 
 // The settings page: the section is the route's. Each section keeps its own draft, so leaving a
@@ -32,10 +33,7 @@ watchEffect(() => {
         <PeersSettings v-else-if="section === 'peers'" />
         <NetworkSettings v-else-if="section === 'network'" />
         <TorrentsSettings v-else-if="section === 'torrents'" />
-        <!-- The User interface section comes with the next task. -->
-        <section v-else-if="section === 'ui'" class="settings-placeholder">
-            <h2>User interface</h2>
-        </section>
+        <UiSettings v-else-if="section === 'ui'" />
         <AboutSettings v-else-if="section === 'about'" />
     </div>
 </template>
@@ -44,9 +42,5 @@ watchEffect(() => {
 .settings-view {
     height: 100%;
     overflow-y: auto;
-}
-
-.settings-placeholder {
-    padding: 1rem 1.25rem;
 }
 </style>
