@@ -46,3 +46,12 @@ export class TimeoutError extends Error {
         this.timeoutMs = timeoutMs
     }
 }
+
+// A 2xx answer that is not JSON-RPC: what sits in front of the daemon (a proxy, an SSO login page)
+// answered instead of Transmission.
+export class UnexpectedResponseError extends Error {
+    constructor() {
+        super('Unexpected response — not Transmission RPC (proxy or login page?)')
+        this.name = 'UnexpectedResponseError'
+    }
+}

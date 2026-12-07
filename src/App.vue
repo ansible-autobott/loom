@@ -15,7 +15,7 @@ import { useUiStore } from '@/stores/ui'
 // The shell only: top bar, rail and the routed view. Views fill the bar and the rail through the
 // teleport targets below, so the shell knows nothing of torrents.
 useServerPolling()
-const { lost, unsupported } = useConnection()
+const { error, lost, unsupported } = useConnection()
 const ui = useUiStore()
 const { isMobile } = useBreakpoints()
 const route = useRoute()
@@ -63,7 +63,7 @@ watch(isMobile, (mobile) => {
             <template #center><div id="topbar-center" class="teleport-target" /></template>
             <template #right><div id="topbar-right" class="teleport-target" /></template>
         </AppTopbar>
-        <ConnectionBanner v-if="lost" />
+        <ConnectionBanner v-if="lost" :error="error" />
         <div class="body-row">
             <AppRail v-show="!isMobile" :collapsed="ui.railCollapsed" @resizing="resizing = $event">
                 <Teleport :to="sheet" :disabled="!sheet">

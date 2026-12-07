@@ -4,7 +4,13 @@ import axios, {
     type AxiosResponse,
     type RawAxiosHeaders
 } from 'axios'
-import { HttpError, RpcError, TimeoutError, UnsupportedVersionError } from './errors'
+import {
+    HttpError,
+    RpcError,
+    TimeoutError,
+    UnexpectedResponseError,
+    UnsupportedVersionError
+} from './errors'
 
 export const MIN_RPC_VERSION = '6.0.0'
 export const DEFAULT_TIMEOUT_MS = 30_000
@@ -96,7 +102,7 @@ export function createTransmissionClient(opts: {
                 res = await send(body)
             }
             if (res.status < 200 || res.status >= 300) throw new HttpError(res.status)
-            if (!isRpcBody(res.data)) throw new HttpError(res.status)
+            if (!isRpcBody(res.data)) throw new UnexpectedResponseError()
 
             const { error, result } = res.data
             if (error) {

@@ -8,7 +8,7 @@ import ToastService from 'primevue/toastservice'
 import { RouterView } from 'vue-router'
 import { createAppRouter } from '@/router'
 import { queryKeys } from '@/composables/queryKeys'
-import { UnsupportedVersionError } from '@/lib/transmission'
+import { HttpError, UnsupportedVersionError } from '@/lib/transmission'
 import { useUiStore } from '@/stores/ui'
 import App from '@/App.vue'
 import UnsupportedVersion from '@/components/shell/UnsupportedVersion.vue'
@@ -149,6 +149,25 @@ describe('App', () => {
         await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
         await flushPromises()
         expect(wrapper.find('.connection-banner').exists()).toBe(false)
+    })
+
+    it('says why the connection is lost', async () => {
+        mocks.getTorrents.mockRejectedValue(new HttpError(401))
+        const { wrapper, queryClient } = await mountApp()
+        await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(wrapper.find('.connection-banner').text()).toBe(
+            'Transmission rejected the credentials. Retrying…'
+        )
+
+        // Steady while the next attempt runs, though the list query drops its error meanwhile.
+        mocks.getTorrents.mockReturnValue(new Promise(() => {}))
+        void queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(wrapper.find('.connection-banner').text()).toBe(
+            'Transmission rejected the credentials. Retrying…'
+        )
     })
 
     it('moves the rail into a bottom sheet on a phone', async () => {

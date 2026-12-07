@@ -20,16 +20,20 @@ import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
+import { useConnection } from '@/composables/useConnection'
 import { useSpeedHistory } from '@/composables/useSpeedHistory'
 import { useTorrentList } from '@/composables/useTorrentList'
+import { errorMessage } from '@/lib/errors'
 import { countBy, filterTorrents } from '@/lib/filters'
 import type { TorrentId } from '@/lib/types'
 import { useListViewStore } from '@/stores/listView'
 
 // The torrent list: the table, its controls in the top bar and its filters in the rail. The table
-// sorts what it is given, so it gets the filtered list as it is. A failed load needs nothing here:
-// the shell shows the connection banner.
-const { torrents, isLoading, sessionGeneration } = useTorrentList()
+// sorts what it is given, so it gets the filtered list as it is. Once a list has loaded, a failed
+// poll needs nothing here (the shell shows the connection banner); before that, the view says why.
+const { torrents, loaded, sessionGeneration } = useTorrentList()
+// The settled error, steady while a retry runs: no swap between the spinner and the message.
+const { error: loadError } = useConnection()
 const listView = useListViewStore()
 const { isMobile } = useBreakpoints()
 // Recorded here, not in the graph: the phone drawer unmounts the rail when it closes.
@@ -123,7 +127,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 
     <div class="torrents-view">
         <h1 class="visually-hidden">Torrents</h1>
-        <div v-if="isLoading" class="torrents-loading" role="status">
+        <div v-if="!loaded && loadError" class="torrents-state torrents-error" role="alert">
+            <i class="pi pi-exclamation-triangle" aria-hidden="true" />
+            <span>{{ errorMessage(loadError) }} Retrying…</span>
+        </div>
+        <div v-else-if="!loaded" class="torrents-state torrents-loading" role="status">
             <i class="pi pi-spin pi-spinner" aria-hidden="true" />
             <span>Loading torrents…</span>
         </div>
@@ -175,7 +183,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     min-height: 0;
 }
 
-.torrents-loading {
+.torrents-state {
     display: flex;
     flex: 1;
     align-items: center;
@@ -183,6 +191,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     gap: 0.5rem;
     color: var(--app-text-dim);
     font-size: 0.85rem;
+}
+
+.torrents-error {
+    color: var(--app-danger);
 }
 
 .visually-hidden {

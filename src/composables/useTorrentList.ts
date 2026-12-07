@@ -124,7 +124,9 @@ export function useTorrentList() {
     })
     return {
         torrents: computed<Torrent[]>(() => query.data.value ?? []),
-        isLoading: query.isLoading,
+        // A list has arrived. Unlike !isLoading, it stays false from a failed first load through
+        // its retry.
+        loaded: computed(() => query.data.value !== undefined),
         error: query.error,
         // Changes when a daemon restart has been seen and the list refetched for it.
         sessionGeneration: readonly(stateFor(qc).generation)

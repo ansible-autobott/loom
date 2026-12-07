@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue'
+import { computed, readonly, shallowRef, watch, type Ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { getTorrents } from '@/lib/api'
 import type { Torrent, TorrentId } from '@/lib/types'
@@ -67,8 +67,19 @@ export function useTorrentDetail(id: Ref<TorrentId | null>) {
         refetchInterval: computed(() => store.prefs.pollIntervalMs),
         retry: 0
     })
+    // The last settled error: a fetch with no data yet clears the query's own error while it runs,
+    // which would swap the message for the spinner on every poll.
+    const error = shallowRef<unknown>(null)
+    watch(
+        [query.error, query.isFetching],
+        ([err, fetching]) => {
+            if (!fetching) error.value = err
+        },
+        { immediate: true }
+    )
     return {
         torrent: computed<Torrent | undefined>(() => query.data.value ?? undefined),
+        error: readonly(error),
         isLoading: query.isLoading,
         // A fetch that worked: with no torrent, the daemon no longer has it.
         isSuccess: query.isSuccess

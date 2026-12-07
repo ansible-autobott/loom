@@ -10,6 +10,7 @@ import ProgressBar from '@/components/torrents/ProgressBar.vue'
 import { useBackButtonClose } from '@/composables/useBackButtonClose'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useTorrentDetail } from '@/composables/useTorrentDetail'
+import { errorMessage } from '@/lib/errors'
 import type { TorrentId } from '@/lib/types'
 import FilesTab from './FilesTab.vue'
 import GeneralTab from './GeneralTab.vue'
@@ -19,7 +20,7 @@ import TrackersTab from './TrackersTab.vue'
 const props = defineProps<{ id: TorrentId | null }>()
 const emit = defineEmits<{ close: [] }>()
 
-const { torrent, isLoading, isSuccess } = useTorrentDetail(toRef(props, 'id'))
+const { torrent, error, isLoading, isSuccess } = useTorrentDetail(toRef(props, 'id'))
 const { isMobile } = useBreakpoints()
 
 // The dialog is mounted only while open, so it is open for as long as it exists.
@@ -48,7 +49,8 @@ useBackButtonClose(
             <span v-else class="name">Torrent</span>
         </template>
 
-        <div v-if="isLoading" class="state" role="status">
+        <p v-if="!torrent && error" class="state error" role="alert">{{ errorMessage(error) }}</p>
+        <div v-else-if="isLoading" class="state" role="status">
             <i class="pi pi-spin pi-spinner" aria-hidden="true" />
             <span>Loading…</span>
         </div>
@@ -94,5 +96,9 @@ useBackButtonClose(
     padding: 1rem 0;
     color: var(--app-text-dim);
     font-size: 0.85rem;
+}
+
+.state.error {
+    color: var(--app-danger);
 }
 </style>

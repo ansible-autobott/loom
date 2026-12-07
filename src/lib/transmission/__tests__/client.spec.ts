@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { createTransmissionClient } from '../client'
-import { HttpError, RpcError, TimeoutError, UnsupportedVersionError } from '../errors'
+import {
+    HttpError,
+    RpcError,
+    TimeoutError,
+    UnexpectedResponseError,
+    UnsupportedVersionError
+} from '../errors'
 
 interface Scripted {
     status?: number
@@ -143,11 +149,12 @@ describe('transmission client', () => {
         })
     })
 
-    it('throws HttpError when the body is not JSON-RPC', async () => {
+    // An SSO login page or a proxy's own page answers 200 with HTML: not an HTTP failure.
+    it('throws UnexpectedResponseError when a 2xx body is not JSON-RPC', async () => {
         const { client } = setup([conflict(), { data: '<html></html>' }])
         const err = await rejection(client.call('session_get'))
-        expect(err).toBeInstanceOf(HttpError)
-        expect(err.status).toBe(200)
+        expect(err).toBeInstanceOf(UnexpectedResponseError)
+        expect(err).not.toBeInstanceOf(HttpError)
     })
 
     describe('timeout', () => {

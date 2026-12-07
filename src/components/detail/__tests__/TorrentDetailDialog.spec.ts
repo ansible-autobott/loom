@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
+import { HttpError } from '@/lib/transmission'
 import TorrentDetailDialog from '../TorrentDetailDialog.vue'
 
 const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
@@ -60,6 +61,13 @@ describe('TorrentDetailDialog', () => {
         mountDialog()
         await flushPromises()
         expect(document.body.textContent).toContain('This torrent no longer exists.')
+    })
+
+    it('says why when the first fetch fails', async () => {
+        mocks.getTorrents.mockRejectedValue(new HttpError(502))
+        mountDialog()
+        await flushPromises()
+        expect(document.querySelector('.p-dialog .state')?.textContent).toBe('HTTP 502')
     })
 
     it('closes on Escape and emits close', async () => {

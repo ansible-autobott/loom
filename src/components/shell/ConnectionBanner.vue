@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { errorMessage } from '@/lib/errors'
+
 // Shown while the daemon does not answer. It blocks nothing: the list keeps its last data and the
-// polls keep retrying, and the banner goes on the next success.
+// polls keep retrying, and the banner goes on the next success. It says why: a wrong password or
+// a proxy's page is not a lost connection.
+const props = defineProps<{ error: unknown }>()
+
+const reason = computed(() =>
+    props.error ? errorMessage(props.error) : 'Lost connection to Transmission.'
+)
 </script>
 
 <template>
     <div class="connection-banner" role="status">
         <i class="pi pi-exclamation-triangle" aria-hidden="true" />
-        <span>Lost connection to Transmission. Retrying…</span>
+        <span>{{ reason }} Retrying…</span>
     </div>
 </template>
 

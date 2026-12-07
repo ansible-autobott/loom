@@ -7,6 +7,7 @@ import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import { createAppRouter } from '@/router'
 import { queryKeys } from '@/composables/queryKeys'
+import { HttpError } from '@/lib/transmission'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
@@ -169,6 +170,40 @@ describe('TorrentsView', () => {
         const wrapper = await mountView()
         expect(wrapper.find('.torrents-loading').exists()).toBe(true)
         expect(wrapper.findComponent(TorrentTable).exists()).toBe(false)
+    })
+
+    it('shows why the first load failed, steadily while it retries', async () => {
+        mocks.getTorrents.mockRejectedValue(new HttpError(401))
+        const wrapper = await mountView()
+        const state = () => ({
+            error: wrapper.find('.torrents-error').exists()
+                ? wrapper.find('.torrents-error').text()
+                : null,
+            spinner: wrapper.find('.torrents-loading').exists(),
+            table: wrapper.findComponent(TorrentTable).exists()
+        })
+        const failed = {
+            error: 'Transmission rejected the credentials. Retrying…',
+            spinner: false,
+            table: false
+        }
+        expect(state()).toEqual(failed)
+
+        // A retry in flight: no spinner, no empty table in between.
+        const retry = Promise.withResolvers<never>()
+        mocks.getTorrents.mockReturnValue(retry.promise)
+        void wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(state()).toEqual(failed)
+
+        retry.reject(new HttpError(401))
+        await flushPromises()
+        expect(state()).toEqual(failed)
+
+        mocks.getTorrents.mockResolvedValue({ torrents: TORRENTS })
+        await wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(state()).toEqual({ error: null, spinner: false, table: true })
     })
 
     it('opens Remove for the selection on Delete, but not from a field', async () => {
