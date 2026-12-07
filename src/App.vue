@@ -91,8 +91,6 @@ watch(isMobile, (mobile) => {
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/breakpoints' as bp;
-
 /* A full-viewport column: the top bar, then the rail beside the one scrolling content area. The
    dynamic viewport height fits a phone's visible area; 100vh is the fallback. */
 .app-container {
@@ -134,16 +132,9 @@ watch(isMobile, (mobile) => {
 .main-content {
     flex: 1;
     min-height: 0;
-    padding: 2rem;
     overflow-x: hidden;
     overflow-y: auto;
     background-color: var(--app-background);
-}
-
-@media (max-width: bp.$mobile-max) {
-    .main-content {
-        padding: 1rem;
-    }
 }
 
 /* What a view teleports in lays out in the bar's slot itself. */
