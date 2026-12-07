@@ -1,0 +1,167 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
+import { createAppRouter } from '@/router'
+import { TorrentStatus, type Torrent } from '@/lib/types'
+import { usePrefsStore } from '@/stores/prefs'
+import TorrentTable from '@/components/torrents/TorrentTable.vue'
+import TorrentsView from '../TorrentsView.vue'
+
+const mocks = vi.hoisted(() => ({
+    getTorrents: vi.fn(),
+    getSession: vi.fn(),
+    getSessionStats: vi.fn(),
+    setSession: vi.fn()
+}))
+
+vi.mock('@/lib/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/api')>()),
+    getTorrents: mocks.getTorrents,
+    getSession: mocks.getSession,
+    getSessionStats: mocks.getSessionStats,
+    setSession: mocks.setSession
+}))
+
+const TORRENTS: Torrent[] = [
+    { id: 1, name: 'ubuntu-24.04.iso', status: TorrentStatus.Download, percent_done: 0.5 },
+    { id: 2, name: 'debian-13-netinst.iso', status: TorrentStatus.Seed, percent_done: 1 },
+    { id: 3, name: 'archlinux-2026.12.iso', status: TorrentStatus.Stopped, percent_done: 0.2 }
+]
+
+const SESSION = {
+    alt_speed_enabled: false,
+    alt_speed_down: 50,
+    alt_speed_up: 20,
+    alt_speed_time_enabled: true,
+    alt_speed_time_begin: 1320,
+    alt_speed_time_end: 390
+}
+
+// The shell's teleport targets around the view, as App.vue draws them.
+const Host = defineComponent({
+    setup: () => () =>
+        h('div', [
+            h('div', { id: 'topbar-left' }),
+            h('div', { id: 'topbar-center' }),
+            h('div', { id: 'topbar-right' }),
+            h('div', { id: 'rail' }),
+            h(TorrentsView)
+        ])
+})
+
+const mounted: VueWrapper[] = []
+
+async function mountView() {
+    const router = createAppRouter()
+    await router.push('/')
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(Host, {
+        attachTo: document.body,
+        global: {
+            // The table needs a laid-out box; its own spec covers it. Here only its input matters.
+            stubs: { TorrentTable: true },
+            plugins: [
+                createPinia(),
+                PrimeVue,
+                ToastService,
+                [VueQueryPlugin, { queryClient }],
+                router
+            ]
+        }
+    })
+    mounted.push(wrapper)
+    await flushPromises()
+    return wrapper
+}
+
+const tableNames = (wrapper: VueWrapper) =>
+    (wrapper.findComponent(TorrentTable).props('torrents') as Torrent[]).map((t) => t.name)
+
+describe('TorrentsView', () => {
+    beforeEach(() => {
+        expect(document.body.innerHTML).toBe('')
+        localStorage.clear()
+        vi.clearAllMocks()
+        mocks.getTorrents.mockResolvedValue({ torrents: TORRENTS })
+        mocks.getSession.mockResolvedValue(SESSION)
+        mocks.getSessionStats.mockResolvedValue({ download_speed: 1_200_000, upload_speed: 0 })
+        mocks.setSession.mockResolvedValue(undefined)
+    })
+    afterEach(() => {
+        mounted.splice(0).forEach((w) => w.unmount())
+        document.body.innerHTML = ''
+        vi.restoreAllMocks()
+    })
+
+    it('narrows the table when a status filter is clicked', async () => {
+        const wrapper = await mountView()
+        expect(tableNames(wrapper)).toHaveLength(3)
+
+        const seeding = wrapper.findAll('#rail button').find((b) => b.text().includes('Seeding'))!
+        expect(seeding.text()).toContain('1')
+        await seeding.trigger('click')
+
+        expect(tableNames(wrapper)).toEqual(['debian-13-netinst.iso'])
+        expect(seeding.attributes('aria-pressed')).toBe('true')
+        // Counts stay over the whole list.
+        const all = wrapper.findAll('#rail button').find((b) => b.text().includes('All'))!
+        expect(all.text()).toContain('3')
+    })
+
+    it('narrows by search', async () => {
+        const wrapper = await mountView()
+        await wrapper.find('#topbar-center input').setValue('arch')
+        await vi.waitFor(() => expect(tableNames(wrapper)).toEqual(['archlinux-2026.12.iso']))
+    })
+
+    it('toggles alt speeds', async () => {
+        const wrapper = await mountView()
+        const turtle = wrapper.find('#topbar-right button.turtle')
+        expect(turtle.attributes('aria-pressed')).toBe('false')
+        expect(turtle.attributes('disabled')).toBeUndefined()
+
+        await turtle.trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ alt_speed_enabled: true })
+    })
+
+    it('describes the alt speeds and their schedule in the turtle tooltip', async () => {
+        const wrapper = await mountView()
+        await wrapper.find('#topbar-right button.turtle').trigger('mouseenter')
+        await vi.waitFor(() => expect(document.querySelector('.p-tooltip')).not.toBeNull())
+        const text = document.querySelector('.p-tooltip')!.textContent
+        expect(text).toContain('50 kB/s')
+        expect(text).toContain('20 kB/s')
+        expect(text).toContain('22:00–06:30')
+    })
+
+    it('disables the turtle until the session has loaded', async () => {
+        mocks.getSession.mockReturnValue(new Promise(() => {}))
+        const wrapper = await mountView()
+        expect(wrapper.find('#topbar-right button.turtle').attributes('disabled')).toBeDefined()
+    })
+
+    it('shows speeds from session stats', async () => {
+        const wrapper = await mountView()
+        expect(wrapper.find('#topbar-right').text()).toContain('1.2 MB/s')
+    })
+
+    it('sorts from the sort control', async () => {
+        const wrapper = await mountView()
+        const prefs = usePrefsStore()
+        expect(prefs.prefs.sortDirection).toBe('desc')
+        await wrapper.find('#topbar-left button.sort-direction').trigger('click')
+        expect(prefs.prefs.sortDirection).toBe('asc')
+    })
+
+    it('shows a loading state until the first list arrives', async () => {
+        mocks.getTorrents.mockReturnValue(new Promise(() => {}))
+        const wrapper = await mountView()
+        expect(wrapper.find('.torrents-loading').exists()).toBe(true)
+        expect(wrapper.findComponent(TorrentTable).exists()).toBe(false)
+    })
+})

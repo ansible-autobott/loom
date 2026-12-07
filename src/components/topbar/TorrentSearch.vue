@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { useListViewStore } from '@/stores/listView'
+
+// The top bar's search over torrent names. The field answers each key at once; the filter follows
+// after a pause, so a long list is not filtered again on every keystroke.
+const DEBOUNCE_MS = 150
+
+const listView = useListViewStore()
+const text = ref(listView.filters.search)
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function cancel() {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+}
+
+function onInput(e: Event) {
+    const value = (e.target as HTMLInputElement).value
+    text.value = value
+    cancel()
+    timer = setTimeout(() => {
+        timer = undefined
+        listView.setFilter('search', value)
+    }, DEBOUNCE_MS)
+}
+
+function clear() {
+    cancel()
+    text.value = ''
+    listView.setFilter('search', '')
+}
+
+// A search cleared or set from elsewhere wins over a keystroke still waiting.
+watch(
+    () => listView.filters.search,
+    (search) => {
+        if (search === text.value) return
+        cancel()
+        text.value = search
+    }
+)
+
+onBeforeUnmount(cancel)
+</script>
+
+<template>
+    <div class="torrent-search">
+        <i class="pi pi-search search-icon" aria-hidden="true" />
+        <input
+            :value="text"
+            type="search"
+            class="search-input"
+            placeholder="Search torrents"
+            aria-label="Search torrents"
+            @input="onInput"
+            @keydown.esc="clear"
+        />
+        <button
+            v-if="text"
+            type="button"
+            class="search-clear"
+            aria-label="Clear search"
+            @click="clear"
+        >
+            <i class="pi pi-times" aria-hidden="true" />
+        </button>
+    </div>
+</template>
+
+<style scoped lang="scss">
+.torrent-search {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.search-icon {
+    position: absolute;
+    top: 50%;
+    left: 0.75rem;
+    transform: translateY(-50%);
+    font-size: 0.85rem;
+    color: var(--app-text-secondary);
+    pointer-events: none;
+}
+
+.search-input {
+    width: 100%;
+    height: 2rem;
+    padding: 0 2.25rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    background: var(--app-surface);
+    color: var(--app-text-primary);
+    font-family: var(--font-family);
+    font-size: 0.85rem;
+    outline: none;
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s;
+
+    &::placeholder {
+        color: var(--app-text-secondary);
+    }
+
+    // The field draws its own clear button.
+    &::-webkit-search-cancel-button {
+        display: none;
+    }
+
+    &:focus {
+        border-color: var(--app-accent);
+        box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
+}
+
+.search-clear {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    transform: translateY(-50%);
+    border: none;
+    border-radius: var(--app-radius);
+    background: transparent;
+    color: var(--app-text-secondary);
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--app-accent);
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
+}
+</style>
