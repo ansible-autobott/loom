@@ -1,13 +1,34 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useListViewStore } from '@/stores/listView'
 
 // The top bar's search over torrent names. The field answers each key at once; the filter follows
 // after a pause, so a long list is not filtered again on every keystroke.
 const DEBOUNCE_MS = 150
 
+// On a phone (`compact`) the field is an icon until it is tapped, and folds back on Escape or on
+// leaving it empty.
+const props = defineProps<{ compact?: boolean }>()
+
 const listView = useListViewStore()
 const text = ref(listView.filters.search)
+const expanded = ref(!props.compact || text.value !== '')
+const input = ref<HTMLInputElement | null>(null)
+
+async function expand() {
+    expanded.value = true
+    await nextTick()
+    input.value?.focus()
+}
+
+function onEscape() {
+    clear()
+    if (props.compact) expanded.value = false
+}
+
+function onBlur() {
+    if (props.compact && text.value === '') expanded.value = false
+}
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function cancel() {
@@ -31,6 +52,13 @@ function clear() {
     listView.setFilter('search', '')
 }
 
+watch(
+    () => props.compact,
+    (compact) => {
+        expanded.value = !compact || text.value !== ''
+    }
+)
+
 // A search cleared or set from elsewhere wins over a keystroke still waiting.
 watch(
     () => listView.filters.search,
@@ -45,16 +73,27 @@ onBeforeUnmount(cancel)
 </script>
 
 <template>
-    <div class="torrent-search">
+    <button
+        v-if="!expanded"
+        type="button"
+        class="search-toggle icon-only"
+        aria-label="Search torrents"
+        @click="expand"
+    >
+        <i class="pi pi-search" aria-hidden="true" />
+    </button>
+    <div v-else class="torrent-search">
         <i class="pi pi-search search-icon" aria-hidden="true" />
         <input
+            ref="input"
             :value="text"
             type="search"
             class="search-input"
             placeholder="Search torrents"
             aria-label="Search torrents"
             @input="onInput"
-            @keydown.esc="clear"
+            @keydown.esc="onEscape"
+            @blur="onBlur"
         />
         <button
             v-if="text"
@@ -69,6 +108,12 @@ onBeforeUnmount(cancel)
 </template>
 
 <style scoped lang="scss">
+@use '@/assets/bar-controls' as bar;
+
+.search-toggle {
+    @include bar.button;
+}
+
 .torrent-search {
     position: relative;
     width: 100%;

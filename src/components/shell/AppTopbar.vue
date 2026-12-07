@@ -190,5 +190,16 @@ defineEmits<{ 'toggle-rail': [] }>()
         gap: 0.5rem;
         padding: 0 0.5rem 0 0;
     }
+
+    /* The centre slot takes the room between, so a search that opens there can fill it. */
+    .topbar-left,
+    .topbar-right {
+        flex: none;
+    }
+
+    .topbar-center {
+        flex: 1 1 0;
+        justify-content: flex-start;
+    }
 }
 </style>

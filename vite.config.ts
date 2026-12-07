@@ -1,7 +1,9 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { VitePWA } from 'vite-plugin-pwa'
 import pkg from './package.json'
+import { pwaOptions } from './src/pwa.config'
 
 // The dev server proxies Transmission's RPC endpoint and, when TRANSMISSION_USER is set, signs
 // requests in with Basic auth (production relies on the browser's own Basic auth prompt). A
@@ -14,7 +16,7 @@ const basic = user
     : undefined
 
 export default defineConfig(({ command }) => ({
-    plugins: [vue()],
+    plugins: [vue(), VitePWA(pwaOptions)],
     define: {
         'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version)
     },

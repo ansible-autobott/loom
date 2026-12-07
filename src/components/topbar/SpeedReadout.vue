@@ -10,6 +10,13 @@ import { usePrefsStore } from '@/stores/prefs'
 // off. The turtle waits for the session: its state and its tooltip come from there.
 const vTooltip = Tooltip
 
+// A phone's bar has room for the turtle alone: the speeds go to the rail sheet, which shows them
+// without it.
+withDefaults(defineProps<{ speeds?: boolean; turtle?: boolean }>(), {
+    speeds: true,
+    turtle: true
+})
+
 const { data: stats } = useSessionStats()
 const { data: session } = useSession()
 const setSession = useSetSession()
@@ -46,11 +53,12 @@ function toggle() {
 
 <template>
     <div class="speed-readout">
-        <span class="speeds">
+        <span v-if="speeds" class="speeds">
             <span :class="downClass" title="Download speed">↓ {{ down }}</span>
             <span :class="upClass" title="Upload speed">↑ {{ up }}</span>
         </span>
         <button
+            v-if="turtle"
             v-tooltip.bottom="tooltip"
             type="button"
             class="turtle icon-only"
@@ -72,7 +80,6 @@ function toggle() {
 
 <style scoped lang="scss">
 @use '@/assets/bar-controls' as bar;
-@use '@/assets/breakpoints' as bp;
 
 .speed-readout {
     display: flex;
@@ -115,13 +122,6 @@ function toggle() {
         border-color: var(--app-accent);
         background: var(--app-accent-soft);
         color: var(--app-accent);
-    }
-}
-
-// A phone's bar has no room for the numbers; the turtle stays.
-@media (max-width: bp.$mobile-max) {
-    .speeds {
-        display: none;
     }
 }
 </style>

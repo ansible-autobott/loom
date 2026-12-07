@@ -19,6 +19,7 @@ import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
 import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
+import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useSpeedHistory } from '@/composables/useSpeedHistory'
 import { useTorrentList } from '@/composables/useTorrentList'
 import { countBy, filterTorrents } from '@/lib/filters'
@@ -30,6 +31,7 @@ import { useListViewStore } from '@/stores/listView'
 // the shell shows the connection banner.
 const { torrents, isLoading } = useTorrentList()
 const listView = useListViewStore()
+const { isMobile } = useBreakpoints()
 // Recorded here, not in the graph: the phone drawer unmounts the rail when it closes.
 useSpeedHistory()
 
@@ -90,16 +92,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 <template>
     <Teleport to="#topbar-left" defer>
         <AddButton @add="openAdd" />
-        <SortControl />
+        <SortControl v-if="!isMobile" />
     </Teleport>
     <Teleport to="#topbar-center" defer>
-        <TorrentSearch />
+        <TorrentSearch :compact="isMobile" />
     </Teleport>
     <Teleport to="#topbar-right" defer>
-        <SpeedReadout />
+        <SpeedReadout :speeds="!isMobile" />
         <SettingsLink />
     </Teleport>
     <Teleport to="#rail" defer>
+        <div v-if="isMobile" class="rail-phone-controls">
+            <SpeedReadout :turtle="false" />
+            <SortControl />
+        </div>
         <StatusFilters :counts="counts.status" />
         <PriorityFilters :counts="counts" />
         <LabelFilters :counts="counts" />
@@ -144,6 +150,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 </template>
 
 <style scoped lang="scss">
+// The sheet's head: what a phone's bar has no room for.
+.rail-phone-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-bottom: 0.75rem;
+}
+
 // A bounded column the table fills: its DataTable scrolls itself (scrollHeight="flex").
 .torrents-view {
     display: flex;
