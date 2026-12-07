@@ -181,4 +181,10 @@ watch(isMobile, (mobile) => {
 .p-drawer-left .rail-sheet.p-drawer {
     width: min(85vw, 320px);
 }
+
+/* The app's focus ring, the one the top bar's hamburger wears, not PrimeVue's outline. */
+.rail-sheet .p-drawer-close-button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--app-focus-ring);
+}
 </style>
