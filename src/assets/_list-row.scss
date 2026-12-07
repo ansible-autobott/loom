@@ -23,18 +23,15 @@
     }
 }
 
-// A selected row is tinted and outlined in the accent, inside the row as the focus ring is. A
-// selected row that has the focus adds a second ring inside, in the text's colour, so the row the
-// arrow keys are on still shows after Ctrl+A.
+// A selected row is filled with the accent, its content in the on-accent colour, and has no ring:
+// the ring is the keyboard's focus alone. On the fill it is drawn in the on-accent colour, so the
+// row the arrow keys are on still shows after Ctrl+A.
 @mixin selected {
-    background: var(--app-accent-soft);
-    box-shadow: inset 0 0 0 2px var(--app-accent);
+    background: var(--app-selected-bg);
+    color: var(--app-on-selected);
 
     &:focus-visible {
-        box-shadow:
-            inset 0 0 0 2px var(--app-accent),
-            inset 0 0 0 4px var(--app-surface),
-            inset 0 0 0 6px var(--app-text-primary);
+        box-shadow: inset 0 0 0 3px var(--app-on-selected);
     }
 }
 

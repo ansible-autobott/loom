@@ -77,9 +77,36 @@
             color: var(--app-text-secondary);
         }
 
+        // Every piece of a selected row takes the on-accent colour, the speeds too whichever way
+        // switchSpeedColors points them. The rules outrank the cells' own and the scoped styles of
+        // ProgressBar and TorrentStackedCell.
         &.p-datatable-row-selected {
+            --speed-down: var(--app-on-selected);
+            --speed-up: var(--app-on-selected);
             @include lr.selected;
-            color: var(--app-text-secondary);
+
+            .cell-name,
+            .cell-private .pi,
+            .stacked-figure .pi,
+            .torrent-progress-percent,
+            .torrent-progress-status {
+                color: var(--app-on-selected);
+            }
+
+            // A label chip inverts: the row's two colours swapped.
+            .cell-chip {
+                background: var(--app-on-selected);
+                color: var(--app-selected-bg);
+            }
+
+            // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
+            // colour, padded outside the 4px bar so a full fill stays framed against the row.
+            .torrent-progress-track {
+                box-sizing: content-box;
+                padding: 1px;
+                border-radius: 3px;
+                background: var(--app-on-selected);
+            }
         }
 
         > td {

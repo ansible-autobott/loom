@@ -37,6 +37,11 @@
     --app-accent-hover: #237180;
     --app-accent-soft: rgba(44, 138, 153, 0.12);
     --app-accent-soft-hover: rgba(44, 138, 153, 0.18);
+    // A selected row: a solid fill in the theme's accent, its content in one on-accent colour.
+    // Aliases resolved on <html>, where the theme classes sit, so every theme follows: white on
+    // each light accent-hover is 5.61-9.04:1.
+    --app-selected-bg: var(--app-accent-hover);
+    --app-on-selected: #fff;
     --app-hover: rgba(24, 32, 43, 0.05);
     /* A stronger hover, for the rows that run from edge to edge (the rail's). */
     --app-hover-strong: rgba(24, 32, 43, 0.1);
@@ -87,6 +92,9 @@
     --app-accent-hover: #7fcdd8;
     --app-accent-soft: rgba(95, 185, 198, 0.15);
     --app-accent-soft-hover: rgba(95, 185, 198, 0.22);
+    // The bright dark accent itself, with the background's ink on it: 6.48-8.29:1 in every theme.
+    --app-selected-bg: var(--app-accent);
+    --app-on-selected: #141a22;
     --app-hover: rgba(255, 255, 255, 0.05);
     --app-hover-strong: rgba(255, 255, 255, 0.11);
     --app-danger: #e5736b;
