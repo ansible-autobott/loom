@@ -118,7 +118,7 @@ const hidden = computed(() => props.items.length - shown.value.length)
     flex-shrink: 0;
     padding: 0.05rem 0.4rem;
     border-radius: 12px;
-    background: var(--app-surface);
+    background: var(--app-border);
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     color: var(--app-text-secondary);
