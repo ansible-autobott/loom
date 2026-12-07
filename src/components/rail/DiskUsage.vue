@@ -50,7 +50,7 @@ const usedPercent = computed(() => {
 .disk-bar {
     height: 0.4rem;
     border-radius: 0.2rem;
-    background: var(--app-background);
+    background: var(--app-border);
     overflow: hidden;
 }
 
