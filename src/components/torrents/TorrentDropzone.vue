@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useToast } from 'primevue/usetoast'
+import { isTorrentFile } from '@/lib/addInput'
+
+const emit = defineEmits<{ drop: [files: File[]] }>()
+const toast = useToast()
+
+const over = ref(false)
+// dragenter and dragleave also fire for every child, so the overlay is kept by a depth count.
+let depth = 0
+
+const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false
+
+function onEnter(e: DragEvent) {
+    if (!hasFiles(e)) return
+    depth++
+    over.value = true
+}
+
+function onOver(e: DragEvent) {
+    // Without this the browser would open the file instead of dropping it.
+    if (hasFiles(e)) e.preventDefault()
+}
+
+function onLeave(e: DragEvent) {
+    if (!hasFiles(e)) return
+    depth = Math.max(0, depth - 1)
+    if (depth === 0) over.value = false
+}
+
+function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    depth = 0
+    over.value = false
+    const dropped = Array.from(e.dataTransfer?.files ?? [])
+    const torrents = dropped.filter(isTorrentFile)
+    for (const f of dropped.filter((f) => !isTorrentFile(f))) {
+        toast.add({ severity: 'warn', summary: `Not a torrent file: ${f.name}`, life: 5000 })
+    }
+    if (torrents.length > 0) emit('drop', torrents)
+}
+</script>
+
+<template>
+    <div
+        class="dropzone"
+        @dragenter="onEnter"
+        @dragover="onOver"
+        @dragleave="onLeave"
+        @drop="onDrop"
+    >
+        <slot />
+        <div v-if="over" class="overlay" role="status">
+            <i class="pi pi-download" aria-hidden="true" />
+            <span>Drop .torrent files to add them</span>
+        </div>
+    </div>
+</template>
+
+<style scoped lang="scss">
+.dropzone {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 2px dashed var(--p-primary-color);
+    background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
+    color: var(--p-primary-color);
+    font-size: 1rem;
+    // Lets the drop through to the zone itself.
+    pointer-events: none;
+}
+</style>

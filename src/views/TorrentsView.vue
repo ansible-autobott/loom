@@ -6,10 +6,12 @@ import SortControl from '@/components/topbar/SortControl.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
+import AddDialog from '@/components/dialogs/AddDialog.vue'
 import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
 import LocationDialog from '@/components/dialogs/LocationDialog.vue'
 import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
 import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
+import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import { useTorrentList } from '@/composables/useTorrentList'
 import { countBy, filterTorrents } from '@/lib/filters'
@@ -34,6 +36,11 @@ const addFiles = ref<File[]>([])
 
 function openAdd() {
     addFiles.value = []
+    openDialog.value = 'add'
+}
+
+function openAddWith(files: File[]) {
+    addFiles.value = files
     openDialog.value = 'add'
 }
 
@@ -93,7 +100,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
             <i class="pi pi-spin pi-spinner" aria-hidden="true" />
             <span>Loading torrents…</span>
         </div>
-        <TorrentTable v-else :torrents="shown" @open="openDetail" @context="(e) => menu?.show(e)" />
+        <TorrentDropzone v-else @drop="openAddWith">
+            <TorrentTable :torrents="shown" @open="openDetail" @context="(e) => menu?.show(e)" />
+        </TorrentDropzone>
         <TorrentContextMenu
             ref="menu"
             :torrents="shown"
@@ -102,6 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
             @location="openDialog = 'location'"
             @details="openDetail"
         />
+        <AddDialog v-if="openDialog === 'add'" :files="addFiles" @close="closeDialog" />
         <RemoveDialog v-if="openDialog === 'remove'" :ids="selectedIds" @close="closeDialog" />
         <LabelsDialog
             v-if="openDialog === 'labels'"
