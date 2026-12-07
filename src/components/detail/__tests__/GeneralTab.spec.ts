@@ -91,6 +91,49 @@ describe('GeneralTab', () => {
         expect(input('limit-down').element.value).toBe('500')
     })
 
+    it('keeps a committed value shown until the server confirms it', async () => {
+        mocks.setTorrents.mockReturnValue(new Promise(() => {}))
+        mountTab({ download_limited: true })
+        await input('limit-down').setValue('500')
+        await input('limit-down').trigger('blur')
+        expect(input('limit-down').element.value).toBe('500')
+        await wrapper.setProps({
+            torrent: { ...base, download_limited: true, download_limit: 500 }
+        })
+        expect(input('limit-down').element.value).toBe('500')
+    })
+
+    it('restores the server value when the write fails', async () => {
+        mocks.setTorrents.mockRejectedValue(new Error('nope'))
+        mountTab({ download_limited: true })
+        await input('limit-down').setValue('500')
+        await input('limit-down').trigger('blur')
+        await flushPromises()
+        expect(input('limit-down').element.value).toBe('100')
+    })
+
+    it('restores a checkbox when the write fails', async () => {
+        mocks.setTorrents.mockRejectedValue(new Error('nope'))
+        mountTab()
+        await wrapper.get('#limit-down-on').setValue(true)
+        await flushPromises()
+        expect(input('limit-down-on').element.checked).toBe(false)
+        expect(input('limit-down').element.disabled).toBe(true)
+    })
+
+    it('enables the limit input as soon as its checkbox is toggled', async () => {
+        mocks.setTorrents.mockReturnValue(new Promise(() => {}))
+        mountTab()
+        await wrapper.get('#limit-down-on').setValue(true)
+        expect(input('limit-down').element.disabled).toBe(false)
+    })
+
+    it('sends nothing when the current mode is selected again', async () => {
+        mountTab()
+        await wrapper.findAllComponents(Select)[0]!.vm.$emit('update:modelValue', 0)
+        expect(mocks.setTorrents).not.toHaveBeenCalled()
+    })
+
     it('rejects a max peers value below 1', async () => {
         mountTab()
         await input('peer-limit').setValue('0')

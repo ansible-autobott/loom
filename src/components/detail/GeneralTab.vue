@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -36,10 +36,38 @@ const RULES: Record<NumberKey, Rule> = {
 }
 
 // What the user is typing, by field. A field with a draft ignores the server value, so a poll
-// cannot overwrite it; blur commits the draft and drops it, and the field follows the server again.
+// cannot overwrite it; blur commits the draft and drops it.
 const drafts = reactive<Partial<Record<NumberKey, string>>>({})
 
-const shown = (key: NumberKey) => drafts[key] ?? String(props.torrent[key] ?? '')
+// A written value the daemon has not confirmed yet, by field. It is shown in place of the server
+// value, so the control does not jump back to the old value while the write and the refetch run.
+// It is cleared when the server catches up or the write settles (an error restores the server).
+type SavedKey = keyof TorrentSetArgs & keyof Torrent
+const pending = reactive<Partial<Record<SavedKey, unknown>>>({})
+
+const current = <K extends SavedKey>(key: K) =>
+    (key in pending ? pending[key] : props.torrent[key]) as Torrent[K]
+
+watch(
+    () => props.torrent,
+    (torrent) => {
+        for (const key of Object.keys(pending) as SavedKey[]) {
+            if (torrent[key] === pending[key]) delete pending[key]
+        }
+    }
+)
+
+function saveIfChanged<K extends SavedKey>(key: K, value: NonNullable<Torrent[K]>) {
+    if (value === current(key)) return
+    pending[key] = value
+    setTorrent.mutate(
+        { ids: [props.torrent.id], args: { [key]: value } },
+        // After the refetch the hook awaits, so the server value is what the control returns to.
+        { onSettled: () => delete pending[key] }
+    )
+}
+
+const shown = (key: NumberKey) => drafts[key] ?? String(current(key) ?? '')
 
 function commit(key: NumberKey) {
     const draft = drafts[key]
@@ -48,11 +76,7 @@ function commit(key: NumberKey) {
     const value = Number(draft)
     const { min, integer } = RULES[key]
     if (!Number.isFinite(value) || value < min || (integer && !Number.isInteger(value))) return
-    if (value !== props.torrent[key]) save({ [key]: value })
-}
-
-function save(args: TorrentSetArgs) {
-    setTorrent.mutate({ ids: [props.torrent.id], args })
+    saveIfChanged(key, value)
 }
 
 const t = computed(() => props.torrent)
@@ -129,8 +153,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                 <Checkbox
                     input-id="limit-down-on"
                     binary
-                    :model-value="t.download_limited ?? false"
-                    @update:model-value="save({ download_limited: $event })"
+                    :model-value="current('download_limited') ?? false"
+                    @update:model-value="saveIfChanged('download_limited', $event)"
                 />
                 <label for="limit-down-on">Limit download</label>
                 <InputText
@@ -138,7 +162,7 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     type="number"
                     size="small"
                     min="0"
-                    :disabled="!t.download_limited"
+                    :disabled="!current('download_limited')"
                     :model-value="shown('download_limit')"
                     @update:model-value="drafts.download_limit = String($event ?? '')"
                     @blur="commit('download_limit')"
@@ -149,8 +173,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                 <Checkbox
                     input-id="limit-up-on"
                     binary
-                    :model-value="t.upload_limited ?? false"
-                    @update:model-value="save({ upload_limited: $event })"
+                    :model-value="current('upload_limited') ?? false"
+                    @update:model-value="saveIfChanged('upload_limited', $event)"
                 />
                 <label for="limit-up-on">Limit upload</label>
                 <InputText
@@ -158,7 +182,7 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     type="number"
                     size="small"
                     min="0"
-                    :disabled="!t.upload_limited"
+                    :disabled="!current('upload_limited')"
                     :model-value="shown('upload_limit')"
                     @update:model-value="drafts.upload_limit = String($event ?? '')"
                     @blur="commit('upload_limit')"
@@ -169,8 +193,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                 <Checkbox
                     input-id="honor-session"
                     binary
-                    :model-value="t.honors_session_limits ?? false"
-                    @update:model-value="save({ honors_session_limits: $event })"
+                    :model-value="current('honors_session_limits') ?? false"
+                    @update:model-value="saveIfChanged('honors_session_limits', $event)"
                 />
                 <label for="honor-session">Honor session limits</label>
             </div>
@@ -195,8 +219,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     :options="MODES"
                     option-label="label"
                     option-value="value"
-                    :model-value="t.seed_ratio_mode ?? 0"
-                    @update:model-value="save({ seed_ratio_mode: $event })"
+                    :model-value="current('seed_ratio_mode') ?? 0"
+                    @update:model-value="saveIfChanged('seed_ratio_mode', $event)"
                 />
                 <InputText
                     id="ratio-limit"
@@ -204,7 +228,7 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     size="small"
                     min="0"
                     step="0.1"
-                    :disabled="t.seed_ratio_mode !== CUSTOM"
+                    :disabled="current('seed_ratio_mode') !== CUSTOM"
                     :model-value="shown('seed_ratio_limit')"
                     @update:model-value="drafts.seed_ratio_limit = String($event ?? '')"
                     @blur="commit('seed_ratio_limit')"
@@ -218,8 +242,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     :options="MODES"
                     option-label="label"
                     option-value="value"
-                    :model-value="t.seed_idle_mode ?? 0"
-                    @update:model-value="save({ seed_idle_mode: $event })"
+                    :model-value="current('seed_idle_mode') ?? 0"
+                    @update:model-value="saveIfChanged('seed_idle_mode', $event)"
                 />
                 <InputText
                     id="idle-limit"
@@ -227,7 +251,7 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
                     size="small"
                     min="0"
                     step="1"
-                    :disabled="t.seed_idle_mode !== CUSTOM"
+                    :disabled="current('seed_idle_mode') !== CUSTOM"
                     :model-value="shown('seed_idle_limit')"
                     @update:model-value="drafts.seed_idle_limit = String($event ?? '')"
                     @blur="commit('seed_idle_limit')"
@@ -237,8 +261,8 @@ const hasError = computed(() => (t.value.error ?? 0) !== 0)
             <div class="field">
                 <ToggleSwitch
                     input-id="sequential"
-                    :model-value="t.sequential_download ?? false"
-                    @update:model-value="save({ sequential_download: $event })"
+                    :model-value="current('sequential_download') ?? false"
+                    @update:model-value="saveIfChanged('sequential_download', $event)"
                 />
                 <label for="sequential">Sequential download</label>
             </div>
