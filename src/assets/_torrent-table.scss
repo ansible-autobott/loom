@@ -100,12 +100,11 @@
             }
 
             // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
-            // colour, padded outside the 4px bar so a full fill stays framed against the row.
+            // colour. An outer 1px shadow frames a full fill against the row; it takes no layout
+            // space, so the bar stays 4px, and the track's overflow: hidden does not clip it.
             .torrent-progress-track {
-                box-sizing: content-box;
-                padding: 1px;
-                border-radius: 3px;
                 background: var(--app-on-selected);
+                box-shadow: 0 0 0 1px var(--app-on-selected);
             }
         }
 
