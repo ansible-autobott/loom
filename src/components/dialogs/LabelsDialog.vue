@@ -30,20 +30,31 @@ const labels = ref<string[]>([...common.value])
 const known = computed(() => countBy(props.all).labels.map(([l]) => l))
 const shown = ref<string[]>([])
 
+// The typed text is tracked from the input events, not read back from the DOM.
+const typed = ref('')
+
 function complete(e: AutoCompleteCompleteEvent) {
+    typed.value = e.query
     const q = e.query.trim().toLowerCase()
     shown.value = known.value.filter(
         (l) => !labels.value.includes(l) && l.toLowerCase().includes(q)
     )
 }
 
-// An Enter with no suggestion highlighted adds what was typed as a new label.
+function onInput(e: Event) {
+    if (e.target instanceof HTMLInputElement) typed.value = e.target.value
+}
+
+// An Enter on the text field with no suggestion highlighted adds the typed text as a new label.
+// Enter on a highlighted suggestion is PrimeVue's; so is Enter during IME composition.
 function onEnter(e: KeyboardEvent) {
-    const input = e.target as HTMLInputElement
-    const text = input.value.trim()
-    if (!text || input.getAttribute('aria-activedescendant')) return
+    if (!(e.target instanceof HTMLInputElement) || e.isComposing) return
+    if (e.target.getAttribute('aria-activedescendant')) return
+    const text = typed.value.trim()
+    if (!text) return
     if (!labels.value.includes(text)) labels.value = [...labels.value, text]
-    input.value = ''
+    typed.value = ''
+    e.target.value = ''
     e.preventDefault()
     e.stopPropagation()
 }
@@ -58,6 +69,7 @@ function save() {
     <Dialog
         visible
         modal
+        class="loom-dialog"
         header="Set labels"
         :style="{ width: '30rem' }"
         :breakpoints="{ '768px': '100vw' }"
@@ -71,6 +83,7 @@ function save() {
             :min-length="0"
             placeholder="Add a label"
             @complete="complete"
+            @input.capture="onInput"
             @keydown.enter.capture="onEnter"
         />
         <p v-if="differ" class="note">

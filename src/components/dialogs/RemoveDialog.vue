@@ -23,6 +23,7 @@ function confirm() {
     <Dialog
         visible
         modal
+        class="loom-dialog"
         header="Remove torrents"
         :style="{ width: '28rem' }"
         :breakpoints="{ '768px': '100vw' }"

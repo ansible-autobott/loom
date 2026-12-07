@@ -110,6 +110,80 @@ describe('dialogs', () => {
         expect(document.body.textContent).not.toContain('replaces')
     })
 
+    describe('LabelsDialog free text', () => {
+        const selected = [T(1, { labels: ['a'] })]
+        const all = [...selected, T(2, { labels: ['alpha', 'beta'] })]
+
+        async function typeText(text: string) {
+            const input = document.querySelector<HTMLInputElement>('.p-autocomplete input')!
+            input.focus()
+            input.value = text
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+            await flushPromises()
+            return input
+        }
+        const enter = (el: Element, init: KeyboardEventInit = {}) =>
+            el.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    key: 'Enter',
+                    code: 'Enter',
+                    bubbles: true,
+                    cancelable: true,
+                    ...init
+                })
+            )
+        const chips = () =>
+            Array.from(document.querySelectorAll('.p-autocomplete-chip')).map((e) =>
+                e.textContent?.trim()
+            )
+
+        it('adds typed text on Enter', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            const input = await typeText('zzz')
+            enter(input)
+            await flushPromises()
+            await flushPromises()
+            expect(chips()).toEqual(['a', 'zzz'])
+        })
+
+        it('adds only the highlighted suggestion on Enter', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            const input = await typeText('al')
+            // The suggestions arrive after the AutoComplete's typing delay.
+            await vi.waitFor(() =>
+                expect(
+                    document.querySelectorAll('li.p-autocomplete-option').length
+                ).toBeGreaterThan(0)
+            )
+            input.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true })
+            )
+            await flushPromises()
+            enter(input)
+            await flushPromises()
+            expect(chips()).toEqual(['a', 'alpha'])
+        })
+
+        it('adds nothing on Enter during IME composition', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            const input = await typeText('zzz')
+            enter(input, { isComposing: true })
+            await flushPromises()
+            expect(chips()).toEqual(['a'])
+        })
+
+        it('does not throw on Enter from a chip list', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            const list = document.querySelector('ul.p-autocomplete-input-multiple')!
+            expect(() => enter(list)).not.toThrow()
+            expect(chips()).toEqual(['a'])
+        })
+    })
+
     it('moves data by default', async () => {
         const selected = [T(1, { download_dir: '/d/one' }), T(2, { download_dir: '/d/two' })]
         const wrapper = mountIt(LocationDialog, { selected, all: selected })

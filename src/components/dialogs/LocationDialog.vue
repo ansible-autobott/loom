@@ -35,6 +35,7 @@ function apply() {
     <Dialog
         visible
         modal
+        class="loom-dialog"
         header="Set location"
         :style="{ width: '34rem' }"
         :breakpoints="{ '768px': '100vw' }"

@@ -1,3 +1,5 @@
+@use 'dialog';
+
 // PrimeVue base already imported in main.ts.
 // Design tokens for the app shell. loom is dark-first: index.html sets
 // `.dark-mode` on <html> pre-paint, and the ui store owns it thereafter.
