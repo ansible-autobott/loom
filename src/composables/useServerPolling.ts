@@ -1,10 +1,14 @@
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { usePrefsStore } from '@/stores/prefs'
 import { useConnection } from './useConnection'
 import { sessionQueryOptions } from './useSession'
 import { sessionStatsQueryOptions } from './useSessionStats'
-import { torrentListQueryOptions } from './useTorrentList'
+import {
+    requestFullTorrentRefresh,
+    torrentListFields,
+    torrentListQueryOptions
+} from './useTorrentList'
 
 const SESSION_INTERVAL_MS = 30_000
 
@@ -24,4 +28,10 @@ export function useServerPolling(): void {
     useQuery({ ...torrentListQueryOptions(qc, store), enabled, refetchInterval: interval })
     useQuery({ ...sessionStatsQueryOptions(), enabled, refetchInterval: interval })
     useQuery({ ...sessionQueryOptions(), enabled, refetchInterval: SESSION_INTERVAL_MS })
+
+    // A new column or sort column would stay blank until the next poll: fetch its fields now.
+    watch(
+        () => torrentListFields(store.prefs).join(','),
+        () => requestFullTorrentRefresh(qc)
+    )
 }

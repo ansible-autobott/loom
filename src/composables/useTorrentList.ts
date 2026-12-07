@@ -3,6 +3,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { getTorrents } from '@/lib/api'
 import { listFields } from '@/lib/columns'
 import { mergeTorrents } from '@/lib/torrentMerge'
+import type { UiPrefs } from '@/lib/config'
 import type { Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { queryKeys } from './queryKeys'
@@ -69,19 +70,23 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
     }
 }
 
+// The enabled columns' fields, and the sort column's: the top bar sorts by hidden columns too.
+export function torrentListFields(prefs: UiPrefs): string[] {
+    return listFields([
+        ...prefs.columns.filter((c) => c.enabled).map((c) => c.id),
+        prefs.sortColumn
+    ])
+}
+
 /**
  * The list query's shared options. Only useServerPolling adds a refetchInterval; every other
  * observer reads. The fields are read on every run instead of being part of the key, so turning a
- * column on keeps the list on screen and only makes the next fetch a full one.
+ * column on keeps the list on screen; useServerPolling then refetches it in full.
  */
 export function torrentListQueryOptions(qc: QueryClient, store: ReturnType<typeof usePrefsStore>) {
     return {
         queryKey: queryKeys.torrents,
-        queryFn: () =>
-            fetchList(
-                qc,
-                listFields(store.prefs.columns.filter((c) => c.enabled).map((c) => c.id))
-            ),
+        queryFn: () => fetchList(qc, torrentListFields(store.prefs)),
         // The next poll is the retry.
         retry: 0
     }
