@@ -42,7 +42,8 @@ Copy `config.json.defaults` in the web root to `config.json` to change the defau
 who opens loom. Keys: `NOTATION_24H`, `SWITCH_COLORS`, `WRAP_HEADER`, `COMMON_PATH` (download
 folders offered in dialogs), `COLUMNS` (label, width, enabled), `SORT_COLUMN`, `SORT_DIRECTION`,
 `SHOW_DISK_USAGE`, `POLL_INTERVAL_MS`, `PEER_COUNTRY_LOOKUP`. A user's own choices in Settings
-override the file.
+override the file. A rebuild wipes `dist/`, so keep `config.json` outside it and copy it in after
+each build, or deploy `dist/` to a separate web root.
 
 ## Mobile and PWA
 

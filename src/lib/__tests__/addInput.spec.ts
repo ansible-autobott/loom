@@ -35,6 +35,13 @@ describe('parseAddLines', () => {
         const magnet = `magnet:?xt=urn:btih:${hash}`
         expect(parseAddLines(`${hash}\n${magnet}`).valid).toEqual([magnet])
     })
+
+    it('treats one hash typed in two cases as one, keeping the first spelling', () => {
+        const upper = 'ABCDEF0123'.repeat(4)
+        const lower = upper.toLowerCase()
+        expect(parseAddLines(`${upper}\n${lower}`).valid).toEqual([`magnet:?xt=urn:btih:${upper}`])
+        expect(parseAddLines(`${lower}\n${upper}`).valid).toEqual([`magnet:?xt=urn:btih:${lower}`])
+    })
 })
 
 describe('files', () => {

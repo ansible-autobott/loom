@@ -82,6 +82,20 @@ describe('AddDialog', () => {
         expect(wrapper.emitted('close')).toHaveLength(1)
     })
 
+    it('adds a label typed but not confirmed with Enter', async () => {
+        mountIt()
+        await flushPromises()
+        await typeLines('magnet:?xt=urn:btih:x')
+        const labels = document.querySelector<HTMLInputElement>('input[placeholder="Add a label"]')!
+        labels.focus()
+        labels.value = 'fresh'
+        labels.dispatchEvent(new Event('input', { bubbles: true }))
+        await flushPromises()
+        addButton().click()
+        await flushPromises()
+        expect(mocks.addTorrent.mock.calls[0][0].labels).toEqual(['fresh'])
+    })
+
     it('starts paused when Start torrent is unchecked', async () => {
         mountIt()
         await flushPromises()

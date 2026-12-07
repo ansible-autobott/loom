@@ -175,6 +175,34 @@ describe('dialogs', () => {
             expect(chips()).toEqual(['a'])
         })
 
+        it('saves typed text not yet confirmed with Enter', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            await typeText('zzz')
+            byText('button', 'Save').click()
+            await flushPromises()
+            expect(mocks.setTorrents).toHaveBeenCalledWith([1], { labels: ['a', 'zzz'] })
+        })
+
+        it('does not save the typed part of a suggestion that was picked', async () => {
+            mountIt(LabelsDialog, { selected, all })
+            await flushPromises()
+            await typeText('al')
+            await vi.waitFor(() =>
+                expect(
+                    document.querySelectorAll('li.p-autocomplete-option').length
+                ).toBeGreaterThan(0)
+            )
+            byText('li.p-autocomplete-option', 'alpha').dispatchEvent(
+                new MouseEvent('click', { bubbles: true })
+            )
+            await flushPromises()
+            expect(chips()).toEqual(['a', 'alpha'])
+            byText('button', 'Save').click()
+            await flushPromises()
+            expect(mocks.setTorrents).toHaveBeenCalledWith([1], { labels: ['a', 'alpha'] })
+        })
+
         it('does not throw on Enter from a chip list', async () => {
             mountIt(LabelsDialog, { selected, all })
             await flushPromises()

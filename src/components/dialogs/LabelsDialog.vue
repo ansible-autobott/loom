@@ -29,7 +29,10 @@ const differ = computed(() =>
 const labels = ref<string[]>([...common.value])
 const known = computed(() => countBy(props.all).labels.map(([l]) => l))
 
+const input = ref<InstanceType<typeof LabelsInput> | null>(null)
+
 function save() {
+    input.value?.commit()
     setLabels.mutate({ ids: props.selected.map((t) => t.id), labels: labels.value })
     emit('close')
 }
@@ -45,7 +48,7 @@ function save() {
         :breakpoints="{ '768px': '100vw' }"
         @update:visible="emit('close')"
     >
-        <LabelsInput v-model="labels" :suggestions="known" />
+        <LabelsInput ref="input" v-model="labels" :suggestions="known" />
         <p v-if="differ" class="note">
             The selected torrents have different labels. Saving replaces the labels of every one of
             them with this list.

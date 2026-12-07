@@ -4,16 +4,21 @@ const PASS_THROUGH = /^(magnet:|https?:)/i
 
 // One entry per non-blank line. A bare info hash becomes a magnet link; links pass through.
 export function parseAddLines(text: string): { valid: string[]; invalid: string[] } {
-    const valid = new Set<string>()
+    // By dedupe key. A hash is the same in either case: the first spelling typed is kept.
+    const valid = new Map<string, string>()
     const invalid = new Set<string>()
+    const keep = (key: string, value: string) => {
+        if (!valid.has(key)) valid.set(key, value)
+    }
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim()
         if (!line) continue
-        if (HEX_HASH.test(line) || BASE32_HASH.test(line)) valid.add(`magnet:?xt=urn:btih:${line}`)
-        else if (PASS_THROUGH.test(line)) valid.add(line)
+        if (HEX_HASH.test(line) || BASE32_HASH.test(line)) {
+            keep(`magnet:?xt=urn:btih:${line.toLowerCase()}`, `magnet:?xt=urn:btih:${line}`)
+        } else if (PASS_THROUGH.test(line)) keep(line, line)
         else invalid.add(line)
     }
-    return { valid: [...valid], invalid: [...invalid] }
+    return { valid: [...valid.values()], invalid: [...invalid] }
 }
 
 export function isTorrentFile(file: File): boolean {

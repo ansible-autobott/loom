@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { BUILTIN_DEFAULTS, loadServerDefaults, parseConfigFile } from '../config'
+import { BUILTIN_DEFAULTS, loadServerDefaults, parseConfigFile, sanitizePrefs } from '../config'
 import { COLUMNS } from '../columns'
 import { readFileSync } from 'node:fs'
 
@@ -78,6 +78,46 @@ describe('parseConfigFile', () => {
     })
 
     it('returns {} for non-objects', () => expect(parseConfigFile(null)).toEqual({}))
+})
+
+describe('sanitizePrefs', () => {
+    // The table has no other way to show which torrent a row is.
+    it('keeps the Name column on, from the config file and from local prefs', () => {
+        const fromFile = parseConfigFile({ COLUMNS: [{ label: 'Name', enabled: false }] })
+        expect(fromFile.columns!.find((c) => c.id === 'name')!.enabled).toBe(true)
+
+        const local = sanitizePrefs({
+            columns: [{ id: 'name', width: 300, enabled: false }]
+        })
+        expect(local.columns!.find((c) => c.id === 'name')).toEqual({
+            id: 'name',
+            width: 300,
+            enabled: true
+        })
+        // Listed nowhere, it is appended enabled too.
+        const unlisted = sanitizePrefs({ columns: [{ id: 'ratio', width: 80, enabled: true }] })
+        expect(unlisted.columns!.find((c) => c.id === 'name')!.enabled).toBe(true)
+    })
+
+    it('clamps the poll interval to 500 ms - 60 s', () => {
+        expect(sanitizePrefs({ pollIntervalMs: 1 }).pollIntervalMs).toBe(500)
+        expect(sanitizePrefs({ pollIntervalMs: 3000 }).pollIntervalMs).toBe(3000)
+        expect(sanitizePrefs({ pollIntervalMs: 3_600_000 }).pollIntervalMs).toBe(60_000)
+        expect(parseConfigFile({ POLL_INTERVAL_MS: 1 }).pollIntervalMs).toBe(500)
+    })
+
+    it('clamps column widths to 40 - 1000 px', () => {
+        const { columns } = sanitizePrefs({
+            columns: [
+                { id: 'name', width: 5000, enabled: true },
+                { id: 'ratio', width: 1, enabled: true },
+                { id: 'eta', width: 120, enabled: true }
+            ]
+        })
+        expect(columns!.slice(0, 3).map((c) => c.width)).toEqual([1000, 40, 120])
+        const fromFile = parseConfigFile({ COLUMNS: [{ label: 'Ratio', width: 2 }] })
+        expect(fromFile.columns![0].width).toBe(40)
+    })
 })
 
 describe('BUILTIN_DEFAULTS', () => {

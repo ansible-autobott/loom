@@ -5,7 +5,7 @@ import DataTable from 'primevue/datatable'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { flagEmoji, useCountries } from '@/lib/geo'
 import { formatPercent, formatSpeed } from '@/lib/format'
-import type { Torrent } from '@/lib/types'
+import type { Peer, Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 
 const props = defineProps<{ torrent: Torrent }>()
@@ -15,6 +15,8 @@ const { isMobile } = useBreakpoints()
 
 const peers = computed(() => props.torrent.peers ?? [])
 const { countries } = useCountries(computed(() => peers.value.map((p) => p.address)))
+// One address can be two peers, on two ports.
+const peerKey = (p: Peer) => `${p.address}:${p.port}`
 const country = (address: string) =>
     prefs.prefs.peerCountryLookup ? countries.value.get(address) : undefined
 </script>
@@ -24,7 +26,7 @@ const country = (address: string) =>
     <DataTable
         v-else
         :value="peers"
-        data-key="address"
+        :data-key="peerKey"
         size="small"
         class="peers"
         sort-field="rate_to_client"

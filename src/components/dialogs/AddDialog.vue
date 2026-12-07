@@ -94,8 +94,11 @@ function removeFile(file: File) {
 }
 
 // Each add reports its own result, so the dialog does not wait for the server.
+const labelsInput = ref<InstanceType<typeof LabelsInput> | null>(null)
+
 async function submit() {
     if (!canAdd.value) return
+    labelsInput.value?.commit()
     const common = {
         download_dir: destination.value.trim(),
         labels: labels.value,
@@ -186,7 +189,7 @@ async function submit() {
             </div>
             <div class="field">
                 <span>Labels</span>
-                <LabelsInput v-model="labels" :suggestions="knownLabels" />
+                <LabelsInput ref="labelsInput" v-model="labels" :suggestions="knownLabels" />
             </div>
             <div class="field">
                 <span>Bandwidth priority</span>

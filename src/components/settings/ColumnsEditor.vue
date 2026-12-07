@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { COLUMNS } from '@/lib/columns'
-import type { ColumnPref } from '@/lib/config'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
 
 // The table's columns in display order. Every change writes the whole array, so the prefs store
 // validates and saves it as one value. The arrows move a column on touch and with a keyboard.
-const WIDTH_MIN = 40
-const WIDTH_MAX = 1000
+const WIDTH_MIN = COLUMN_WIDTH_MIN
+const WIDTH_MAX = COLUMN_WIDTH_MAX
 
 const prefsStore = usePrefsStore()
 const columns = computed(() => prefsStore.prefs.columns)

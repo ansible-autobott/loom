@@ -77,6 +77,23 @@ describe('PeersTab', () => {
         expect(addrs).toEqual(['2.2.2.2', '3.3.3.3', '1.1.1.1'])
     })
 
+    // One address can be two peers on two ports; keyed by address alone, their rows collide.
+    it('keeps two peers on one address apart', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        const peers = (a: number, b: number, x: number) => [
+            peer('1.1.1.1', a, { port: 6881, client_name: 'A' }),
+            peer('1.1.1.1', b, { port: 6882, client_name: 'B' }),
+            peer('2.2.2.2', x, { port: 6881, client_name: 'X' })
+        ]
+        mountPeers({ id: 1, peers: peers(20, 10, 300) })
+        // A re-sort that moves the pair past another peer, so the rows are matched by key.
+        await wrapper.setProps({ torrent: { id: 1, peers: peers(500, 400, 1) } })
+        const clients = wrapper.findAll('tbody tr').map((r) => r.findAll('td')[1].text())
+        expect(clients).toEqual(['A', 'B', 'X'])
+        expect(warn.mock.calls.flat().join(' ')).not.toContain('Duplicate keys')
+        warn.mockRestore()
+    })
+
     it('shows a message with no peers', () => {
         mountPeers({ id: 1, peers: [] })
         expect(wrapper.text()).toContain('No peers connected.')

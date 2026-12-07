@@ -20,6 +20,10 @@ export interface UiPrefs {
 }
 
 const DEFAULT_WIDTH = 100
+export const COLUMN_WIDTH_MIN = 40
+export const COLUMN_WIDTH_MAX = 1000
+const POLL_INTERVAL_MIN = 500
+const POLL_INTERVAL_MAX = 60_000
 const DEFAULT_ON: [ColumnId, number][] = [
     ['name', 600],
     ['progress', 300],
@@ -34,12 +38,16 @@ const DEFAULT_ON: [ColumnId, number][] = [
 ]
 
 // Keeps the given entries first, then appends every missing column disabled, so the result
-// always holds all columns exactly once.
+// always holds all columns exactly once. Name is always on: nothing else tells the rows apart.
 export function completeColumns(listed: ColumnPref[]): ColumnPref[] {
     const seen = new Set<ColumnId>()
-    const out = listed.filter((c) => !seen.has(c.id) && seen.add(c.id))
+    const out = listed
+        .filter((c) => !seen.has(c.id) && seen.add(c.id))
+        .map((c) => (c.id === 'name' && !c.enabled ? { ...c, enabled: true } : c))
     for (const c of COLUMNS) {
-        if (!seen.has(c.id)) out.push({ id: c.id, width: DEFAULT_WIDTH, enabled: false })
+        if (!seen.has(c.id)) {
+            out.push({ id: c.id, width: DEFAULT_WIDTH, enabled: c.id === 'name' })
+        }
     }
     return out
 }
@@ -62,6 +70,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
 const isPositive = (v: unknown): v is number => typeof v === 'number' && v > 0
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 const KNOWN_IDS = new Set<string>(COLUMNS.map((c) => c.id))
 
 function validColumns(v: unknown): ColumnPref[] | undefined {
@@ -70,7 +79,13 @@ function validColumns(v: unknown): ColumnPref[] | undefined {
         (c): c is ColumnPref =>
             isObject(c) && KNOWN_IDS.has(c.id as string) && isPositive(c.width) && isBool(c.enabled)
     )
-    return completeColumns(listed.map(({ id, width, enabled }) => ({ id, width, enabled })))
+    return completeColumns(
+        listed.map(({ id, width, enabled }) => ({
+            id,
+            width: clamp(width, COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX),
+            enabled
+        }))
+    )
 }
 
 // One validator per preference; each returns undefined for an unusable value. Shared by the
@@ -81,7 +96,9 @@ const VALIDATORS: { [K in keyof UiPrefs]: (v: unknown) => UiPrefs[K] | undefined
     wrapHeader: (v) => (isBool(v) ? v : undefined),
     showDiskUsage: (v) => (isBool(v) ? v : undefined),
     peerCountryLookup: (v) => (isBool(v) ? v : undefined),
-    pollIntervalMs: (v) => (isPositive(v) ? v : undefined),
+    // A tiny interval would flood the daemon; a huge one looks like a frozen list.
+    pollIntervalMs: (v) =>
+        isPositive(v) ? clamp(v, POLL_INTERVAL_MIN, POLL_INTERVAL_MAX) : undefined,
     sortDirection: (v) => (v === 'asc' || v === 'desc' ? v : undefined),
     sortColumn: (v) => (typeof v === 'string' && KNOWN_IDS.has(v) ? (v as ColumnId) : undefined),
     commonPaths: (v) =>

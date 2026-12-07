@@ -56,7 +56,9 @@ describe('usePrefsStore', () => {
         expect(s.prefs).not.toHaveProperty('bogus')
         expect(s.prefs.columns).toHaveLength(COLUMNS.length)
         expect(s.prefs.columns[0]).toEqual({ id: 'ratio', width: 150, enabled: true })
-        expect(s.prefs.columns.slice(1).every((c) => !c.enabled)).toBe(true)
+        // Appended disabled, except Name, which is always on.
+        const rest = s.prefs.columns.slice(1)
+        expect(rest.filter((c) => c.enabled).map((c) => c.id)).toEqual(['name'])
     })
 
     it('reset removes local overrides', () => {
