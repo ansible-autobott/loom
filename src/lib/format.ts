@@ -1,17 +1,24 @@
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB']
 
 // 1000-based. kB/MB: one decimal below 100, none above. GB/TB: always two.
+// Round to display precision before carrying so 999.96 kB becomes 1.0 MB, not "1000.0 kB".
 function scale(value: number, startUnit: number): string {
     let unit = startUnit
     let v = value / 1000 ** startUnit
-    while (v >= 1000 && unit < UNITS.length - 1) {
-        v /= 1000
-        unit++
+    for (;;) {
+        const decimals = unit === 0 ? 0 : unit >= 3 ? 2 : v < 100 ? 1 : 0
+        const factor = 10 ** decimals
+        const r = Math.round(v * factor) / factor
+        if (r >= 1000 && unit < UNITS.length - 1) {
+            v /= 1000
+            unit++
+            continue
+        }
+        if (r === 0) return `0 ${UNITS[unit]}`
+        const shown =
+            unit === 1 || unit === 2 ? (r < 100 ? r.toFixed(1) : r.toFixed(0)) : r.toFixed(decimals)
+        return `${shown} ${UNITS[unit]}`
     }
-    if (unit === 0) return `${Math.round(v)} ${UNITS[0]}`
-    if (v === 0) return `0 ${UNITS[unit]}`
-    if (unit >= 3) return `${v.toFixed(2)} ${UNITS[unit]}`
-    return `${v < 100 ? v.toFixed(1) : Math.round(v)} ${UNITS[unit]}`
 }
 
 export function formatBytes(bytes: number): string {

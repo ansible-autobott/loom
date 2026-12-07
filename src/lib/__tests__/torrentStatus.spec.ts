@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { STATUS_FILTERS, matchesStatus, statusLabel } from '../torrentStatus'
 import type { StatusFilter } from '../torrentStatus'
-import type { Torrent } from '../types'
+import type { Torrent, TorrentStatus } from '../types'
 
 describe('matchesStatus', () => {
     it('lists filters in order', () => {
@@ -54,6 +54,9 @@ describe('statusLabel', () => {
             'Seeding'
         ]
         labels.forEach((l, i) => expect(statusLabel({ id: 1, status: i })).toBe(l))
+    })
+    it('labels unknown status numbers', () => {
+        expect(statusLabel({ id: 1, status: 99 as TorrentStatus })).toBe('Unknown')
     })
     it('prefers the error string', () => {
         expect(statusLabel({ id: 1, status: 0, error: 2, error_string: 'x' })).toBe('Error: x')

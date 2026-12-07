@@ -17,6 +17,11 @@ describe('formatBytes', () => {
         expect(formatBytes(2_000_000_000)).toBe('2.00 GB')
         expect(formatBytes(3_500_000_000_000)).toBe('3.50 TB')
     })
+    it('rounds before carrying', () => {
+        expect(formatBytes(99_950)).toBe('100 kB')
+        expect(formatBytes(999_960)).toBe('1.0 MB')
+        expect(formatBytes(999_996_000_000)).toBe('1.00 TB')
+    })
 })
 
 describe('formatSpeed', () => {
@@ -25,6 +30,7 @@ describe('formatSpeed', () => {
         expect(formatSpeed(500)).toBe('0.5 kB/s')
         expect(formatSpeed(1_200_000)).toBe('1.2 MB/s')
         expect(formatSpeed(250_000)).toBe('250 kB/s')
+        expect(formatSpeed(49)).toBe('0 kB/s')
     })
 })
 
@@ -54,6 +60,7 @@ describe('formatPercent', () => {
         expect(formatPercent(0.823)).toBe('82.3%')
         expect(formatPercent(1)).toBe('100%')
         expect(formatPercent(0)).toBe('0.0%')
+        expect(formatPercent(0.99999)).toBe('99.9%')
     })
 })
 

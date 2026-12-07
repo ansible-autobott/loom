@@ -54,5 +54,5 @@ const LABELS: Record<TorrentStatus, string> = {
 
 export function statusLabel(t: Torrent): string {
     if (hasError(t)) return `Error: ${t.error_string ?? ''}`
-    return t.status === undefined ? '' : LABELS[t.status]
+    return t.status === undefined ? '' : (LABELS[t.status] ?? 'Unknown')
 }
