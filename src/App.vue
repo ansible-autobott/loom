@@ -161,6 +161,15 @@ watch(isMobile, (mobile) => {
     --p-button-text-secondary-color: var(--app-text-secondary);
     --p-button-text-secondary-hover-background: var(--app-hover-strong);
     --p-button-text-secondary-active-background: var(--app-hover-strong);
+    /* The sort Select's field wears the chrome too; its option list, portaled to <body>, keeps the
+       canvas look like the app's other overlays. */
+    --p-select-background: var(--app-surface);
+    --p-select-border-color: var(--app-border);
+    --p-select-hover-border-color: var(--app-accent);
+    --p-select-focus-border-color: var(--app-accent);
+    --p-select-color: var(--app-text-primary);
+    --p-select-dropdown-color: var(--app-text-secondary);
+    --p-select-placeholder-color: var(--app-text-secondary);
 }
 
 /* Full height (PrimeVue's left drawer), with a strip of the list left in view beside it. One class
