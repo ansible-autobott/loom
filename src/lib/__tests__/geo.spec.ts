@@ -54,11 +54,12 @@ describe('lookupCountries', () => {
         expect(f).toHaveBeenCalledTimes(3)
     })
 
-    it('returns an empty map on network failure and retries later', async () => {
+    it('returns an empty map on network failure and does not re-ask', async () => {
         const bad = vi.fn().mockRejectedValue(new Error('offline'))
         expect((await lookupCountries(['1.1.1.1'], bad)).size).toBe(0)
         const good = reply([{ ip: '1.1.1.1', country: 'AU', name: 'Australia' }])
-        expect((await lookupCountries(['1.1.1.1'], good)).size).toBe(1)
+        expect((await lookupCountries(['1.1.1.1'], good)).size).toBe(0)
+        expect(good).not.toHaveBeenCalled()
     })
 
     it('returns an empty map on a bad response', async () => {
@@ -76,7 +77,7 @@ describe('flagEmoji', () => {
 function harness(ips: ReturnType<typeof ref<string[]>>, f: typeof fetch) {
     vi.stubGlobal('fetch', f)
     let result!: ReturnType<typeof useCountries>
-    mount(
+    const wrapper = mount(
         defineComponent({
             setup() {
                 result = useCountries(ips as never)
@@ -84,7 +85,7 @@ function harness(ips: ReturnType<typeof ref<string[]>>, f: typeof fetch) {
             }
         })
     )
-    return result
+    return { ...result, wrapper }
 }
 
 describe('useCountries', () => {
@@ -131,5 +132,47 @@ describe('useCountries', () => {
         expect(f).toHaveBeenCalledTimes(2)
         expect(countries.value.get('1.1.1.1')?.code).toBe('AU')
         expect(countries.value.get('2.2.2.2')?.code).toBe('FR')
+    })
+
+    it('does not resend after a failure when the same IPs come as a new array', async () => {
+        usePrefsStore().set('peerCountryLookup', true)
+        const f = vi.fn().mockRejectedValue(new Error('offline'))
+        const ips = ref(['1.1.1.1'])
+        harness(ips, f as never)
+        await flushPromises()
+        ips.value = ['1.1.1.1']
+        await flushPromises()
+        expect(f).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops sending batches once the setting is switched off', async () => {
+        const prefs = usePrefsStore()
+        prefs.set('peerCountryLookup', true)
+        const f = vi.fn().mockImplementation(async () => {
+            prefs.set('peerCountryLookup', false)
+            return { ok: true, json: () => Promise.resolve([]) }
+        })
+        harness(ref(Array.from({ length: 60 }, (_, i) => `10.0.0.${i}`)), f as never)
+        await flushPromises()
+        expect(f).toHaveBeenCalledTimes(1)
+    })
+
+    it('sends nothing more after unmount', async () => {
+        usePrefsStore().set('peerCountryLookup', true)
+        let release!: () => void
+        const f = vi.fn().mockImplementationOnce(
+            () =>
+                new Promise((res) => {
+                    release = () => res({ ok: true, json: () => Promise.resolve([]) })
+                })
+        )
+        const ips = ref(['1.1.1.1'])
+        const { wrapper } = harness(ips, f as never)
+        ips.value = ['1.1.1.1', '2.2.2.2']
+        await nextTick()
+        wrapper.unmount()
+        release()
+        await flushPromises()
+        expect(f).toHaveBeenCalledTimes(1)
     })
 })

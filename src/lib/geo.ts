@@ -1,4 +1,4 @@
-import { shallowRef, watch, type Ref } from 'vue'
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import { usePrefsStore } from '@/stores/prefs'
 
 export interface Country {
@@ -9,10 +9,15 @@ export interface Country {
 const ENDPOINT = 'https://get.geojs.io/v1/ip/country.json'
 const BATCH = 50
 
-// IPs the service answered for. Failures and unknown IPs are not stored, so they can be retried.
+// IPs the service answered for.
 const cache = new Map<string, Country>()
+// IPs already sent, answered or not, so an outage or an unanswered IP is not re-sent every poll.
+const attempted = new Set<string>()
 
-export const resetCountryCache = () => cache.clear()
+export const resetCountryCache = () => {
+    cache.clear()
+    attempted.clear()
+}
 
 interface GeoEntry {
     ip?: string
@@ -43,11 +48,15 @@ async function fetchBatch(ips: string[], fetchFn: typeof fetch) {
 
 export async function lookupCountries(
     ips: string[],
-    fetchFn: typeof fetch = (...a) => fetch(...a)
+    fetchFn: typeof fetch = (...a) => fetch(...a),
+    shouldContinue: () => boolean = () => true
 ): Promise<Map<string, Country>> {
-    const unknown = [...new Set(ips)].filter((ip) => !cache.has(ip))
+    const unknown = [...new Set(ips)].filter((ip) => !attempted.has(ip))
     for (let i = 0; i < unknown.length; i += BATCH) {
-        await fetchBatch(unknown.slice(i, i + BATCH), fetchFn)
+        if (!shouldContinue()) break
+        const batch = unknown.slice(i, i + BATCH)
+        for (const ip of batch) attempted.add(ip)
+        await fetchBatch(batch, fetchFn)
     }
     const out = new Map<string, Country>()
     for (const ip of ips) {
@@ -66,6 +75,8 @@ export function useCountries(ips: Ref<string[]>) {
     const countries = shallowRef(new Map<string, Country>())
     let busy = false
     let again = false
+    let stopped = false
+    onScopeDispose(() => (stopped = true))
 
     const snapshot = () => {
         const out = new Map<string, Country>()
@@ -77,6 +88,7 @@ export function useCountries(ips: Ref<string[]>) {
     }
 
     async function run() {
+        if (stopped) return
         if (!prefs.prefs.peerCountryLookup) {
             countries.value = new Map()
             return
@@ -86,10 +98,14 @@ export function useCountries(ips: Ref<string[]>) {
             again = true
             return
         }
-        const missing = ips.value.filter((ip) => !cache.has(ip))
+        const missing = ips.value.filter((ip) => !attempted.has(ip))
         if (missing.length) {
             busy = true
-            await lookupCountries(missing)
+            await lookupCountries(
+                missing,
+                undefined,
+                () => !stopped && prefs.prefs.peerCountryLookup
+            )
             busy = false
         }
         countries.value = snapshot()
@@ -99,6 +115,9 @@ export function useCountries(ips: Ref<string[]>) {
         }
     }
 
-    watch([ips, () => prefs.prefs.peerCountryLookup], run, { immediate: true })
+    // The caller's array is new on every poll; only a change of content should re-run.
+    watch([() => [...ips.value].sort().join(','), () => prefs.prefs.peerCountryLookup], run, {
+        immediate: true
+    })
     return { countries }
 }
