@@ -164,14 +164,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 </template>
 
 <style scoped lang="scss">
-// The sheet's head: what a phone's bar has no room for.
+@use '@/assets/rail';
+
+// The sheet's head: what a phone's bar has no room for. The sheet runs edge to edge, so the head
+// keeps the rail rows' inset.
 .rail-phone-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
-    padding-bottom: 0.75rem;
+    padding: 0 rail.$row-inset 0.75rem;
 }
 
 // A bounded column the table fills: its DataTable scrolls itself (scrollHeight="flex").

@@ -23,9 +23,10 @@ const route = useRoute()
 // While the rail's edge is dragged: no transitions, and the resize cursor over the whole page.
 const resizing = ref(false)
 
-// On a phone the rail is a bottom sheet. #rail stays mounted in the (hidden) rail and moves into
-// the sheet while it is open: a view's teleport resolves its target once, at mount. It moves back
-// once the sheet has slid out (after-hide), not as it starts to, so the sheet never leaves empty.
+// On a phone the rail is a sheet that slides in from the left, full height, over a strip of the
+// list. #rail stays mounted in the (hidden) rail and moves into the sheet while it is open: a view's
+// teleport resolves its target once, at mount. It moves back once the sheet has slid out
+// (after-hide), not as it starts to, so the sheet never leaves empty.
 const sheet = ref<HTMLElement | null>(null)
 
 function keepSheet(el: Element | ComponentPublicInstance | null) {
@@ -79,7 +80,7 @@ watch(isMobile, (mobile) => {
         <Drawer
             v-if="isMobile"
             v-model:visible="ui.mobileNavOpen"
-            position="bottom"
+            position="left"
             header="Filters"
             class="rail-sheet"
             @after-hide="sheet = null"
@@ -149,9 +150,22 @@ watch(isMobile, (mobile) => {
 </style>
 
 <style lang="scss">
-/* The phone's sheet is portaled to <body>, out of reach of the scoped styles. */
-.rail-sheet.p-drawer {
-    height: auto;
-    max-height: 80dvh;
+/* The phone's sheet is portaled to <body>, out of reach of the scoped styles. It wears the rail's
+   chrome (main.scss sets the chrome --app-* tokens on .rail-sheet too): PrimeVue's own drawer and
+   close-button tokens point at them, and the content runs edge to edge as the rail's rows do. */
+.rail-sheet {
+    --p-drawer-background: var(--app-background);
+    --p-drawer-border-color: var(--app-chrome-seam);
+    --p-drawer-color: var(--app-text-primary);
+    --p-drawer-content-padding: 0 0 var(--p-overlay-modal-padding);
+    --p-button-text-secondary-color: var(--app-text-secondary);
+    --p-button-text-secondary-hover-background: var(--app-hover-strong);
+    --p-button-text-secondary-active-background: var(--app-hover-strong);
+}
+
+/* Full height (PrimeVue's left drawer), with a strip of the list left in view beside it. One class
+   more than PrimeVue's `.p-drawer-left .p-drawer`, which would win at equal specificity. */
+.p-drawer-left .rail-sheet.p-drawer {
+    width: min(85vw, 320px);
 }
 </style>

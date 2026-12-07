@@ -170,7 +170,7 @@ describe('App', () => {
         )
     })
 
-    it('moves the rail into a bottom sheet on a phone', async () => {
+    it('moves the rail into a drawer that slides in from the left on a phone', async () => {
         emulateMobile()
         const { wrapper } = await mountApp('/probe')
         const ui = useUiStore()
@@ -182,6 +182,9 @@ describe('App', () => {
         await flushPromises()
         expect(ui.mobileNavOpen).toBe(true)
         // The sheet is portaled to <body>, out of the wrapper.
+        expect(document.querySelector('.p-drawer-mask')?.classList.contains('p-drawer-left')).toBe(
+            true
+        )
         expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
         expect(sidebar.find('#rail').exists()).toBe(false)
 

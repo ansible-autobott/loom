@@ -117,9 +117,11 @@
 // petrol in both modes, so nav + side panel read as a different material from
 // the content. Redefining the --app-* tokens on this scope re-resolves every
 // descendant (search, dropdowns, links) to the chrome palette — no per-component
-// classes to touch. ----
+// classes to touch. The phone's rail sheet (.rail-sheet, portaled to <body>,
+// App.vue) wears the same chrome, so every chrome selector lists it too. ----
 .topbar,
-.sidebar {
+.sidebar,
+.rail-sheet {
     --app-background: #0d2329;
     --app-surface: #123138;
     --app-surface-raised: #17404a;
@@ -149,7 +151,8 @@
 // frame's edge with a faint cyan-lit hairline instead (echoes the accent).
 .dark-mode {
     .topbar,
-    .sidebar {
+    .sidebar,
+    .rail-sheet {
         --app-chrome-seam: rgba(158, 231, 240, 0.16);
     }
 }
@@ -202,7 +205,8 @@
 
 // Chrome frame: fixed warm espresso in both modes (mirrors Glacier's petrol).
 .theme-amber .topbar,
-.theme-amber .sidebar {
+.theme-amber .sidebar,
+.theme-amber .rail-sheet {
     --app-background: #241a12;
     --app-surface: #2f2318;
     --app-surface-raised: #3d2f20;
@@ -226,8 +230,9 @@
 
 // Dark canvas: a dark groove would vanish, so light the frame's edge with a
 // faint brass hairline (echoes the accent), same as Glacier does with cyan.
-.dark-mode .theme-amber .topbar,
-.dark-mode .theme-amber .sidebar {
+.dark-mode.theme-amber .topbar,
+.dark-mode.theme-amber .sidebar,
+.dark-mode.theme-amber .rail-sheet {
     --app-chrome-seam: rgba(240, 194, 116, 0.16);
 }
 
@@ -259,7 +264,8 @@
 }
 
 .theme-moss .topbar,
-.theme-moss .sidebar {
+.theme-moss .sidebar,
+.theme-moss .rail-sheet {
     --app-background: #0f231a;
     --app-surface: #143022;
     --app-surface-raised: #1a3f2c;
@@ -281,8 +287,9 @@
     --app-chrome-seam: rgba(0, 0, 0, 0.45);
 }
 
-.dark-mode .theme-moss .topbar,
-.dark-mode .theme-moss .sidebar {
+.dark-mode.theme-moss .topbar,
+.dark-mode.theme-moss .sidebar,
+.dark-mode.theme-moss .rail-sheet {
     --app-chrome-seam: rgba(143, 220, 156, 0.16);
 }
 
@@ -304,7 +311,8 @@
 }
 
 .theme-iris .topbar,
-.theme-iris .sidebar {
+.theme-iris .sidebar,
+.theme-iris .rail-sheet {
     --app-background: #1a1630;
     --app-surface: #221d3d;
     --app-surface-raised: #2c264f;
@@ -325,8 +333,9 @@
     --app-chrome-seam: rgba(0, 0, 0, 0.45);
 }
 
-.dark-mode .theme-iris .topbar,
-.dark-mode .theme-iris .sidebar {
+.dark-mode.theme-iris .topbar,
+.dark-mode.theme-iris .sidebar,
+.dark-mode.theme-iris .rail-sheet {
     --app-chrome-seam: rgba(185, 172, 245, 0.16);
 }
 
@@ -348,7 +357,8 @@
 }
 
 .theme-rose .topbar,
-.theme-rose .sidebar {
+.theme-rose .sidebar,
+.theme-rose .rail-sheet {
     --app-background: #2a1219;
     --app-surface: #361822;
     --app-surface-raised: #45202d;
@@ -369,8 +379,9 @@
     --app-chrome-seam: rgba(0, 0, 0, 0.45);
 }
 
-.dark-mode .theme-rose .topbar,
-.dark-mode .theme-rose .sidebar {
+.dark-mode.theme-rose .topbar,
+.dark-mode.theme-rose .sidebar,
+.dark-mode.theme-rose .rail-sheet {
     --app-chrome-seam: rgba(244, 163, 184, 0.16);
 }
 
