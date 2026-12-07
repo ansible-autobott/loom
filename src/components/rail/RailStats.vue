@@ -26,11 +26,4 @@ import SpeedGraph from '@/components/rail/SpeedGraph.vue'
     background: var(--app-background);
     border-bottom: 1px solid var(--app-chrome-seam);
 }
-
-// On a short screen the pinned panel would take a third of it: let it scroll away with the lists.
-@media (max-height: 500px) {
-    .rail-stats {
-        position: static;
-    }
-}
 </style>
