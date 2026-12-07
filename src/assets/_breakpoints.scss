@@ -1,0 +1,7 @@
+// Mirror of src/lib/breakpoints.ts — keep these values in sync.
+$mobile-max: 768px;
+$tablet-max: 1024px;
+// CSS only (no script reads it): a narrow phone, 320 to 399 px wide, where the selection docks
+// narrow their 40 px buttons so that the buttons and the count still fit (MediaLibraryView,
+// FileDetailView).
+$phone-narrow-max: 399px;

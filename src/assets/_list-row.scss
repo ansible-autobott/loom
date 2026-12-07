@@ -1,0 +1,76 @@
+// A row of Media's list layout, shared by the file's row (FileListRow) and the node's (NodeListRow),
+// so that the two read as one table under the list's one header (see FileGrid).
+
+// The row: a grid on the list's tracks (--file-list-columns, which the list sets once for its header
+// and every row, so they line up), a divider under it, and a ring in the accent inside it for the
+// keyboard's focus, as a card's is (FileCard): the arrow keys move the focus through the rows as
+// through the cards, and the list clips what spills out of a row. It is positioned for what a row
+// places against it.
+@mixin row {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--file-list-columns);
+    align-items: center;
+    gap: 0 0.9rem;
+    padding: 0.3rem 0.9rem 0.3rem 0.45rem;
+    border-bottom: 1px solid var(--app-border);
+    background: var(--app-surface);
+    color: var(--app-text-secondary);
+    text-decoration: none;
+    font-size: 0.8rem;
+    transition: background 0.15s ease;
+    // A Shift-click picks a range of rows, and would select the text between them as well, as a
+    // double click would select a word of a cell.
+    user-select: none;
+
+    &:hover {
+        background: var(--app-surface-raised);
+    }
+
+    &:focus-visible {
+        outline: none;
+        box-shadow: inset 0 0 0 3px var(--app-accent);
+    }
+}
+
+// The small picture at the start of the row: 40 px square.
+@mixin thumb {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--app-radius);
+}
+
+// A cell of text cut short with an ellipsis rather than push out the next: a grid item shrinks below
+// its text only with `min-width: 0`.
+@mixin clip {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// The row's name, which leads it.
+@mixin name {
+    color: var(--app-text-primary);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+// A cell of data (type, size, pixels, date): in the mono face, its digits of one width, so the
+// columns read down.
+@mixin data {
+    font-family: var(--app-font-mono);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+// A phone's row: the thumbnail, and the name on a line of its own over the type, the size and the
+// date (the list's four phone columns, over two lines). Each cell takes its area by name.
+@mixin phone-row {
+    grid-template-areas:
+        'thumb name name name'
+        'thumb type size date';
+    gap: 0.1rem 0.6rem;
+    padding: 0.4rem 0.75rem 0.4rem 0.45rem;
+}
