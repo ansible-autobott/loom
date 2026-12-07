@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { AxiosError } from 'axios'
 import { errorMessage } from '../errors'
-import { HttpError, RpcError } from '@/lib/transmission'
+import { HttpError, RpcError, TimeoutError } from '@/lib/transmission'
 
 describe('errorMessage', () => {
     it('prefers the RPC error_string over the message', () => {
@@ -18,6 +18,10 @@ describe('errorMessage', () => {
         expect(errorMessage(new AxiosError('Network Error', 'ERR_NETWORK'))).toBe(
             'Cannot reach Transmission.'
         )
+    })
+
+    it('says the daemon did not answer in time', () => {
+        expect(errorMessage(new TimeoutError(30_000))).toBe('Transmission did not answer in time.')
     })
 
     it('falls back to the string form of anything else', () => {

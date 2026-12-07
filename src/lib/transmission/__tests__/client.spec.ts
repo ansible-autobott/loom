@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { createTransmissionClient } from '../client'
-import { HttpError, RpcError, UnsupportedVersionError } from '../errors'
+import { HttpError, RpcError, TimeoutError, UnsupportedVersionError } from '../errors'
 
 interface Scripted {
     status?: number
@@ -128,5 +128,49 @@ describe('transmission client', () => {
         const err = await rejection(client.call('session_get'))
         expect(err).toBeInstanceOf(HttpError)
         expect(err.status).toBe(200)
+    })
+
+    describe('timeout', () => {
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        // A half-open connection: the request is sent and nothing ever comes back.
+        function hung() {
+            const signals: AbortSignal[] = []
+            const adapter: AxiosAdapter = (config) => {
+                if (config.signal) signals.push(config.signal as AbortSignal)
+                return new Promise(() => {})
+            }
+            return { adapter, signals }
+        }
+
+        it('fails a request that never answers after 30 s by default', async () => {
+            vi.useFakeTimers()
+            const { adapter, signals } = hung()
+            const client = createTransmissionClient({ url: '/rpc', adapter })
+            const result = rejection(client.call('session_get'))
+
+            await vi.advanceTimersByTimeAsync(29_999)
+            let settled = false
+            void result.then(() => (settled = true))
+            await Promise.resolve()
+            expect(settled).toBe(false)
+
+            await vi.advanceTimersByTimeAsync(1)
+            const err = await result
+            expect(err).toBeInstanceOf(TimeoutError)
+            // The request itself is aborted, not left running.
+            expect(signals[0].aborted).toBe(true)
+        })
+
+        it('takes the timeout from timeoutMs', async () => {
+            vi.useFakeTimers()
+            const { adapter } = hung()
+            const client = createTransmissionClient({ url: '/rpc', adapter, timeoutMs: 500 })
+            const result = rejection(client.call('session_get'))
+            await vi.advanceTimersByTimeAsync(500)
+            expect(await result).toBeInstanceOf(TimeoutError)
+        })
     })
 })

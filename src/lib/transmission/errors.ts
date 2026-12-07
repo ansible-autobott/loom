@@ -35,3 +35,14 @@ export class UnsupportedVersionError extends Error {
         this.version = version
     }
 }
+
+// The daemon did not answer in time: a half-open connection would otherwise hang the call forever.
+export class TimeoutError extends Error {
+    timeoutMs: number
+
+    constructor(timeoutMs: number) {
+        super(`Transmission did not answer within ${timeoutMs / 1000} s`)
+        this.name = 'TimeoutError'
+        this.timeoutMs = timeoutMs
+    }
+}
