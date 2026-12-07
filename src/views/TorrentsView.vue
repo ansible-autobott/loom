@@ -6,6 +6,7 @@ import SortControl from '@/components/topbar/SortControl.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
+import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
 import AddDialog from '@/components/dialogs/AddDialog.vue'
 import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
 import LocationDialog from '@/components/dialogs/LocationDialog.vue'
@@ -111,6 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
             @location="openDialog = 'location'"
             @details="openDetail"
         />
+        <TorrentDetailDialog v-if="openDialog === 'detail'" :id="detailId" @close="closeDialog" />
         <AddDialog v-if="openDialog === 'add'" :files="addFiles" @close="closeDialog" />
         <RemoveDialog v-if="openDialog === 'remove'" :ids="selectedIds" @close="closeDialog" />
         <LabelsDialog
