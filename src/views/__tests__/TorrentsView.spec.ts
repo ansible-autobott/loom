@@ -172,6 +172,14 @@ describe('TorrentsView', () => {
         expect(wrapper.find('#topbar-right').text()).toContain('1.2 MB/s')
     })
 
+    it('leads the rail with the stats panel, which has no toggle', async () => {
+        const wrapper = await mountView()
+        const first = wrapper.find('#rail').element.firstElementChild!
+        expect(first.classList.contains('rail-stats')).toBe(true)
+        expect(first.querySelector('svg[role="img"]')).not.toBeNull()
+        expect(first.querySelector('button[aria-expanded]')).toBeNull()
+    })
+
     // The table's headers sort on a desktop.
     it('draws no sort control in the desktop top bar', async () => {
         const wrapper = await mountView()

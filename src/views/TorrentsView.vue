@@ -4,10 +4,9 @@ import AddButton from '@/components/topbar/AddButton.vue'
 import SettingsLink from '@/components/topbar/SettingsLink.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
-import DiskUsage from '@/components/rail/DiskUsage.vue'
 import LabelFilters from '@/components/rail/LabelFilters.vue'
 import PriorityFilters from '@/components/rail/PriorityFilters.vue'
-import SpeedGraph from '@/components/rail/SpeedGraph.vue'
+import RailStats from '@/components/rail/RailStats.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
 import TrackerFilters from '@/components/rail/TrackerFilters.vue'
 import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
@@ -112,6 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
         <SettingsLink />
     </Teleport>
     <Teleport to="#rail" defer>
+        <RailStats />
         <div v-if="isMobile" class="rail-phone-controls">
             <SpeedReadout :turtle="false" />
             <SortControl />
@@ -120,8 +120,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
         <PriorityFilters :counts="counts" />
         <LabelFilters :counts="counts" />
         <TrackerFilters :counts="counts" />
-        <SpeedGraph />
-        <DiskUsage />
     </Teleport>
 
     <div class="torrents-view">
