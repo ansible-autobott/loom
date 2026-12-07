@@ -163,20 +163,18 @@ describe('SpeedGraph', () => {
         seed({ alt_speed_enabled: true, alt_speed_down: 100, alt_speed_up: 50 })
         mountWith(SpeedGraph)
         await flushPromises()
-        // 100 000 B/s is the scale's top; 50 000 B/s sits at half of the plot.
-        const top = y('.limit-down')
-        const mid = y('.limit-up')
-        const bottom = Number(wrapper.find('svg').attributes('viewBox')!.split(' ')[3])
-        expect(top).toBeLessThan(mid)
-        expect((bottom - mid) / (bottom - top)).toBeCloseTo(0.5, 1)
+        // Plot is 60 high with a 2 top margin. 100 000 B/s is the scale's top; 50 000 B/s is half.
+        expect(y('.limit-down')).toBeCloseTo(2, 5)
+        expect(y('.limit-up')).toBeCloseTo(31, 5)
     })
 
     it('draws the plain limit only when it is enabled', async () => {
         seed({ speed_limit_down_enabled: true, speed_limit_down: 800 })
         mountWith(SpeedGraph)
         await flushPromises()
-        expect(wrapper.find('.limit-down').exists()).toBe(true)
         expect(wrapper.find('.limit-up').exists()).toBe(false)
+        // 800 kB/s = 800 000 B/s sets the scale, so the line sits at the top.
+        expect(y('.limit-down')).toBeCloseTo(2, 5)
     })
 
     it('draws no limit line when limits are off', async () => {
