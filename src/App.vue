@@ -63,16 +63,18 @@ watch(isMobile, (mobile) => {
             <template #center><div id="topbar-center" class="teleport-target" /></template>
             <template #right><div id="topbar-right" class="teleport-target" /></template>
         </AppTopbar>
-        <ConnectionBanner v-if="lost" :error="error" />
         <div class="body-row">
             <AppRail v-show="!isMobile" :collapsed="ui.railCollapsed" @resizing="resizing = $event">
                 <Teleport :to="sheet" :disabled="!sheet">
                     <div id="rail" class="rail-target" />
                 </Teleport>
             </AppRail>
-            <main class="main-content">
-                <RouterView />
-            </main>
+            <div class="main-column">
+                <ConnectionBanner v-if="lost" :error="error" />
+                <main class="main-content">
+                    <RouterView />
+                </main>
+            </div>
         </div>
         <Drawer
             v-if="isMobile"
@@ -120,9 +122,18 @@ watch(isMobile, (mobile) => {
     overflow: hidden;
 }
 
+/* The banner sits above the content only, so it never pushes the rail down. */
+.main-column {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
 .main-content {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
     padding: 2rem;
     overflow-x: hidden;
     overflow-y: auto;
