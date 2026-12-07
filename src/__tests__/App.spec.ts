@@ -213,6 +213,30 @@ describe('App', () => {
         expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
     })
 
+    it('closes the sheet on a tap on the mask, not on one inside the sheet', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        // Inside the sheet: the event bubbles to the mask, but the sheet stays open.
+        document
+            .querySelector('.p-drawer')!
+            .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
+
+        document
+            .querySelector('.p-drawer-mask')!
+            .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(false)
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
     it('takes the rail back when a phone-sized window grows while the sheet is open', async () => {
         let mobile = true
         const listeners: (() => void)[] = []
