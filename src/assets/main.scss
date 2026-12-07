@@ -44,7 +44,7 @@
     --app-danger-soft: rgba(196, 70, 61, 0.1);
     // Download speed and seeding: 4.85:1 on white, 4.59:1 on the raised surface.
     --app-success: #24823a;
-    --app-success-soft: rgba(47, 143, 66, 0.12);
+    --app-success-soft: rgba(36, 130, 58, 0.12);
     --app-fav: #b5722e;
     --app-fav-soft: rgba(181, 114, 46, 0.14);
     --app-focus-ring: rgba(44, 138, 153, 0.35);
@@ -242,9 +242,10 @@
     --app-accent-soft: rgba(47, 122, 60, 0.12);
     --app-accent-soft-hover: rgba(47, 122, 60, 0.18);
     --app-focus-ring: rgba(47, 122, 60, 0.35);
-    // Upload (accent) is green here, so download is an olive lime (4.75:1 on white).
-    --app-success: #5f7d00;
-    --app-success-soft: rgba(95, 125, 0, 0.12);
+    // Upload (accent) is green here, so download is an olive lime: 4.76:1 on white,
+    // 4.51:1 on the raised surface.
+    --app-success: #5e7d00;
+    --app-success-soft: rgba(94, 125, 0, 0.12);
 }
 
 .dark-mode.theme-moss {
