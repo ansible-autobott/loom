@@ -66,10 +66,11 @@
         }
     }
 
-    // A row is exactly the virtual scroller's item size, or the scroller loses its place.
+    // A row is exactly the virtual scroller's item size (itemSize in TorrentTable.vue), or the
+    // scroller loses its place.
     .p-datatable .p-datatable-tbody > tr {
         @include lr.row;
-        height: 44px;
+        height: 32px;
 
         &:not(.p-datatable-row-selected):hover {
             background: var(--app-surface-raised);
@@ -95,6 +96,7 @@
     }
 
     // A phone's card: taller rows, and no long-press callout or text selection to fight the menu.
+    // Its height is the stacked itemSize in TorrentTable.vue too.
     &.stacked .p-datatable .p-datatable-tbody > tr {
         height: 64px;
         -webkit-touch-callout: none;

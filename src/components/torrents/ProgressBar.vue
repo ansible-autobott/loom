@@ -4,18 +4,23 @@ import { formatPercent } from '@/lib/format'
 import { matchesStatus, statusLabel } from '@/lib/torrentStatus'
 import type { Torrent } from '@/lib/types'
 
-const props = defineProps<{ torrent: Torrent }>()
+// compact: the bar alone, its tone telling the status; the percent and the status move to a
+// tooltip and to the bar's aria-valuetext.
+const props = defineProps<{ torrent: Torrent; compact?: boolean }>()
 
 // First match wins: an error colours the bar whatever the torrent was doing.
 const TONES = ['error', 'checking', 'seeding', 'downloading'] as const
 
 const tone = computed(() => TONES.find((s) => matchesStatus(props.torrent, s)) ?? 'stopped')
 const fraction = computed(() => Math.min(1, Math.max(0, props.torrent.percent_done ?? 0)))
+const summary = computed(() =>
+    props.compact ? `${formatPercent(fraction.value)}, ${statusLabel(props.torrent)}` : undefined
+)
 </script>
 
 <template>
-    <div class="torrent-progress" :class="`tone-${tone}`">
-        <div class="torrent-progress-text">
+    <div class="torrent-progress" :class="[`tone-${tone}`, { compact }]" :title="summary">
+        <div v-if="!compact" class="torrent-progress-text">
             <span class="torrent-progress-percent">{{ formatPercent(fraction) }}</span>
             <span class="torrent-progress-status">{{ statusLabel(torrent) }}</span>
         </div>
@@ -25,6 +30,7 @@ const fraction = computed(() => Math.min(1, Math.max(0, props.torrent.percent_do
             aria-valuemin="0"
             aria-valuemax="100"
             :aria-valuenow="Math.round(fraction * 100)"
+            :aria-valuetext="summary"
         >
             <div class="torrent-progress-fill" :style="{ width: `${fraction * 100}%` }" />
         </div>
@@ -40,6 +46,14 @@ const fraction = computed(() => Math.min(1, Math.max(0, props.torrent.percent_do
     flex-direction: column;
     gap: 0.2rem;
     min-width: 0;
+}
+
+// The 4px bar is too thin to hover: the wrapper, which carries the tooltip, fills the cell, the
+// bar centred in it. The padding keeps a hit area should the cell's height not resolve.
+.compact {
+    justify-content: center;
+    height: 100%;
+    padding-block: 0.6rem;
 }
 
 .tone-seeding {

@@ -329,9 +329,9 @@ describe('TorrentTable', () => {
         expect(wrapper.find('.torrent-table').classes()).toContain('wrap-header')
     })
 
-    it('uses virtual scrolling with 44 px rows on a desktop', async () => {
+    it('uses virtual scrolling with 32 px rows on a desktop', async () => {
         const table = (await mountTable()).findComponent(DataTable)
-        expect(table.props('virtualScrollerOptions')).toEqual({ itemSize: 44 })
+        expect(table.props('virtualScrollerOptions')).toEqual({ itemSize: 32 })
         expect(table.props('dataKey')).toBe('id')
         expect(table.props('scrollHeight')).toBe('flex')
     })

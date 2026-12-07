@@ -88,7 +88,7 @@ const textClass = computed(() => {
 </script>
 
 <template>
-    <ProgressBar v-if="column === 'progress'" :torrent="torrent" />
+    <ProgressBar v-if="column === 'progress'" :torrent="torrent" compact />
     <span v-else-if="column === 'labels'" class="cell-labels">
         <span v-for="label in torrent.labels ?? []" :key="label" class="cell-chip">{{
             label

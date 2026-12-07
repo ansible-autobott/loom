@@ -169,6 +169,8 @@ function onKeydown(e: KeyboardEvent) {
         @click.capture="press.onClickCapture"
         @contextmenu.capture="press.onContextmenuCapture"
     >
+        <!-- itemSize (64 stacked, 32 desktop) is the row height set in assets/_torrent-table.scss:
+             change both together, or the virtual scroller loses its place. -->
         <DataTable
             :key="tableKey"
             :value="rows"
@@ -178,7 +180,7 @@ function onKeydown(e: KeyboardEvent) {
             meta-key-selection
             scrollable
             scroll-height="flex"
-            :virtual-scroller-options="{ itemSize: isMobile ? 64 : 44 }"
+            :virtual-scroller-options="{ itemSize: isMobile ? 64 : 32 }"
             lazy
             :sort-field="prefs.sortColumn"
             :sort-order="sortOrder"

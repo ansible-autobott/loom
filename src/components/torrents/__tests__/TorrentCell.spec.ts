@@ -106,11 +106,15 @@ describe('TorrentCell', () => {
         expect(down.find('.speed-down').exists()).toBe(true)
     })
 
-    it('draws the progress as a bar with the percent and the status', () => {
+    it('draws the progress as a compact bar, the percent and the status kept for assistive tech', () => {
         const cell = mount(TorrentCell, { props: { torrent: T, column: 'progress' } })
         const bar = cell.findComponent(ProgressBar)
-        expect(bar.text()).toContain('42.5%')
-        expect(bar.text()).toContain('Downloading')
+        expect(bar.props('compact')).toBe(true)
+        expect(bar.text()).toBe('')
+        expect(bar.attributes('title')).toBe('42.5%, Downloading')
+        const track = bar.find('[role="progressbar"]')
+        expect(track.attributes('aria-valuenow')).toBe('43')
+        expect(track.attributes('aria-valuetext')).toBe('42.5%, Downloading')
         expect(bar.find('.torrent-progress-fill').attributes('style')).toContain('width: 42.5%')
     })
 
