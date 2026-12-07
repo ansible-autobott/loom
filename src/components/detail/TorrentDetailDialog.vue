@@ -13,6 +13,8 @@ import { useTorrentDetail } from '@/composables/useTorrentDetail'
 import type { TorrentId } from '@/lib/types'
 import FilesTab from './FilesTab.vue'
 import GeneralTab from './GeneralTab.vue'
+import PeersTab from './PeersTab.vue'
+import TrackersTab from './TrackersTab.vue'
 
 const props = defineProps<{ id: TorrentId | null }>()
 const emit = defineEmits<{ close: [] }>()
@@ -61,8 +63,8 @@ useBackButtonClose(
             <TabPanels>
                 <TabPanel value="general"><GeneralTab :torrent="torrent" /></TabPanel>
                 <TabPanel value="files"><FilesTab :torrent="torrent" /></TabPanel>
-                <TabPanel value="peers"><p class="state">Coming soon</p></TabPanel>
-                <TabPanel value="trackers"><p class="state">Coming soon</p></TabPanel>
+                <TabPanel value="peers"><PeersTab :torrent="torrent" /></TabPanel>
+                <TabPanel value="trackers"><TrackersTab :torrent="torrent" /></TabPanel>
             </TabPanels>
         </Tabs>
     </Dialog>
