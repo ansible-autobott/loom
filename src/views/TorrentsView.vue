@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddButton from '@/components/topbar/AddButton.vue'
 import SettingsLink from '@/components/topbar/SettingsLink.vue'
-import SortControl from '@/components/topbar/SortControl.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
 import DiskUsage from '@/components/rail/DiskUsage.vue'
@@ -16,6 +15,7 @@ import AddDialog from '@/components/dialogs/AddDialog.vue'
 import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
 import LocationDialog from '@/components/dialogs/LocationDialog.vue'
 import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
+import SortControl from '@/components/torrents/SortControl.vue'
 import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
@@ -103,7 +103,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 <template>
     <Teleport to="#topbar-left" defer>
         <AddButton @add="openAdd" />
-        <SortControl v-if="!isMobile" />
     </Teleport>
     <Teleport to="#topbar-center" defer>
         <TorrentSearch :compact="isMobile" />

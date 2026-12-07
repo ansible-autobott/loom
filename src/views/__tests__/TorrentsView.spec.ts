@@ -23,6 +23,19 @@ const mocks = vi.hoisted(() => ({
     sessionGeneration: vi.fn()
 }))
 
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock('@/composables/useBreakpoints', async () => {
+    const { ref } = await import('vue')
+    return {
+        useBreakpoints: () => ({
+            isMobile: ref(viewport.mobile),
+            isTablet: ref(false),
+            isDesktop: ref(!viewport.mobile)
+        })
+    }
+})
+
 vi.mock('@/lib/api', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/lib/api')>()),
     getTorrents: mocks.getTorrents,
@@ -92,6 +105,7 @@ describe('TorrentsView', () => {
         expect(document.body.innerHTML).toBe('')
         localStorage.clear()
         vi.clearAllMocks()
+        viewport.mobile = false
         mocks.getTorrents.mockResolvedValue({ torrents: TORRENTS })
         mocks.getSession.mockResolvedValue(SESSION)
         mocks.getSessionStats.mockResolvedValue({ download_speed: 1_200_000, upload_speed: 0 })
@@ -157,11 +171,19 @@ describe('TorrentsView', () => {
         expect(wrapper.find('#topbar-right').text()).toContain('1.2 MB/s')
     })
 
-    it('sorts from the sort control', async () => {
+    // The table's headers sort on a desktop.
+    it('draws no sort control in the desktop top bar', async () => {
+        const wrapper = await mountView()
+        expect(wrapper.find('#topbar-left .sort-control').exists()).toBe(false)
+    })
+
+    // A phone's table draws no headers: the sort lives in the Filters sheet.
+    it('sorts from the sort control in the phone sheet', async () => {
+        viewport.mobile = true
         const wrapper = await mountView()
         const prefs = usePrefsStore()
         expect(prefs.prefs.sortDirection).toBe('desc')
-        await wrapper.find('#topbar-left button.sort-direction').trigger('click')
+        await wrapper.find('#rail .sort-control button.sort-direction').trigger('click')
         expect(prefs.prefs.sortDirection).toBe('asc')
     })
 

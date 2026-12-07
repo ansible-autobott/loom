@@ -4,8 +4,9 @@ import Select from 'primevue/select'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
 import { usePrefsStore } from '@/stores/prefs'
 
-// The sort in the top bar: a column and a direction, the same prefs the table's headers set. It is
-// the only sort on a phone, where the table draws no headers.
+// The list's sort: a column and a direction, the same prefs the table's headers set. It sits in
+// the phone's Filters sheet, the only sort where the table draws no headers, and in Settings as
+// the "Default sort".
 const prefsStore = usePrefsStore()
 
 const OPTIONS = COLUMNS.map((c) => ({ label: c.label, value: c.id }))
