@@ -1,0 +1,98 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useUiStore, RAIL_WIDTH_DEFAULT, RAIL_WIDTH_MAX, RAIL_WIDTH_MIN } from '@/stores/ui'
+import AppRail from '../AppRail.vue'
+
+function mountRail(collapsed = false) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    return mount(AppRail, {
+        props: { collapsed },
+        // isVisible reads the computed style, which needs the element in the document.
+        attachTo: document.body,
+        slots: { default: '<div class="probe">filters</div>' },
+        global: { plugins: [pinia] }
+    })
+}
+
+function pointer(type: string, init: { clientX: number; buttons?: number }) {
+    return new PointerEvent(type, { pointerId: 1, button: 0, buttons: 1, ...init })
+}
+
+beforeEach(() => {
+    localStorage.clear()
+})
+
+describe('AppRail', () => {
+    it('shows its slot and an edge handle while expanded', () => {
+        const wrapper = mountRail()
+        expect(wrapper.classes()).not.toContain('collapsed')
+        expect(wrapper.find('.probe').isVisible()).toBe(true)
+        expect(wrapper.find('[role="separator"]').exists()).toBe(true)
+    })
+
+    it('collapses the rail', () => {
+        const wrapper = mountRail(true)
+        expect(wrapper.classes()).toContain('collapsed')
+        // Hidden, not removed: views teleport into what the slot holds.
+        expect(wrapper.find('.probe').exists()).toBe(true)
+        expect(wrapper.find('.probe').isVisible()).toBe(false)
+        expect(wrapper.find('[role="separator"]').exists()).toBe(false)
+    })
+
+    it('moves the rail edge with arrow keys', async () => {
+        const wrapper = mountRail()
+        const ui = useUiStore()
+        const handle = wrapper.find('[role="separator"]')
+
+        await handle.trigger('keydown', { key: 'ArrowRight' })
+        expect(ui.railWidth).toBe(RAIL_WIDTH_DEFAULT + 16)
+        expect(localStorage.getItem('loom-rail-width')).toBe(String(RAIL_WIDTH_DEFAULT + 16))
+
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.railWidth).toBe(RAIL_WIDTH_DEFAULT - 16)
+
+        await handle.trigger('keydown', { key: 'End' })
+        expect(ui.railWidth).toBe(RAIL_WIDTH_MAX)
+        await handle.trigger('keydown', { key: 'Home' })
+        expect(ui.railWidth).toBe(RAIL_WIDTH_MIN)
+        expect(handle.attributes('aria-valuenow')).toBe(String(RAIL_WIDTH_MIN))
+
+        // A key held with a modifier is the browser's.
+        await handle.trigger('keydown', { key: 'ArrowRight', altKey: true })
+        expect(ui.railWidth).toBe(RAIL_WIDTH_MIN)
+    })
+
+    it('drags the rail edge and keeps the width once the pointer is up', async () => {
+        const wrapper = mountRail()
+        const ui = useUiStore()
+
+        wrapper
+            .find('[role="separator"]')
+            .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
+        expect(wrapper.emitted('resizing')).toEqual([[true]])
+
+        window.dispatchEvent(pointer('pointermove', { clientX: 300 }))
+        expect(ui.railWidth).toBe(300)
+        expect(localStorage.getItem('loom-rail-width')).toBeNull()
+
+        window.dispatchEvent(pointer('pointerup', { clientX: 300, buttons: 0 }))
+        expect(localStorage.getItem('loom-rail-width')).toBe('300')
+        expect(wrapper.emitted('resizing')).toEqual([[true], [false]])
+
+        // The drag is over: later moves do nothing.
+        window.dispatchEvent(pointer('pointermove', { clientX: 400 }))
+        expect(ui.railWidth).toBe(300)
+    })
+
+    it('keeps nothing for a press that does not move the edge', () => {
+        const wrapper = mountRail()
+        wrapper
+            .find('[role="separator"]')
+            .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
+        window.dispatchEvent(pointer('pointerup', { clientX: 264, buttons: 0 }))
+        expect(localStorage.getItem('loom-rail-width')).toBeNull()
+    })
+})

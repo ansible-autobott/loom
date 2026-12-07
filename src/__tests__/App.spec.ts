@@ -1,0 +1,172 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { defineComponent, h, Teleport } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
+import { RouterView } from 'vue-router'
+import { createAppRouter } from '@/router'
+import { queryKeys } from '@/composables/queryKeys'
+import { UnsupportedVersionError } from '@/lib/transmission'
+import { useUiStore } from '@/stores/ui'
+import App from '@/App.vue'
+import UnsupportedVersion from '@/components/shell/UnsupportedVersion.vue'
+
+const mocks = vi.hoisted(() => ({
+    getTorrents: vi.fn(),
+    getSession: vi.fn(),
+    getSessionStats: vi.fn()
+}))
+
+vi.mock('@/lib/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/api')>()),
+    getTorrents: mocks.getTorrents,
+    getSession: mocks.getSession,
+    getSessionStats: mocks.getSessionStats
+}))
+
+// A view as later tasks write them: it fills the rail and the top bar through the shell's targets.
+const TeleportingView = defineComponent({
+    setup: () => () => [
+        h(Teleport, { to: '#rail', defer: true }, h('p', { class: 'in-rail' }, 'filters')),
+        h(Teleport, { to: '#topbar-right', defer: true }, h('p', { class: 'in-topbar' }, 'speeds'))
+    ]
+})
+
+async function mountApp(path = '/') {
+    const router = createAppRouter()
+    router.addRoute({ path: '/probe', component: TeleportingView })
+    await router.push(path)
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(App, {
+        attachTo: document.body,
+        global: {
+            plugins: [
+                createPinia(),
+                PrimeVue,
+                ToastService,
+                [VueQueryPlugin, { queryClient }],
+                router
+            ]
+        }
+    })
+    await flushPromises()
+    return { wrapper, router, queryClient }
+}
+
+function emulateMobile() {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+            ({
+                matches: query.includes('max-width'),
+                media: query,
+                addEventListener: () => {},
+                removeEventListener: () => {}
+            }) as unknown as MediaQueryList
+    )
+}
+
+describe('App', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        vi.clearAllMocks()
+        mocks.getTorrents.mockResolvedValue({ torrents: [] })
+        mocks.getSession.mockResolvedValue({ alt_speed_enabled: false })
+        mocks.getSessionStats.mockResolvedValue({ download_speed: 0 })
+    })
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    it('renders the top bar, the rail and the routed view', async () => {
+        const { wrapper } = await mountApp()
+        expect(wrapper.find('.topbar').exists()).toBe(true)
+        expect(wrapper.find('.topbar-brand').text()).toContain('loom')
+        expect(wrapper.find('.sidebar').exists()).toBe(true)
+        expect(wrapper.findComponent(RouterView).exists()).toBe(true)
+        expect(wrapper.find('h1').text()).toBe('Torrents')
+    })
+
+    it('lets views fill the rail and the top bar through teleport targets', async () => {
+        const { wrapper } = await mountApp('/probe')
+        for (const id of ['topbar-left', 'topbar-center', 'topbar-right', 'rail']) {
+            expect(wrapper.find(`#${id}`).exists()).toBe(true)
+        }
+        expect(wrapper.find('#rail .in-rail').exists()).toBe(true)
+        expect(wrapper.find('#topbar-right .in-topbar').exists()).toBe(true)
+    })
+
+    it('toggles the rail from the brand block', async () => {
+        const { wrapper } = await mountApp()
+        expect(wrapper.find('.sidebar').classes()).not.toContain('collapsed')
+        await wrapper.find('.rail-toggle').trigger('click')
+        expect(wrapper.find('.sidebar').classes()).toContain('collapsed')
+        expect(wrapper.find('.topbar-brand').classes()).toContain('collapsed')
+    })
+
+    it('shows UnsupportedVersion and no router view when the daemon is too old', async () => {
+        mocks.getTorrents.mockRejectedValue(new UnsupportedVersionError('5.4.0', '6.0.0'))
+        const { wrapper } = await mountApp()
+        expect(wrapper.text()).toContain(
+            'Loom needs Transmission 4.1 or later. This daemon reports RPC version 5.4.0.'
+        )
+        expect(wrapper.findComponent(RouterView).exists()).toBe(false)
+        expect(wrapper.find('.topbar').exists()).toBe(false)
+        expect(wrapper.find('.sidebar').exists()).toBe(false)
+    })
+
+    it('says the version is unknown when the daemon reports none', () => {
+        const wrapper = mount(UnsupportedVersion, { props: { version: null } })
+        expect(wrapper.text()).toContain(
+            'Loom needs Transmission 4.1 or later. This daemon reports RPC version unknown.'
+        )
+    })
+
+    it('shows the connection banner while lost', async () => {
+        mocks.getTorrents.mockRejectedValue(new Error('down'))
+        const { wrapper, queryClient } = await mountApp()
+        expect(wrapper.find('.connection-banner').exists()).toBe(false)
+
+        await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(wrapper.find('.connection-banner').exists()).toBe(true)
+        // Non-blocking: the shell is still there.
+        expect(wrapper.find('.topbar').exists()).toBe(true)
+
+        mocks.getTorrents.mockResolvedValue({ torrents: [] })
+        await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(wrapper.find('.connection-banner').exists()).toBe(false)
+    })
+
+    it('moves the rail into a bottom sheet on a phone', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/probe')
+        const ui = useUiStore()
+        expect(wrapper.find('.sidebar').isVisible()).toBe(false)
+
+        document.querySelector<HTMLElement>('.mobile-nav-toggle')!.click()
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
+
+        ui.closeMobileNav()
+        await flushPromises()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        expect(document.querySelector('.sidebar #rail .in-rail')).not.toBeNull()
+    })
+
+    it('uses hash history', async () => {
+        const router = createAppRouter()
+        expect(router.resolve('/settings/speed').href).toContain('#/settings/speed')
+
+        await router.push('/settings')
+        expect(router.currentRoute.value.name).toBe('settings')
+        expect(router.currentRoute.value.params.section).toBe('speed')
+
+        await router.push('/no/such/page')
+        expect(router.currentRoute.value.name).toBe('torrents')
+    })
+})

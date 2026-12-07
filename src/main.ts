@@ -12,6 +12,7 @@ import '@/assets/main.scss'
 
 import App from './App.vue'
 import { loadServerDefaults } from './lib/config'
+import { createAppRouter } from './router'
 import { usePrefsStore } from './stores/prefs'
 
 // Async so startup steps that must finish before mount (Task 6) can be awaited without a
@@ -41,6 +42,7 @@ async function bootstrap() {
         }
     })
     app.use(VueQueryPlugin, { queryClient })
+    app.use(createAppRouter())
 
     app.mount('#app')
 }
