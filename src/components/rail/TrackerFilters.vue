@@ -10,8 +10,9 @@ const props = defineProps<{ counts: Counts }>()
 
 const listView = useListViewStore()
 
+const pinned = computed(() => [{ key: ALL_KEY, label: 'All', count: props.counts.status.all }])
+
 const items = computed(() => [
-    { key: ALL_KEY, label: 'All', count: props.counts.status.all },
     ...props.counts.trackers.map(([host, count]) => ({ key: host, label: host, count }))
 ])
 
@@ -24,6 +25,7 @@ function select(key: string) {
     <RailSection title="Trackers" storage-key="trackers">
         <FilterList
             :items="items"
+            :pinned="pinned"
             :active="listView.filters.tracker ?? ALL_KEY"
             :limit="4"
             @select="select"

@@ -3,8 +3,11 @@ import { computed, ref } from 'vue'
 
 // A rail list of filters: one row per item with its icon, label and count, the active one lit.
 // With `limit`, a long list shows its first `limit` rows and a "show more" for the rest.
+type Item = { key: string; label: string; icon?: string; count: number }
 const props = defineProps<{
-    items: { key: string; label: string; icon?: string; count: number }[]
+    items: Item[]
+    // Rows always shown first, outside the limit (an "All" entry).
+    pinned?: Item[]
     active: string | null
     limit?: number
 }>()
@@ -26,7 +29,7 @@ const hidden = computed(() => props.items.length - shown.value.length)
 <template>
     <div class="filter-list">
         <button
-            v-for="item in shown"
+            v-for="item in [...(pinned ?? []), ...shown]"
             :key="item.key"
             type="button"
             class="filter-row"
