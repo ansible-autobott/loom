@@ -8,6 +8,7 @@ import ToastService from 'primevue/toastservice'
 import { createAppRouter } from '@/router'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
+import { useListViewStore } from '@/stores/listView'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import TorrentsView from '../TorrentsView.vue'
 
@@ -163,5 +164,17 @@ describe('TorrentsView', () => {
         const wrapper = await mountView()
         expect(wrapper.find('.torrents-loading').exists()).toBe(true)
         expect(wrapper.findComponent(TorrentTable).exists()).toBe(false)
+    })
+
+    it('opens Remove for the selection on Delete, but not from a field', async () => {
+        const wrapper = await mountView()
+        useListViewStore().select([1, 2])
+
+        await wrapper.find('#topbar-center input').trigger('keydown', { key: 'Delete' })
+        expect(document.body.textContent).not.toContain('Remove torrents')
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+        await flushPromises()
+        expect(document.body.textContent).toContain('Remove torrents')
     })
 })

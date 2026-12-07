@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AddButton from '@/components/topbar/AddButton.vue'
 import SettingsLink from '@/components/topbar/SettingsLink.vue'
 import SortControl from '@/components/topbar/SortControl.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
+import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
+import LocationDialog from '@/components/dialogs/LocationDialog.vue'
+import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
+import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import { useTorrentList } from '@/composables/useTorrentList'
 import { countBy, filterTorrents } from '@/lib/filters'
@@ -37,6 +41,34 @@ function openDetail(id: TorrentId) {
     detailId.value = id
     openDialog.value = 'detail'
 }
+
+const menu = ref<InstanceType<typeof TorrentContextMenu> | null>(null)
+// Every action takes the selected torrents of the filtered list, never a hidden one.
+const selectedTorrents = computed(() => {
+    const ids = new Set(listView.selectedIds(shown.value))
+    return shown.value.filter((t) => ids.has(t.id))
+})
+const selectedIds = computed(() => selectedTorrents.value.map((t) => t.id))
+
+function closeDialog() {
+    openDialog.value = null
+}
+
+// Delete removes the selection, unless the key belongs to a field or a dialog.
+function onDelete(e: KeyboardEvent) {
+    if (e.key !== 'Delete' || openDialog.value !== null) return
+    const target = e.target
+    if (
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable], .p-dialog')
+    )
+        return
+    if (selectedIds.value.length === 0) return
+    openDialog.value = 'remove'
+}
+
+onMounted(() => window.addEventListener('keydown', onDelete))
+onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 </script>
 
 <template>
@@ -61,7 +93,28 @@ function openDetail(id: TorrentId) {
             <i class="pi pi-spin pi-spinner" aria-hidden="true" />
             <span>Loading torrents…</span>
         </div>
-        <TorrentTable v-else :torrents="shown" @open="openDetail" />
+        <TorrentTable v-else :torrents="shown" @open="openDetail" @context="(e) => menu?.show(e)" />
+        <TorrentContextMenu
+            ref="menu"
+            :torrents="shown"
+            @remove="openDialog = 'remove'"
+            @labels="openDialog = 'labels'"
+            @location="openDialog = 'location'"
+            @details="openDetail"
+        />
+        <RemoveDialog v-if="openDialog === 'remove'" :ids="selectedIds" @close="closeDialog" />
+        <LabelsDialog
+            v-if="openDialog === 'labels'"
+            :selected="selectedTorrents"
+            :all="torrents"
+            @close="closeDialog"
+        />
+        <LocationDialog
+            v-if="openDialog === 'location'"
+            :selected="selectedTorrents"
+            :all="torrents"
+            @close="closeDialog"
+        />
     </div>
 </template>
 
