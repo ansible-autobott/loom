@@ -92,7 +92,8 @@ async function fetchList(qc: QueryClient, fields: string[]): Promise<Torrent[]> 
     }
 }
 
-// The enabled columns' fields, and the sort column's: the top bar sorts by hidden columns too.
+// The enabled columns' fields, and the sort column's: the phone Filters sheet and the Settings
+// default sort can pick a hidden column.
 export function torrentListFields(prefs: UiPrefs): string[] {
     return listFields([
         ...prefs.columns.filter((c) => c.enabled).map((c) => c.id),
