@@ -5,7 +5,12 @@ import SettingsLink from '@/components/topbar/SettingsLink.vue'
 import SortControl from '@/components/topbar/SortControl.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
 import TorrentSearch from '@/components/topbar/TorrentSearch.vue'
+import DiskUsage from '@/components/rail/DiskUsage.vue'
+import LabelFilters from '@/components/rail/LabelFilters.vue'
+import PriorityFilters from '@/components/rail/PriorityFilters.vue'
+import SpeedGraph from '@/components/rail/SpeedGraph.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
+import TrackerFilters from '@/components/rail/TrackerFilters.vue'
 import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
 import AddDialog from '@/components/dialogs/AddDialog.vue'
 import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
@@ -14,6 +19,7 @@ import RemoveDialog from '@/components/dialogs/RemoveDialog.vue'
 import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentDropzone from '@/components/torrents/TorrentDropzone.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
+import { useSpeedHistory } from '@/composables/useSpeedHistory'
 import { useTorrentList } from '@/composables/useTorrentList'
 import { countBy, filterTorrents } from '@/lib/filters'
 import type { TorrentId } from '@/lib/types'
@@ -24,6 +30,8 @@ import { useListViewStore } from '@/stores/listView'
 // the shell shows the connection banner.
 const { torrents, isLoading } = useTorrentList()
 const listView = useListViewStore()
+// Recorded here, not in the graph: the phone drawer unmounts the rail when it closes.
+useSpeedHistory()
 
 const shown = computed(() => filterTorrents(torrents.value, listView.filters))
 // Over the whole list, so each filter's count holds whatever else is filtered.
@@ -93,6 +101,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     </Teleport>
     <Teleport to="#rail" defer>
         <StatusFilters :counts="counts.status" />
+        <PriorityFilters :counts="counts" />
+        <LabelFilters :counts="counts" />
+        <TrackerFilters :counts="counts" />
+        <SpeedGraph />
+        <DiskUsage />
     </Teleport>
 
     <div class="torrents-view">

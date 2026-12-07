@@ -13,9 +13,14 @@ defineEmits<{ select: [key: string] }>()
 const expanded = ref(false)
 
 const overflows = computed(() => props.limit !== undefined && props.items.length > props.limit)
-const shown = computed(() =>
-    overflows.value && !expanded.value ? props.items.slice(0, props.limit) : props.items
-)
+// Collapsed, the active item stays visible even beyond the limit.
+const shown = computed(() => {
+    if (!overflows.value || expanded.value) return props.items
+    const head = props.items.slice(0, props.limit)
+    const active = props.items.slice(props.limit).find((i) => i.key === props.active)
+    return active ? [...head, active] : head
+})
+const hidden = computed(() => props.items.length - shown.value.length)
 </script>
 
 <template>
@@ -34,13 +39,13 @@ const shown = computed(() =>
             <span class="filter-count">{{ item.count }}</span>
         </button>
         <button
-            v-if="overflows"
+            v-if="overflows && (expanded || hidden > 0)"
             type="button"
             class="filter-more"
             :aria-expanded="expanded"
             @click="expanded = !expanded"
         >
-            {{ expanded ? 'Show less' : `Show ${items.length - limit!} more` }}
+            {{ expanded ? 'Show less' : `Show ${hidden} more` }}
         </button>
     </div>
 </template>

@@ -5,6 +5,9 @@ import type { Priority, Torrent } from './types'
 // Stands for the "Unlabeled" rail entry; no real label can contain a NUL.
 export const UNLABELED = '\u0000unlabeled'
 
+// Stands for the "All" rail entry of a list whose real keys are free text.
+export const ALL_KEY = '\u0000all'
+
 export interface ListFilters {
     status: StatusFilter
     priority: Priority | null
