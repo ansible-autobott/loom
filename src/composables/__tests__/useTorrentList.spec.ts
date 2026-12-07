@@ -1,0 +1,146 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import type { QueryClient } from '@tanstack/vue-query'
+import { withQuery } from '@/__tests__/withQuery'
+import { queryKeys } from '@/composables/queryKeys'
+import { requestFullTorrentRefresh, useTorrentList } from '@/composables/useTorrentList'
+import { usePrefsStore } from '@/stores/prefs'
+import { listFields } from '@/lib/columns'
+import { BUILTIN_DEFAULTS } from '@/lib/config'
+
+const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
+
+vi.mock('@/lib/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/api')>()),
+    getTorrents: mocks.getTorrents
+}))
+
+const defaultFields = listFields(BUILTIN_DEFAULTS.columns.filter((c) => c.enabled).map((c) => c.id))
+
+// A poll is driven by hand; the real refetchInterval never fires (setInterval is faked).
+async function poll(queryClient: QueryClient) {
+    await queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+    await flushPromises()
+}
+
+async function mountList() {
+    const mounted = withQuery(useTorrentList)
+    await flushPromises()
+    return mounted
+}
+
+const ids = (list: { id: number }[]) => list.map((t) => t.id)
+
+describe('useTorrentList', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        mocks.getTorrents.mockReset()
+        vi.useFakeTimers({ toFake: ['setInterval'] })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('fetches everything first, then recently_active', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1, name: 'a' }] })
+            .mockResolvedValueOnce({ torrents: [], removed: [] })
+        const { result, queryClient } = await mountList()
+        expect(result.torrents.value).toEqual([{ id: 1, name: 'a' }])
+
+        await poll(queryClient)
+        const calls = mocks.getTorrents.mock.calls
+        expect(calls[0][0]).toEqual(defaultFields)
+        expect(calls[0][1]).toBeUndefined()
+        expect(calls[1][0]).toEqual(defaultFields)
+        expect(calls[1][1]).toBe('recently_active')
+    })
+
+    it('merges deltas and drops removed ids', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({
+                torrents: [
+                    { id: 1, name: 'a', rate_download: 0 },
+                    { id: 2, name: 'b' },
+                    { id: 3, name: 'c' }
+                ]
+            })
+            .mockResolvedValueOnce({ torrents: [{ id: 1, rate_download: 5 }], removed: [2] })
+        const { result, queryClient } = await mountList()
+
+        await poll(queryClient)
+        expect(result.torrents.value).toEqual([
+            { id: 1, name: 'a', rate_download: 5 },
+            { id: 3, name: 'c' }
+        ])
+    })
+
+    it('refetches everything when an enabled column adds a field', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }] })
+            .mockResolvedValueOnce({ torrents: [{ id: 1, upload_ratio: 2 }] })
+            .mockResolvedValueOnce({ torrents: [] })
+        const { queryClient } = await mountList()
+
+        const store = usePrefsStore()
+        store.set(
+            'columns',
+            store.prefs.columns.map((c) => (c.id === 'ratio' ? { ...c, enabled: true } : c))
+        )
+        await poll(queryClient)
+        const calls = mocks.getTorrents.mock.calls
+        expect(calls[1][1]).toBeUndefined()
+        expect(calls[1][0]).toContain('upload_ratio')
+
+        // The new field set is now the known one, so polling goes back to deltas.
+        await poll(queryClient)
+        expect(calls[2][1]).toBe('recently_active')
+        expect(calls[2][0]).toContain('upload_ratio')
+    })
+
+    it('refetches everything after requestFullTorrentRefresh', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }, { id: 2 }] })
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }] })
+        const { result, queryClient } = await mountList()
+
+        requestFullTorrentRefresh(queryClient)
+        await flushPromises()
+        expect(mocks.getTorrents).toHaveBeenCalledTimes(2)
+        expect(mocks.getTorrents.mock.calls[1][1]).toBeUndefined()
+        // A full answer replaces the list instead of being merged into it.
+        expect(ids(result.torrents.value)).toEqual([1])
+    })
+
+    it('recovers from a daemon restart', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }, { id: 2 }] })
+            .mockResolvedValueOnce({ torrents: [{ id: 99 }], removed: [] })
+            .mockResolvedValueOnce({ torrents: [{ id: 99 }] })
+        const { result, queryClient } = await mountList()
+
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[1][1]).toBe('recently_active')
+
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[2][1]).toBeUndefined()
+        expect(ids(result.torrents.value)).toEqual([99])
+    })
+
+    it('refetches everything after a failed poll', async () => {
+        mocks.getTorrents
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }] })
+            .mockRejectedValueOnce(new Error('down'))
+            .mockResolvedValueOnce({ torrents: [{ id: 1 }] })
+        const { result, queryClient } = await mountList()
+
+        await poll(queryClient)
+        expect(result.error.value).toBeInstanceOf(Error)
+        // The failed poll keeps the last list on screen.
+        expect(ids(result.torrents.value)).toEqual([1])
+
+        await poll(queryClient)
+        expect(mocks.getTorrents.mock.calls[2][1]).toBeUndefined()
+        expect(result.error.value).toBeNull()
+    })
+})
