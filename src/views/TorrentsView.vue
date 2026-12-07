@@ -191,7 +191,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    padding: 1rem;
     color: var(--app-text-dim);
+    text-align: center;
     font-size: 0.85rem;
 }
 
