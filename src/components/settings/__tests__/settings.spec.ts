@@ -481,6 +481,22 @@ describe('settings discard guard', () => {
         expect(pageTitle(wrapper)).toBe('Peers')
     })
 
+    // LOOM-82: leaving Settings waits for the Save too.
+    it('leaves Settings without asking once a running Save has succeeded', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-back"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        settle().resolve()
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/')
+    })
+
     // LOOM-81: the section the switch waits to open shows it is on its way.
     it('marks the row a switch waits on as busy until the Save settles', async () => {
         const settle = holdSave()
