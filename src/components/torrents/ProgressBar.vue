@@ -80,8 +80,10 @@ const summary = computed(() =>
     line-height: 1;
 }
 
+// At the rows' text size wherever the bar is drawn, the detail dialog's header too.
 .torrent-progress-percent {
     @include lr.data;
+    font-size: lr.$text-size;
     color: var(--app-text-primary);
 }
 

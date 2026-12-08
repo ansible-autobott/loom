@@ -67,6 +67,13 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
     flex-shrink: 0;
 }
 
+// The figures and the bar's percent a step under the name's size: at the full size the figures
+// would squeeze the bar on a narrow phone, and its status would be cut short.
+.stacked-figures,
+.stacked-progress :deep(.torrent-progress-percent) {
+    font-size: 0.8rem;
+}
+
 .stacked-figure {
     display: inline-flex;
     align-items: center;

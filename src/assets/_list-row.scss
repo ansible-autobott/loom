@@ -1,5 +1,8 @@
 // The codex list row's look, for rows that lay out their own cells (the torrent table's).
 
+// The size of a row's text: every cell, name and data alike, reads in the UI face at this size.
+$text-size: 0.88rem;
+
 // The row: the surface behind it, a divider under it (a table draws it on its cells), and a ring
 // in the accent inside it for the keyboard's focus.
 @mixin row {
@@ -7,7 +10,7 @@
     background: var(--app-surface);
     color: var(--app-text-secondary);
     text-decoration: none;
-    font-size: 0.8rem;
+    font-size: $text-size;
     transition: background 0.15s ease;
     // A Shift-click picks a range of rows, and would select the text between them as well, as a
     // double click would select a word of a cell.
@@ -43,18 +46,14 @@
     white-space: nowrap;
 }
 
-// The row's name, which leads it.
+// The row's name, which leads it: set apart by its colour alone, in the regular weight.
 @mixin name {
     color: var(--app-text-primary);
-    font-size: 0.88rem;
-    font-weight: 600;
 }
 
-// A cell of data (size, speed, date): in the mono face, its digits of one width, so the columns
+// A cell of data (size, speed, date): in the row's face, its digits of one width, so the columns
 // read down.
 @mixin data {
-    font-family: var(--app-font-mono);
-    font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }

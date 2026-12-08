@@ -119,9 +119,9 @@
             }
         }
 
-        // A stopped torrent is greyed out: every piece of text in the dim colour, the name not
-        // bold, and the label chips faded. Its bar is already grey (ProgressBar's stopped tone).
-        // A selected row keeps the on-accent colours above.
+        // A stopped torrent is greyed out: every piece of text in the dim colour, and the label
+        // chips faded. Its bar is already grey (ProgressBar's stopped tone). A selected row keeps
+        // the on-accent colours above.
         &.row-stopped:not(.p-datatable-row-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
@@ -130,10 +130,6 @@
 
             .torrent-progress-percent {
                 color: var(--row-text-stopped);
-            }
-
-            .cell-name {
-                font-weight: 400;
             }
 
             .cell-chip {

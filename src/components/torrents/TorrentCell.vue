@@ -59,7 +59,7 @@ const TEXT: Record<TextColumn, (t: Torrent, h24: boolean) => string> = {
     percent: (t) => formatPercent(t.percent_done ?? 0)
 }
 
-// Drawn in the mono face: the dates, the hash and every right-aligned figure.
+// Drawn as data, digits of one width: the dates, the hash and every right-aligned figure.
 const DATA_COLUMNS = new Set<ColumnId>([
     'added',
     'created',
