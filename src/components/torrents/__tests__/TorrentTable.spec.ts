@@ -59,6 +59,11 @@ async function mountTable(torrents: Torrent[] = fresh(), listeners: Record<strin
 
 type Wrapper = VueWrapper<InstanceType<typeof TorrentTable>>
 
+// Which DataTable instance the table shows, to tell a new table from the old one. By id: `expect(a).not.toBe(b)`
+// deep-compares two different values for its failure message, and deep-comparing two component instances lists their
+// keys, which makes Vue warn in development mode.
+const tableId = (wrapper: Wrapper) => wrapper.findComponent(DataTable).vm.$.uid
+
 const headerTitles = (wrapper: Wrapper) =>
     wrapper.findAll('thead th .p-datatable-column-title').map((th) => th.text())
 
@@ -233,7 +238,7 @@ describe('TorrentTable', () => {
                 STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
             )
             const wrapper = await mountTable()
-            const before = wrapper.findComponent(DataTable).vm
+            const before = tableId(wrapper)
             wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width = '1234px'
             const th = wrapper.get(`thead th[data-column="${id}"]`).element
             Object.defineProperty(th, 'offsetWidth', { value: drawn })
@@ -242,7 +247,7 @@ describe('TorrentTable', () => {
             await flushPromises()
 
             expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
-            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(tableId(wrapper)).not.toBe(before)
             expect(
                 wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
             ).toBe('100%')
@@ -326,10 +331,10 @@ describe('TorrentTable', () => {
         // The old one would keep the widths PrimeVue drew during the drag.
         it('mounts a new table drawn at the stored widths after a resize', async () => {
             const wrapper = await mountTable()
-            const before = wrapper.findComponent(DataTable).vm
+            const before = tableId(wrapper)
             resizeEta(wrapper)
             await flushPromises()
-            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(tableId(wrapper)).not.toBe(before)
             expect(
                 wrapper.get<HTMLElement>('thead th[data-column="eta"]').element.style.width
             ).toBe('150px')
