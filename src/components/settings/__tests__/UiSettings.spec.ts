@@ -51,24 +51,27 @@ describe('UiSettings', () => {
             .findAll('section.settings-section')
             .find((s) => s.find('.settings-section-title').text() === 'Columns')!
         const table = section.get('table')
-        expect(table.findAll('th').map((th) => th.text())).toEqual([
-            'Show',
-            'Column',
-            'Width',
-            'Order'
-        ])
+        expect(section.get('.settings-section-desc').text()).toBe(
+            'Which columns the table shows, and their order.'
+        )
+        expect(table.findAll('th').map((th) => th.text())).toEqual(['Show', 'Column', 'Order'])
         expect(table.get('th .sr-only').text()).toBe('Order')
         expect(table.find('#col-enabled-ratio').exists()).toBe(true)
     })
 
-    // Drawn as every other settings field: PrimeVue's checkbox, and a native number input in
-    // PrimeVue's text-field look.
-    it("draws the column fields in PrimeVue's look", () => {
+    // Widths are set by dragging column edges in the table, not here.
+    it('sets no column width in the editor', () => {
+        const { w } = mountUi()
+        const table = w.get('table[aria-label="Columns"]')
+        expect(table.findAll('input[type="number"]')).toHaveLength(0)
+        expect(table.text()).not.toContain('px')
+        expect(w.text()).not.toContain('narrowest width')
+    })
+
+    // Drawn as every other settings field: PrimeVue's checkbox.
+    it("draws the column checkbox in PrimeVue's look", () => {
         const { w } = mountUi()
         expect(w.get('#col-enabled-ratio').element.closest('.p-checkbox')).not.toBeNull()
-        expect(w.get('#col-width-eta').classes()).toEqual(
-            expect.arrayContaining(['p-inputtext', 'p-component'])
-        )
     })
 
     it('stacks the common paths row', () => {
@@ -141,20 +144,6 @@ describe('UiSettings', () => {
 
         await box().setValue(true)
         expect(prefs.prefs.nameFills).toBe(true)
-    })
-
-    it("drops the hint on Name's width", () => {
-        const { w } = mountUi()
-        expect(w.findAll('.columns-width').filter((i) => i.attributes('aria-describedby'))).toEqual(
-            []
-        )
-        expect(w.text()).not.toContain('narrowest width')
-    })
-
-    it('sets a column width within its limits', async () => {
-        const { w, prefs } = mountUi()
-        await w.get('#col-width-eta').setValue('5000')
-        expect(prefs.prefs.columns.find((c) => c.id === 'eta')!.width).toBe(1000)
     })
 
     it('shows the geojs note next to peer country lookup', () => {

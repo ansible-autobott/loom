@@ -118,7 +118,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
         <SettingsSection
             title="Columns"
-            description="Which columns the table shows, their order and width."
+            description="Which columns the table shows, and their order."
         >
             <ColumnsEditor />
         </SettingsSection>
