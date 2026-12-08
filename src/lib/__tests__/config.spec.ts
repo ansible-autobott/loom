@@ -125,9 +125,15 @@ describe('BUILTIN_DEFAULTS', () => {
         const c = BUILTIN_DEFAULTS.columns
         expect(c).toHaveLength(COLUMNS.length)
         expect(c.filter((x) => x.enabled)).toHaveLength(10)
-        expect(c.slice(0, 2).map((x) => x.width)).toEqual([600, 300])
+        expect(c.slice(0, 2).map((x) => x.width)).toEqual([150, 300])
         expect(BUILTIN_DEFAULTS.sortColumn).toBe('progress')
         expect(BUILTIN_DEFAULTS.sortDirection).toBe('desc')
+    })
+
+    // 1250 px fit a 1536 px window (1920 at 125%) beside the rail; Name takes any spare width.
+    it('adds the enabled default widths up to 1250 px', () => {
+        const enabled = BUILTIN_DEFAULTS.columns.filter((x) => x.enabled)
+        expect(enabled.reduce((sum, x) => sum + x.width, 0)).toBe(1250)
     })
 })
 
