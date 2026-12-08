@@ -5,7 +5,7 @@ import Checkbox from 'primevue/checkbox'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useSessionForm } from '@/composables/useSessionForm'
 import { testPort } from '@/lib/api'
-import { fieldErrors, transportsFromFlags } from '@/lib/sessionForm'
+import { SETTINGS_ICONS, fieldErrors, transportsFromFlags } from '@/lib/sessionForm'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
 import SettingsPageHeader from './SettingsPageHeader.vue'
@@ -64,7 +64,7 @@ async function runTest() {
         <SettingsPageHeader
             title="Network"
             subtitle="How peers reach this daemon."
-            icon="pi pi-globe"
+            :icon="SETTINGS_ICONS.network"
         />
         <SettingsSection
             title="Listening port"

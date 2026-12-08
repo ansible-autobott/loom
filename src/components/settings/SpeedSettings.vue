@@ -8,6 +8,7 @@ import { useSessionForm } from '@/composables/useSessionForm'
 import {
     SCHED_DAYS,
     SCHED_PRESETS,
+    SETTINGS_ICONS,
     daysToMask,
     fieldErrors,
     maskToDays,
@@ -77,7 +78,7 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
         <SettingsPageHeader
             title="Speed"
             subtitle="Bandwidth limits for the Transmission daemon."
-            icon="pi pi-gauge"
+            :icon="SETTINGS_ICONS.speed"
         />
         <SettingsSection title="Limits" description="Caps on total download and upload speed.">
             <SettingsCard>

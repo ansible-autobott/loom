@@ -7,7 +7,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { useSessionForm } from '@/composables/useSessionForm'
 import { updateBlocklist } from '@/lib/api'
 import { errorMessage } from '@/lib/errors'
-import { fieldErrors } from '@/lib/sessionForm'
+import { SETTINGS_ICONS, fieldErrors } from '@/lib/sessionForm'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
 import SettingsPageHeader from './SettingsPageHeader.vue'
@@ -61,7 +61,7 @@ async function update() {
         <SettingsPageHeader
             title="Peers"
             subtitle="Who Transmission connects to."
-            icon="pi pi-users"
+            :icon="SETTINGS_ICONS.peers"
         />
         <SettingsSection
             title="Connections"

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import InputText from 'primevue/inputtext'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useSessionForm } from '@/composables/useSessionForm'
-import { fieldErrors, type FieldKind } from '@/lib/sessionForm'
+import { SETTINGS_ICONS, fieldErrors, type FieldKind } from '@/lib/sessionForm'
 import type { Session } from '@/lib/types'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
@@ -55,7 +55,7 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
         <SettingsPageHeader
             title="Torrents"
             subtitle="Folders, queues and scripts for new torrents."
-            icon="pi pi-download"
+            :icon="SETTINGS_ICONS.torrents"
         />
         <SettingsSection title="Adding" description="Where new torrents go and how they start.">
             <SettingsCard>

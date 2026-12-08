@@ -7,6 +7,16 @@ export function isSettingsSection(s: unknown): s is SettingsSection {
     return (SETTINGS_SECTIONS as readonly unknown[]).includes(s)
 }
 
+// Each section's icon, shared by its sidebar entry and its page header.
+export const SETTINGS_ICONS: Record<SettingsSection, string> = {
+    speed: 'pi pi-gauge',
+    peers: 'pi pi-users',
+    network: 'pi pi-globe',
+    torrents: 'pi pi-download',
+    ui: 'pi pi-palette',
+    about: 'pi pi-info-circle'
+}
+
 function same(a: unknown, b: unknown): boolean {
     if (Array.isArray(a) && Array.isArray(b)) {
         return a.length === b.length && a.every((v, i) => v === b[i])
