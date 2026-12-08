@@ -30,8 +30,6 @@ const loomVersion = import.meta.env.VITE_APP_VERSION
 </template>
 
 <style scoped lang="scss">
-@use '@/assets/settings';
-
 /* Codex's About (views/SettingsView.vue). */
 .set-section-title {
     margin: 0 0 1rem;
