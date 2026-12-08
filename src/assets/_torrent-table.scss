@@ -112,12 +112,15 @@
 
             // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
             // colour, framed in it so the fill never touches the accent: each tone is 3.88:1 or
-            // more on the frame, the frame 5.61-9.04:1 light, 6.48-8.29:1 dark on the fill. The
-            // frame is a shadow outside the track, which stays 4px. The fill's end is square, to
-            // meet the track's hard edge (ProgressBar's --fill) with no rounded corner of accent
-            // between them; this rule outranks ProgressBar's scoped radius.
+            // more on the frame, the frame 5.61-9.04:1 light, 6.48-8.29:1 dark on the row's fill.
+            // The frame is a shadow outside the track, which stays 4px. The track is solid, under
+            // the fill too, so a subpixel gap at the fill's end and the smoothed edge of its
+            // rounded left end show the frame's colour, never the accent. The fill's end is
+            // square, so no rounded corner of track shows beside it. These rules outrank
+            // ProgressBar's scoped gradient and radius.
             .torrent-progress-track {
                 --track: var(--app-on-selected);
+                background: var(--track);
                 box-shadow: 0 0 0 1px var(--app-on-selected);
             }
 
