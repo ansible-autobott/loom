@@ -84,6 +84,23 @@ beforeEach(() => {
 })
 
 describe('settings', () => {
+    it.each([
+        {
+            page: 'Speed',
+            component: SpeedSettings,
+            subtitle: 'Bandwidth limits for the Transmission daemon.',
+            sections: ['Limits', 'Alternative speeds']
+        }
+    ])(
+        'heads the $page page and titles its sections',
+        ({ page, component, subtitle, sections }) => {
+            const w = mountSection(component)
+            expect(w.get('.page-head h2').text()).toBe(page)
+            expect(w.get('.page-head-sub').text()).toBe(subtitle)
+            expect(w.findAll('.settings-section-title').map((t) => t.text())).toEqual(sections)
+        }
+    )
+
     it('saves the Speed section through session_set', async () => {
         const w = mountSection(SpeedSettings)
         expect(saveButton(w).attributes('disabled')).toBeDefined()

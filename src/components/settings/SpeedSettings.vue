@@ -17,7 +17,9 @@ import {
 } from '@/lib/sessionForm'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
+import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsRow from './SettingsRow.vue'
+import SettingsSection from './SettingsSection.vue'
 
 const { draft, dirty, save, reset, saving } = useSessionForm([
     'speed_limit_down',
@@ -72,115 +74,132 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
 
 <template>
     <div class="settings-pane">
-        <h2>Speed</h2>
-        <SettingsCard>
-            <SettingsRow
-                name="Download limit"
-                label-for="speed-down"
-                :error="errors.speed_limit_down"
-            >
-                <ToggleSwitch
-                    v-model="draft.speed_limit_down_enabled"
-                    aria-label="Limit download"
-                />
-                <input
-                    class="p-inputtext p-component"
-                    id="speed-down"
-                    v-model.number="draft.speed_limit_down"
-                    type="number"
-                    min="0"
-                    :aria-invalid="!!errors.speed_limit_down"
-                />
-                <span>kB/s</span>
-            </SettingsRow>
-            <SettingsRow name="Upload limit" label-for="speed-up" :error="errors.speed_limit_up">
-                <ToggleSwitch v-model="draft.speed_limit_up_enabled" aria-label="Limit upload" />
-                <input
-                    class="p-inputtext p-component"
-                    id="speed-up"
-                    v-model.number="draft.speed_limit_up"
-                    type="number"
-                    min="0"
-                    :aria-invalid="!!errors.speed_limit_up"
-                />
-                <span>kB/s</span>
-            </SettingsRow>
-        </SettingsCard>
-
-        <h3>Alternative speeds</h3>
-        <SettingsCard>
-            <SettingsRow name="Use alternative speeds now" label-for="alt-on">
-                <ToggleSwitch v-model="draft.alt_speed_enabled" input-id="alt-on" />
-            </SettingsRow>
-            <SettingsRow
-                name="Alternative download limit"
-                label-for="alt-down"
-                :error="errors.alt_speed_down"
-            >
-                <input
-                    class="p-inputtext p-component"
-                    id="alt-down"
-                    v-model.number="draft.alt_speed_down"
-                    type="number"
-                    min="0"
-                    :aria-invalid="!!errors.alt_speed_down"
-                />
-                <span>kB/s</span>
-            </SettingsRow>
-            <SettingsRow
-                name="Alternative upload limit"
-                label-for="alt-up"
-                :error="errors.alt_speed_up"
-            >
-                <input
-                    class="p-inputtext p-component"
-                    id="alt-up"
-                    v-model.number="draft.alt_speed_up"
-                    type="number"
-                    min="0"
-                    :aria-invalid="!!errors.alt_speed_up"
-                />
-                <span>kB/s</span>
-            </SettingsRow>
-            <SettingsRow name="Schedule alternative speeds" label-for="alt-sched">
-                <ToggleSwitch v-model="draft.alt_speed_time_enabled" input-id="alt-sched" />
-            </SettingsRow>
-            <SettingsRow name="From" label-for="alt-from">
-                <InputText
-                    id="alt-from"
-                    type="time"
-                    :model-value="minutesToTime(draft.alt_speed_time_begin ?? 0)"
-                    @update:model-value="setTime('alt_speed_time_begin', $event)"
-                />
-            </SettingsRow>
-            <SettingsRow name="To" label-for="alt-to">
-                <InputText
-                    id="alt-to"
-                    type="time"
-                    :model-value="minutesToTime(draft.alt_speed_time_end ?? 0)"
-                    @update:model-value="setTime('alt_speed_time_end', $event)"
-                />
-            </SettingsRow>
-            <SettingsRow name="Days">
-                <div class="days">
-                    <label v-for="d in DAYS" :key="d" class="day">
-                        <Checkbox v-model="days" :value="d" :input-id="`day-${d}`" />
-                        {{ DAY_LABELS[d] }}
-                    </label>
-                </div>
-                <div class="presets">
-                    <Button
-                        v-for="p in PRESETS"
-                        :key="p.label"
-                        :label="p.label"
-                        size="small"
-                        severity="secondary"
-                        text
-                        @click="draft.alt_speed_time_day = p.mask"
+        <SettingsPageHeader
+            title="Speed"
+            subtitle="Bandwidth limits for the Transmission daemon."
+            icon="pi pi-gauge"
+        />
+        <SettingsSection title="Limits" description="Caps on total download and upload speed.">
+            <SettingsCard>
+                <SettingsRow
+                    name="Download limit"
+                    label-for="speed-down"
+                    :error="errors.speed_limit_down"
+                >
+                    <ToggleSwitch
+                        v-model="draft.speed_limit_down_enabled"
+                        aria-label="Limit download"
                     />
-                </div>
-            </SettingsRow>
-        </SettingsCard>
+                    <input
+                        class="p-inputtext p-component"
+                        id="speed-down"
+                        v-model.number="draft.speed_limit_down"
+                        type="number"
+                        min="0"
+                        :aria-invalid="!!errors.speed_limit_down"
+                    />
+                    <span>kB/s</span>
+                </SettingsRow>
+                <SettingsRow
+                    name="Upload limit"
+                    label-for="speed-up"
+                    :error="errors.speed_limit_up"
+                >
+                    <ToggleSwitch
+                        v-model="draft.speed_limit_up_enabled"
+                        aria-label="Limit upload"
+                    />
+                    <input
+                        class="p-inputtext p-component"
+                        id="speed-up"
+                        v-model.number="draft.speed_limit_up"
+                        type="number"
+                        min="0"
+                        :aria-invalid="!!errors.speed_limit_up"
+                    />
+                    <span>kB/s</span>
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
+
+        <SettingsSection
+            title="Alternative speeds"
+            description="A second pair of limits, turned on by hand or on a schedule."
+        >
+            <SettingsCard>
+                <SettingsRow name="Use alternative speeds now" label-for="alt-on">
+                    <ToggleSwitch v-model="draft.alt_speed_enabled" input-id="alt-on" />
+                </SettingsRow>
+                <SettingsRow
+                    name="Alternative download limit"
+                    label-for="alt-down"
+                    :error="errors.alt_speed_down"
+                >
+                    <input
+                        class="p-inputtext p-component"
+                        id="alt-down"
+                        v-model.number="draft.alt_speed_down"
+                        type="number"
+                        min="0"
+                        :aria-invalid="!!errors.alt_speed_down"
+                    />
+                    <span>kB/s</span>
+                </SettingsRow>
+                <SettingsRow
+                    name="Alternative upload limit"
+                    label-for="alt-up"
+                    :error="errors.alt_speed_up"
+                >
+                    <input
+                        class="p-inputtext p-component"
+                        id="alt-up"
+                        v-model.number="draft.alt_speed_up"
+                        type="number"
+                        min="0"
+                        :aria-invalid="!!errors.alt_speed_up"
+                    />
+                    <span>kB/s</span>
+                </SettingsRow>
+                <SettingsRow name="Schedule alternative speeds" label-for="alt-sched">
+                    <ToggleSwitch v-model="draft.alt_speed_time_enabled" input-id="alt-sched" />
+                </SettingsRow>
+                <SettingsRow name="From" label-for="alt-from">
+                    <InputText
+                        id="alt-from"
+                        type="time"
+                        :model-value="minutesToTime(draft.alt_speed_time_begin ?? 0)"
+                        @update:model-value="setTime('alt_speed_time_begin', $event)"
+                    />
+                </SettingsRow>
+                <SettingsRow name="To" label-for="alt-to">
+                    <InputText
+                        id="alt-to"
+                        type="time"
+                        :model-value="minutesToTime(draft.alt_speed_time_end ?? 0)"
+                        @update:model-value="setTime('alt_speed_time_end', $event)"
+                    />
+                </SettingsRow>
+                <SettingsRow name="Days">
+                    <div class="days">
+                        <label v-for="d in DAYS" :key="d" class="day">
+                            <Checkbox v-model="days" :value="d" :input-id="`day-${d}`" />
+                            {{ DAY_LABELS[d] }}
+                        </label>
+                    </div>
+                    <div class="presets">
+                        <Button
+                            v-for="p in PRESETS"
+                            :key="p.label"
+                            :label="p.label"
+                            size="small"
+                            severity="secondary"
+                            text
+                            @click="draft.alt_speed_time_day = p.mask"
+                        />
+                    </div>
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
 
         <SettingsActions
             :dirty="dirty"
