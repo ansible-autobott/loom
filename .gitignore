@@ -4,3 +4,4 @@ dist/
 .env
 .galdr.yaml
 .superpowers/
+.vite/
