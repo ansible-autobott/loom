@@ -63,6 +63,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
         aria-label="Torrent details"
         :style="{ width: `${ui.drawnDetailWidth}px` }"
     >
+        <!-- A narrow window draws the panel under its least width: the range still holds it. -->
         <div
             class="detail-resizer"
             role="separator"
@@ -70,7 +71,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
             aria-label="Resize details"
             tabindex="0"
             :aria-valuenow="ui.drawnDetailWidth"
-            :aria-valuemin="DETAIL_WIDTH_MIN"
+            :aria-valuemin="Math.min(DETAIL_WIDTH_MIN, ui.drawnDetailWidth)"
             :aria-valuemax="DETAIL_WIDTH_MAX"
             @pointerdown="startResize"
             @keydown="onKey"

@@ -110,6 +110,22 @@ describe('TorrentDetailPanel', () => {
         )
     })
 
+    // A 900px window with the rail at 264 draws the panel at 318, under its least width: a widening
+    // that cannot show keeps the chosen width, and the edge reports a range that holds its value.
+    it('keeps its width for a widening the window cannot draw', async () => {
+        window.innerWidth = 900
+        const wrapper = mountPanel()
+        const ui = useUiStore()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuenow')).toBe('318')
+        expect(Number(handle.attributes('aria-valuemin'))).toBeLessThanOrEqual(318)
+
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
+        expect(localStorage.getItem('loom-detail-width')).toBeNull()
+        expect(handle.attributes('aria-valuenow')).toBe('318')
+    })
+
     it('widens on a drag of its edge to the left, the page in resize mode meanwhile', () => {
         const wrapper = mountPanel()
         const ui = useUiStore()

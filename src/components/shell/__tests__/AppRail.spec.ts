@@ -112,8 +112,24 @@ describe('AppRail', () => {
         const handle = wrapper.find('[role="separator"]')
         expect(handle.attributes('aria-valuenow')).toBe('300')
 
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.railWidth).toBe(284)
+        expect(localStorage.getItem('loom-rail-width')).toBe('284')
+    })
+
+    // The half-window cap draws 300 of the stored 400: a widening it cannot show keeps the width.
+    it('keeps the stored width for a widening a narrow window cannot draw', async () => {
+        localStorage.setItem('loom-rail-width', '400')
+        const wrapper = mountRail()
+        const ui = useUiStore()
+        resizeWindow(600)
+        await wrapper.vm.$nextTick()
+        const handle = wrapper.find('[role="separator"]')
+
         await handle.trigger('keydown', { key: 'ArrowRight' })
-        expect(ui.railWidth).toBe(316)
+        expect(ui.railWidth).toBe(400)
+        expect(localStorage.getItem('loom-rail-width')).toBe('400')
+        expect(handle.attributes('aria-valuenow')).toBe('300')
     })
 
     it('keeps the stored width for a press that does not move in a narrow window', () => {
