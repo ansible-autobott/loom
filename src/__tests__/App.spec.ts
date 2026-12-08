@@ -428,6 +428,49 @@ describe('App', () => {
         expect(router.currentRoute.value.path).toBe('/settings/speed')
     })
 
+    // A hardware keyboard's Escape, pressed where the focus is (its code is what PrimeVue reads).
+    function pressEscape(target: Element) {
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })
+        )
+    }
+
+    it('closes the sheet on Escape', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+
+        pressEscape(document.querySelector('.p-drawer')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // The confirm is on top of the sheet: Escape answers it alone (LOOM-68).
+    it('closes only the discard confirm on Escape over the sheet', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/settings/speed')
+        const ui = useUiStore()
+        await vi.waitFor(() => expect(wrapper.find('#speed-down').exists()).toBe(true))
+        await wrapper.get('#speed-down').setValue('250')
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        document.querySelector<HTMLElement>('.p-drawer [data-test="nav-peers"]')!.click()
+        await flushPromises()
+        const box = document.querySelector('[role="alertdialog"]')
+        expect(box?.textContent).toContain('Discard changes')
+
+        pressEscape(box!)
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(wrapper.get<HTMLInputElement>('#speed-down').element.value).toBe('250')
+    })
+
     it('leaves the scrolling to the settings view on a railless route', async () => {
         const { wrapper, router } = await mountApp('/settings/speed')
         await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))

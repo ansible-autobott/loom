@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import {
     isNavigationFailure,
     NavigationFailureType,
@@ -43,6 +43,19 @@ function onToggleRail() {
     if (isMobile.value) ui.openMobileNav()
     else ui.toggleRail()
 }
+
+// Escape closes the sheet, but not while a confirm dialog over it (a settings section's discard
+// guard) takes the key: that answers the dialog alone. PrimeVue's Drawer and Dialog both listen on
+// document, the Drawer's first, and it would close under the dialog, so the Drawer leaves Escape to
+// this listener. It runs in the capture phase, while the dialog is still in the page. The code is
+// the key PrimeVue's overlays read.
+function closeSheetOnEscape(event: KeyboardEvent) {
+    if (event.code !== 'Escape' || !ui.mobileNavOpen) return
+    if (document.querySelector('[role="alertdialog"]')) return
+    ui.closeMobileNav()
+}
+onMounted(() => document.addEventListener('keydown', closeSheetOnEscape, true))
+onUnmounted(() => document.removeEventListener('keydown', closeSheetOnEscape, true))
 
 // The sheet's title names what it holds: the route's own (Settings' sidebar) or the rail's filters.
 const sheetTitle = computed(() => route.meta.sheetTitle ?? 'Filters')
@@ -109,6 +122,7 @@ watch(isMobile, (mobile) => {
             v-model:visible="ui.mobileNavOpen"
             position="left"
             :header="sheetTitle"
+            :close-on-escape="false"
             class="rail-sheet"
             @after-hide="sheet = null"
         >
