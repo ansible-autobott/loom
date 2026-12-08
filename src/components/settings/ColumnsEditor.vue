@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import Checkbox from 'primevue/checkbox'
 import { COLUMNS } from '@/lib/columns'
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
@@ -56,14 +57,12 @@ function setWidth(index: number, e: Event) {
             <tbody>
                 <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
                     <td>
-                        <input
-                            :id="`col-enabled-${c.id}`"
-                            type="checkbox"
-                            :checked="c.id === 'name' || c.enabled"
+                        <Checkbox
+                            :model-value="c.id === 'name' || c.enabled"
+                            binary
+                            :input-id="`col-enabled-${c.id}`"
                             :disabled="c.id === 'name'"
-                            @change="
-                                patch(i, { enabled: ($event.target as HTMLInputElement).checked })
-                            "
+                            @update:model-value="patch(i, { enabled: $event })"
                         />
                     </td>
                     <td class="name-cell">
@@ -73,7 +72,7 @@ function setWidth(index: number, e: Event) {
                         <input
                             :id="`col-width-${c.id}`"
                             type="number"
-                            class="columns-width"
+                            class="columns-width p-inputtext p-component"
                             :min="WIDTH_MIN"
                             :max="WIDTH_MAX"
                             step="1"

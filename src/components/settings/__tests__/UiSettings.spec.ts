@@ -61,6 +61,16 @@ describe('UiSettings', () => {
         expect(table.find('#col-enabled-ratio').exists()).toBe(true)
     })
 
+    // Drawn as every other settings field: PrimeVue's checkbox, and a native number input in
+    // PrimeVue's text-field look.
+    it("draws the column fields in PrimeVue's look", () => {
+        const { w } = mountUi()
+        expect(w.get('#col-enabled-ratio').element.closest('.p-checkbox')).not.toBeNull()
+        expect(w.get('#col-width-eta').classes()).toEqual(
+            expect.arrayContaining(['p-inputtext', 'p-component'])
+        )
+    })
+
     it('stacks the common paths row', () => {
         const { w } = mountUi()
         const row = w
