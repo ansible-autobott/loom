@@ -3,8 +3,8 @@ import { useResizableEdge } from '@/composables/useResizableEdge'
 import { useUiStore, RAIL_WIDTH_MAX, RAIL_WIDTH_MIN, RAIL_WIDTH_STEP } from '@/stores/ui'
 
 // The rail beside the content. Its edge is a handle, dragged or moved by the keys, that sets the
-// ui store's width; the shell draws that width through --app-sidebar-width. Collapsed, the slot
-// stays mounted but hidden: views teleport into what it holds.
+// ui store's width; the shell draws that width through --app-sidebar-width. Collapsed, the rail is
+// hidden (0px wide), but the slot stays mounted: views teleport into what it holds.
 defineProps<{ collapsed: boolean }>()
 
 const ui = useUiStore()
@@ -57,8 +57,10 @@ const { startResize, onKey, dragging } = useResizableEdge({
     border-right: 1px solid var(--app-chrome-seam);
     transition: width 0.3s ease;
 
+    /* Hidden: no width and no seam. The width still slides there. */
     &.collapsed {
-        width: var(--app-sidebar-collapsed-width);
+        width: 0;
+        border-right: none;
     }
 }
 

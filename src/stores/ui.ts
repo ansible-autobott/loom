@@ -23,9 +23,6 @@ export const RAIL_WIDTH_DEFAULT = 264
 export const RAIL_WIDTH_MIN = 200
 export const RAIL_WIDTH_MAX = 480
 export const RAIL_WIDTH_STEP = 16
-// The collapsed rail's width. The shell (App.vue) draws it through --app-sidebar-collapsed-width,
-// and the detail panel's cap counts it.
-export const RAIL_COLLAPSED_WIDTH = 60
 
 // The torrent detail panel's width in px, dragged by its left edge (TorrentDetailPanel) and kept
 // per device, as the rail's is.
@@ -145,7 +142,8 @@ function windowWidth() {
     return width
 }
 
-// The rail: collapsed or not and its width, both kept per device, and the phone's bottom sheet.
+// The rail: collapsed (hidden) or not and its width, both kept per device, and the phone's bottom
+// sheet.
 // It is drawn no wider than half the window (railWidthCap).
 function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
@@ -194,16 +192,14 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
+// rail, none of it while hidden: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
 // panel's least width: a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The
 // stored width (already within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
     const detailWidthCap = computed(() => {
-        const railDrawn = rail.railCollapsed.value
-            ? RAIL_COLLAPSED_WIDTH
-            : rail.drawnRailWidth.value
+        const railDrawn = rail.railCollapsed.value ? 0 : rail.drawnRailWidth.value
         return Math.floor((viewportWidth.value - railDrawn) / 2)
     })
     const drawnDetailWidth = computed(() => Math.min(detailWidth.value, detailWidthCap.value))

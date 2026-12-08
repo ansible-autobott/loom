@@ -164,8 +164,8 @@ describe('useUiStore', () => {
         expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_MIN)
     })
 
-    // The main column is the window less the rail, drawn or collapsed (60px). Half of it is a hard
-    // cap, below even the panel's least width.
+    // The main column is the window less the rail as drawn; a hidden rail takes none of it. Half of
+    // it is a hard cap, below even the panel's least width.
     it('draws the detail panel no wider than half the main column, keeping the stored width', () => {
         const ui = useUiStore()
         ui.setDetailWidth(700)
@@ -178,13 +178,14 @@ describe('useUiStore', () => {
 
         ui.setRailWidth(400)
         expect(ui.drawnDetailWidth).toBe(400)
+        // Hidden, the rail leaves the whole window: 1200 / 2.
         ui.toggleRail()
-        expect(ui.drawnDetailWidth).toBe(570)
+        expect(ui.drawnDetailWidth).toBe(600)
 
         // Half the main column wins over the panel's least width: the list keeps its half.
-        // 700 - 60 = 640, of which the panel draws 320.
+        // 700 with the rail hidden, of which the panel draws 350.
         resizeWindow(700)
-        expect(ui.drawnDetailWidth).toBe(320)
+        expect(ui.drawnDetailWidth).toBe(350)
         expect(ui.drawnDetailWidth).toBeLessThan(DETAIL_WIDTH_MIN)
 
         // 768 - 264 = 504 with the rail drawn again, of which the panel draws 252.

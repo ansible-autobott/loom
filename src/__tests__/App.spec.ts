@@ -140,12 +140,11 @@ describe('App', () => {
         expect(wrapper.find('#topbar-right .in-topbar').exists()).toBe(true)
     })
 
-    // The rail's widths come from the ui store, which places the detail panel by them too.
-    it('sets the rail widths the ui store draws on the shell', async () => {
+    // The rail's width comes from the ui store, which places the detail panel by it too.
+    it('sets the rail width the ui store draws on the shell', async () => {
         const { wrapper } = await mountApp()
         const style = (wrapper.find('.app-container').element as HTMLElement).style
         expect(style.getPropertyValue('--app-sidebar-width')).toBe('264px')
-        expect(style.getPropertyValue('--app-sidebar-collapsed-width')).toBe('60px')
     })
 
     it('toggles the rail from the top bar', async () => {

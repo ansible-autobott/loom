@@ -38,6 +38,7 @@ describe('AppRail', () => {
         expect(wrapper.find('[role="separator"]').exists()).toBe(true)
     })
 
+    // Collapsed is hidden: the class draws the rail 0px wide (CSS).
     it('collapses the rail', () => {
         const wrapper = mountRail(true)
         expect(wrapper.classes()).toContain('collapsed')
