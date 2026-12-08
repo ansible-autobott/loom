@@ -165,12 +165,17 @@ function onReorder(e: DataTableColumnReorderEvent) {
     )
 }
 
-// Only the dragged column is stored. The others may be drawn wider than stored (Name with the
-// spare width in it), and storing that would raise their minimums. Widened, a column stores its
-// stored width plus the drag, which is its drawn width. A stretched Name is not widened (LOOM-77):
-// its stored width plus the drag would draw it no wider, and its drawn width would lock the spare
-// into its minimum; Settings sets a width wider than the window. Narrowed, a column stores what is
-// drawn, unless a stretched Name is still drawn wider than stored.
+// Only the dragged column is stored. The others may be drawn wider than stored (the filler with
+// the spare width in it), and storing that would raise their minimums.
+// A drag of the filling Name (LOOM-97) stores the width it is drawn at, either way, and turns
+// nameFills off, so Name stays where it was dropped and the last column takes the spare width. A
+// click on the resizer reports a drag of 0 and changes nothing, so it cannot lock the spare width
+// into Name.
+// Any other column, widened, stores its stored width plus the drag, which is its drawn width. A
+// stretched last column is not widened (LOOM-77): its stored width plus the drag would draw it no
+// wider, and its drawn width would lock the spare into its minimum; Settings sets a width wider
+// than the window. Narrowed, a column stores what is drawn, unless a stretched column is still
+// drawn wider than stored.
 // The width drawn before the drag is the one drawn now less the drag, rounded to whole pixels by
 // offsetWidth: a column is stretched when that is more than a pixel wider than stored.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
@@ -178,12 +183,17 @@ function onResizeEnd(e: DataTableColumnResizeEndEvent) {
     const id = e.element.dataset.column
     const stored = prefs.value.columns.find((c) => c.id === id)
     if (!stored) return
-    const stretched = e.element.offsetWidth - e.delta > stored.width + 1
-    if (e.delta > 0 && stretched) return
-    const width =
-        e.delta > 0
-            ? stored.width + Math.round(e.delta)
-            : Math.min(stored.width, Math.round(e.element.offsetWidth))
+    const drawn = Math.round(e.element.offsetWidth)
+    let width: number
+    if (id === 'name' && prefs.value.nameFills) {
+        if (e.delta === 0) return
+        prefsStore.set('nameFills', false)
+        width = drawn
+    } else {
+        const stretched = e.element.offsetWidth - e.delta > stored.width + 1
+        if (e.delta > 0 && stretched) return
+        width = e.delta > 0 ? stored.width + Math.round(e.delta) : Math.min(stored.width, drawn)
+    }
     const next = Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width))
     prefsStore.set(
         'columns',

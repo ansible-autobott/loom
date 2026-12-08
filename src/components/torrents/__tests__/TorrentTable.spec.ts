@@ -207,29 +207,69 @@ describe('TorrentTable', () => {
             expect(widths()[0]).toEqual(['name', 320])
         })
 
-        // LOOM-77: Name is drawn with the spare width in it. Storing what is drawn would lock that
-        // spare into its narrowest width, and the stored width plus the drag would draw it no
-        // wider, so the drag would seem to do nothing while it raised the narrowest width.
-        it('ignores a widening drag of a stretched Name', async () => {
-            await resize('name', 20, 920)
-            expect(widths()[0]).toEqual(['name', 300])
-        })
-
-        it('stores a narrowed column as drawn', async () => {
-            await resize('eta', -30, 70)
-            expect(widths()[2]).toEqual(['eta', 70])
-        })
-
-        // Narrowed, a stretched Name may still be drawn wider than its narrowest width.
-        it('keeps the stored width of a narrowed Name still drawn wider', async () => {
+        // LOOM-97: a drag of the stretched Name keeps it where it was dropped. It stores what is
+        // drawn, either way, and the last column takes the spare width from then on.
+        it('stores the drawn width of a narrowed stretched Name and stops Name filling', async () => {
             await resize('name', -100, 800)
+            expect(widths()[0]).toEqual(['name', 800])
+            expect(usePrefsStore().prefs.nameFills).toBe(false)
+        })
+
+        it('stores the drawn width of a widened stretched Name', async () => {
+            await resize('name', 50, 950)
+            expect(widths()[0]).toEqual(['name', 950])
+            expect(usePrefsStore().prefs.nameFills).toBe(false)
+        })
+
+        it('draws Name at its stored width and stretches the last column after a Name drag', async () => {
+            await resize('name', -100, 800)
+            expect(headerWidths(table!)).toEqual({ name: '800px', eta: '100px', ratio: '' })
+            expect(
+                table!.get<HTMLTableElement>('table.p-datatable-table').element.style.minWidth
+            ).toBe('980px')
+        })
+
+        // A click on the resizer reports a resize of 0: it must not lock the spare width into Name.
+        it('lets Name fill after a click on its resizer', async () => {
+            await resize('name', 0, 920)
             expect(widths()[0]).toEqual(['name', 300])
+            expect(usePrefsStore().prefs.nameFills).toBe(true)
+        })
+
+        describe('of a stretched last column', () => {
+            beforeEach(() => usePrefsStore().set('nameFills', false))
+
+            // LOOM-77: the last column is drawn with the spare width in it. Storing what is drawn
+            // would lock that spare into its narrowest width, and the stored width plus the drag
+            // would draw it no wider, so the drag would seem to do nothing while it raised the
+            // narrowest width.
+            it('ignores a widening drag', async () => {
+                await resize('ratio', 20, 920)
+                expect(widths()[3]).toEqual(['ratio', 80])
+            })
+
+            // Narrowed, it may still be drawn wider than its narrowest width.
+            it('keeps the stored width of a narrowing still drawn wider', async () => {
+                await resize('ratio', -100, 800)
+                expect(widths()[3]).toEqual(['ratio', 80])
+            })
+
+            // Name moved last stretches as the last column, under the same rules.
+            it('keeps the stored width of a narrowed Name moved last', async () => {
+                usePrefsStore().set('columns', [STORED[2], STORED[3], STORED[0], STORED[1]])
+                await resize('name', -100, 800)
+                expect(usePrefsStore().prefs.columns[2]).toEqual(STORED[0])
+                expect(usePrefsStore().prefs.nameFills).toBe(false)
+            })
         })
 
         it('keeps a stored width within its limits', async () => {
             await resize('eta', -70, 30)
             expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
-            await resize('name', 900, 1200)
+            // A stretched Name narrowed in a very wide window.
+            await resize('name', -100, 1200)
+            expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
+            await resize('name', 900, 1900)
             expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
         })
 
@@ -237,31 +277,40 @@ describe('TorrentTable', () => {
         // (and every column, in a style element of its own). Only a new table drops that, so one
         // comes even when no stored width changes.
         it.each([
-            ['a narrowed Name still drawn wider', 'name', -100, 800, 300],
-            ['a widened Name still stretched', 'name', 50, 550, 200],
-            ['a drag back to where it started', 'eta', 0, 100, 100],
-            ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN]
-        ] as const)('mounts a new table after %s', async (_, id, delta, drawn, stored) => {
-            const prefs = usePrefsStore()
-            prefs.set(
-                'columns',
-                STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
-            )
-            const wrapper = await mountTable()
-            const before = tableId(wrapper)
-            wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width = '1234px'
-            const th = wrapper.get(`thead th[data-column="${id}"]`).element
-            Object.defineProperty(th, 'offsetWidth', { value: drawn })
+            ['a click on the resizer of a stretched Name', 'name', 0, 920, 300, true],
+            ['a narrowed last column still drawn wider', 'ratio', -100, 800, 80, false],
+            ['a widened last column still stretched', 'ratio', 50, 550, 80, false],
+            ['a drag back to where it started', 'eta', 0, 100, 100, true],
+            ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN, true]
+        ] as const)(
+            'mounts a new table after %s',
+            async (_, id, delta, drawn, stored, nameFills) => {
+                const prefs = usePrefsStore()
+                prefs.set('nameFills', nameFills)
+                prefs.set(
+                    'columns',
+                    STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
+                )
+                const wrapper = await mountTable()
+                const before = tableId(wrapper)
+                wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width =
+                    '1234px'
+                const th = wrapper.get(`thead th[data-column="${id}"]`).element
+                Object.defineProperty(th, 'offsetWidth', { value: drawn })
 
-            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
-            await flushPromises()
+                wrapper
+                    .findComponent(DataTable)
+                    .vm.$emit('column-resize-end', { element: th, delta })
+                await flushPromises()
 
-            expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
-            expect(tableId(wrapper)).not.toBe(before)
-            expect(
-                wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
-            ).toBe('100%')
-        })
+                expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
+                expect(prefs.prefs.nameFills).toBe(nameFills)
+                expect(tableId(wrapper)).not.toBe(before)
+                expect(
+                    wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
+                ).toBe('100%')
+            }
+        )
 
         it('leaves the columns not dragged alone over repeated resizes', async () => {
             await resize('eta', 50, 150)
