@@ -17,8 +17,8 @@ import PeersTab from './PeersTab.vue'
 import TrackersTab from './TrackersTab.vue'
 
 // One torrent's detail: a header and the tabs. The header (name, progress, status, speeds) is the
-// list row's, which the list poll always carries (BASE_LIST_FIELDS), so it is there at once and follows
-// a change of id at once; the tabs read the detail query.
+// list row's, which the list poll always carries (BASE_LIST_FIELDS), so it is there at once and
+// follows a change of id at once; the tabs read the detail query.
 const props = defineProps<{ id: TorrentId }>()
 
 const { torrents } = useTorrentList()
@@ -118,7 +118,8 @@ defineExpose({ focusHeading: () => heading.value?.focus() })
     overflow-wrap: anywhere;
     outline: none;
 
-    /* The heading takes focus when the panel opens by keyboard or the menu: the app's focus ring. */
+    /* The heading takes focus when the panel opens by keyboard or the menu:
+       the app's focus ring. */
     &:focus-visible {
         box-shadow: 0 0 0 3px var(--app-focus-ring);
     }

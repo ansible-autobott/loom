@@ -22,10 +22,10 @@ export interface ResizableEdge {
 /**
  * Drag and key handling for a resize handle (a `role="separator"` on a box's edge): bind
  * `startResize` to its pointerdown and `onKey` to its keydown; `dragging` is on while this handle
- * is dragged (`onResizing` tells the page). A drag sets the width a pixel at a
- * time and saves once, at its end; each key press is kept. A press or a drag that leaves the drawn
- * width as it was (a narrow window draws the box short of the width asked for) puts the stored
- * width back and saves nothing: a widening no one could see must not change the width chosen.
+ * is dragged (`onResizing` tells the page). A drag sets the width a pixel at a time and saves
+ * once, at its end; each key press is kept. A press or a drag that leaves the drawn width as it
+ * was (a narrow window draws the box short of the width asked for) puts the stored width back and
+ * saves nothing: a widening no one could see must not change the width chosen.
  */
 export function useResizableEdge(edge: ResizableEdge) {
     const dir = edge.side === 'right' ? 1 : -1
@@ -67,9 +67,9 @@ export function useResizableEdge(edge: ResizableEdge) {
         window.removeEventListener('pointercancel', onRelease)
     }
 
-    // A changed stored width is kept if the drawn one moved off `drawn`, and `kept` is put back if it
-    // did not. A press that moved nothing keeps nothing, so a device whose user never chose a width
-    // keeps none.
+    // A changed stored width is kept if the drawn one moved off `drawn`, and `kept` is put back if
+    // it did not. A press that moved nothing keeps nothing, so a device whose user never chose a
+    // width keeps none.
     function settle(drawn: number, kept: number) {
         if (edge.stored() === kept) return
         if (edge.drawn() === drawn) edge.set(kept)
