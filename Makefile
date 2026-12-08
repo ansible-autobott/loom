@@ -7,34 +7,75 @@ HOST ?= localhost
 
 default: help
 
-prepare: ## run dev preparation
-	@npm install
+prepare: ## install the dependencies exactly as package-lock.json pins them (npm ci)
+	@npm ci
 
 fmt: ## format code
 	@npm run format
-
-type-check: ## check correct types
-	@npm run type-check
 
 # The dev server proxies /transmission/rpc to TRANSMISSION_URL (default http://localhost:9091).
 # With HOST=0.0.0.0 anyone on the LAN who reaches it gets the proxy's credentials.
 run: ## run the local dev server (TRANSMISSION_URL, TRANSMISSION_USER, TRANSMISSION_PASSWORD; HOST=0.0.0.0 to expose it on the LAN)
 	@npm run dev -- --host $(HOST)
 
-build: ## build a production release
+build: ## build a production release into dist/
 	@npm run build
 
+#==========================================================================================
 ##@ Testing
+#==========================================================================================
+fmt-check: ## check the code is formatted with prettier (make fmt fixes it)
+	@npm run -s format:check
 
-test: ## run all tests
+type-check: ## check the types with vue-tsc
+	@npm run -s type-check
+	@echo "✅ vue-tsc found no type errors"
+
+test: ## run the unit tests
 	@npm test
 
 test-watch: ## run tests in watch mode
 	@npm run test:watch
 
+# The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml), and of `make verify`, the full run of
+# CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice.
+CHECK_TARGETS := fmt-check type-check test
+VERIFY_TARGETS := fmt-check type-check test build
+
+# run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
+# 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every
+# gate.
+define run-gates
+@+fail=0; \
+for target in $(1); do \
+	echo "==================== make $$target ===================="; \
+	$(MAKE) --no-print-directory $$target || fail=1; \
+done; \
+if [ $$fail -ne 0 ]; then \
+	echo "❌ $(2) failed (see above)"; \
+	exit 1; \
+fi; \
+echo "✅ $(2) passed"
+endef
+
+check: ## run the fast gates of the pre-commit hook; runs every one and fails if any fail
+	$(call run-gates,$(CHECK_TARGETS),check)
+
+verify: ## run all gates (CI, the release and make tag run it); runs every one and fails if any fail
+	$(call run-gates,$(VERIFY_TARGETS),verify)
+
 #==========================================================================================
 #  Help
 #==========================================================================================
-.PHONY: help
+# Print a make variable, so CI reads values from here: `make -s print-VERIFY_TARGETS`. A name make does not know fails,
+# so a misspelled name stops CI instead of handing it an empty string.
+print-%:
+	@if [ "$(origin $*)" = undefined ]; then \
+		echo "❌ make variable $* is not defined" >&2; \
+		exit 1; \
+	fi
+	@printf '%s\n' '$($*)'
+
+.PHONY: default prepare fmt run build fmt-check type-check test test-watch check verify help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
