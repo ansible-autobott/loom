@@ -60,7 +60,7 @@ const columnStyle = (col: { id: ColumnId; width: number }) =>
 // keeps a column order of its own, which would outrank a later change of the prefs order. After a
 // resize it keeps the widths it drew during the drag (inline on the table, and in a style element
 // of its own), which would outrank the stored ones; both go with the old table. A resize may store
-// no new width (a narrowed stretched Name, a column at its limit, a drag back to where it began),
+// no new width (a stretched Name, a column at its limit, a drag back to where it began),
 // so each one counts in the key.
 const resizes = ref(0)
 const tableKey = computed(() =>
@@ -162,13 +162,19 @@ function onReorder(e: DataTableColumnReorderEvent) {
 
 // Only the dragged column is stored. The others may be drawn wider than stored (Name with the
 // spare width in it), and storing that would raise their minimums. Widened, a column stores its
-// stored width plus the drag, which for every column but a stretched Name is its drawn width.
-// Narrowed, it stores what is drawn, unless a stretched Name is still drawn wider than stored.
+// stored width plus the drag, which is its drawn width. A stretched Name is not widened (LOOM-77):
+// its stored width plus the drag would draw it no wider, and its drawn width would lock the spare
+// into its minimum; Settings sets a width wider than the window. Narrowed, a column stores what is
+// drawn, unless a stretched Name is still drawn wider than stored.
+// The width drawn before the drag is the one drawn now less the drag, rounded to whole pixels by
+// offsetWidth: a column is stretched when that is more than a pixel wider than stored.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
     resizes.value++
     const id = e.element.dataset.column
     const stored = prefs.value.columns.find((c) => c.id === id)
     if (!stored) return
+    const stretched = e.element.offsetWidth - e.delta > stored.width + 1
+    if (e.delta > 0 && stretched) return
     const width =
         e.delta > 0
             ? stored.width + Math.round(e.delta)

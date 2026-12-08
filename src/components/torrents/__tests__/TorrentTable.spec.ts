@@ -181,11 +181,23 @@ describe('TorrentTable', () => {
             ])
         })
 
-        // Name is drawn with the spare width in it: storing what is drawn would raise its
-        // narrowest width by that spare on every drag.
-        it('stores a widened stretched Name at its stored width plus the drag', async () => {
-            await resize('name', 20, 920)
+        // A drag of a fraction of a pixel: the drawn width is rounded.
+        it('stores a column widened by a fraction of a pixel', async () => {
+            await resize('eta', 30.5, 131)
+            expect(widths()[2]).toEqual(['eta', 131])
+        })
+
+        it('stores a widened Name drawn at its stored width at that width plus the drag', async () => {
+            await resize('name', 20, 320)
             expect(widths()[0]).toEqual(['name', 320])
+        })
+
+        // LOOM-77: Name is drawn with the spare width in it. Storing what is drawn would lock that
+        // spare into its narrowest width, and the stored width plus the drag would draw it no
+        // wider, so the drag would seem to do nothing while it raised the narrowest width.
+        it('ignores a widening drag of a stretched Name', async () => {
+            await resize('name', 20, 920)
+            expect(widths()[0]).toEqual(['name', 300])
         })
 
         it('stores a narrowed column as drawn', async () => {
@@ -202,7 +214,7 @@ describe('TorrentTable', () => {
         it('keeps a stored width within its limits', async () => {
             await resize('eta', -70, 30)
             expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
-            await resize('name', 900, 1900)
+            await resize('name', 900, 1200)
             expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
         })
 
@@ -211,6 +223,7 @@ describe('TorrentTable', () => {
         // comes even when no stored width changes.
         it.each([
             ['a narrowed Name still drawn wider', 'name', -100, 800, 300],
+            ['a widened Name still stretched', 'name', 50, 550, 200],
             ['a drag back to where it started', 'eta', 0, 100, 100],
             ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN]
         ] as const)('mounts a new table after %s', async (_, id, delta, drawn, stored) => {
