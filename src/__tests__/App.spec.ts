@@ -448,21 +448,56 @@ describe('App', () => {
         expect(ui.mobileNavOpen).toBe(false)
     })
 
-    // The confirm is on top of the sheet: Escape answers it alone (LOOM-68).
-    it('closes only the discard confirm on Escape over the sheet', async () => {
+    // The settings page's own discard guard, asked from the phone's sheet: a changed Speed page,
+    // then a tap on another section in the sheet.
+    async function askFromSheet() {
         emulateMobile()
-        const { wrapper, router } = await mountApp('/settings/speed')
-        const ui = useUiStore()
-        await vi.waitFor(() => expect(wrapper.find('#speed-down').exists()).toBe(true))
-        await wrapper.get('#speed-down').setValue('250')
-        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        const app = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(app.wrapper.find('#speed-down').exists()).toBe(true))
+        await app.wrapper.get('#speed-down').setValue('250')
+        await app.wrapper.find('.mobile-nav-toggle').trigger('click')
         await flushPromises()
         document.querySelector<HTMLElement>('.p-drawer [data-test="nav-peers"]')!.click()
         await flushPromises()
         const box = document.querySelector('[role="alertdialog"]')
         expect(box?.textContent).toContain('Discard changes')
+        return { ...app, box: box!, ui: useUiStore() }
+    }
 
-        pressEscape(box!)
+    const confirmButton = (box: Element, label: string) =>
+        Array.from(box.querySelectorAll<HTMLButtonElement>('button')).find(
+            (b) => b.textContent?.trim() === label
+        )!
+
+    // The draft stays, and so does the sheet it was asked from (LOOM-67).
+    it('keeps the sheet open on Keep editing in the settings discard guard', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        confirmButton(box, 'Keep editing').click()
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+        expect(wrapper.get<HTMLInputElement>('#speed-down').element.value).toBe('250')
+    })
+
+    it('moves and closes the sheet on Discard in the settings discard guard', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        confirmButton(box, 'Discard').click()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(ui.mobileNavOpen).toBe(false)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(wrapper.get('.settings-panel .page-head h2').text()).toBe('Peers')
+    })
+
+    // The confirm is on top of the sheet: Escape answers it alone (LOOM-68).
+    it('closes only the discard confirm on Escape over the sheet', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        pressEscape(box)
         await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
         await flushPromises()
         expect(ui.mobileNavOpen).toBe(true)
