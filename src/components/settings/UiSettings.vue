@@ -178,7 +178,3 @@ onBeforeUnmount(() => clearTimeout(timer))
         </SettingsSection>
     </div>
 </template>
-
-<style scoped lang="scss">
-@use '@/assets/settings';
-</style>
