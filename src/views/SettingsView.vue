@@ -57,9 +57,14 @@ watchEffect(() => {
 <style scoped lang="scss">
 @use '@/assets/breakpoints' as bp;
 
+/* The one scroller. The Save bar (SettingsActions) sticks to its foot, so a field the focus moves
+   to must stop above the bar, not under it (WCAG 2.4.11): the scroll padding is the bar's height,
+   its padding (2 x 0.75rem), its top rule (1px) and a button (2 x 0.5rem padding, 2px border, and
+   a 1rem label at Inter's normal line height, about 1.21, rounded up to 1.25rem). */
 .settings-view {
     height: 100%;
     overflow-y: auto;
+    scroll-padding-bottom: calc(2 * 0.75rem + 1px + 2 * 0.5rem + 2px + 1.25rem);
 }
 
 /* One centered column holding the page title, then a sidebar / page split, as codex's
