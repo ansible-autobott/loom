@@ -1,0 +1,9 @@
+# gitleaks (https://github.com/gitleaks/gitleaks) rules of `make secrets-range`, which scans the commits of a pull
+# request (gitleaks git), and the base of .gitleaks-worktree.toml, which `make secrets` uses on the working tree.
+#
+# The default rules and allowlist of the pinned version, and no path allowlist: a committed file is scanned wherever it
+# lives, so a PR that force-adds a gitignored file (.env, say) with a secret in it fails. Test files get no allowlist
+# either: make a test key at runtime, and mark a literal that cannot be avoided with a `gitleaks:allow` comment on its
+# line.
+[extend]
+useDefault = true

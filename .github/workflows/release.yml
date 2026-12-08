@@ -1,0 +1,60 @@
+# Publishes a release on a pushed version tag (`make tag version=v1.2.3` creates and pushes it): runs `make verify` on
+# the tagged commit, builds the zip with `make package`, and creates the GitHub release with the zip and its sha256
+# attached. A tag with a suffix (v1.2.3-rc1) becomes a pre-release. The zip is what a Transmission user downloads and
+# unzips into the folder TRANSMISSION_WEB_HOME points at.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - 'v*.*.*-*'
+
+# No permission by default: the job asks for the one it needs.
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release and upload its assets
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No npm cache: a release must not restore a cache another run wrote (cache poisoning), and it runs rarely
+      # enough that its speed does not matter.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Download pinned tools
+        run: make tools
+
+      - name: Install dependencies
+        run: make prepare
+
+      # make tag runs verify before it pushes a tag; this run catches a tag pushed by hand without it.
+      - name: Verify
+        run: make verify
+
+      - name: Build the release zip
+        run: make package version="$TAG"
+        env:
+          TAG: ${{ github.ref_name }}
+
+      # The tag reaches the shell through env, never through ${{ }} inside run:, so a tag name cannot inject shell.
+      - name: Create the GitHub release
+        run: |
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG" "${prerelease[@]}" \
+            "loom-$TAG.zip" "loom-$TAG.zip.sha256"
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

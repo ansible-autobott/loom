@@ -5,3 +5,7 @@ dist/
 .galdr.yaml
 .superpowers/
 .vite/
+coverage/
+bin/
+loom-*.zip
+loom-*.zip.sha256

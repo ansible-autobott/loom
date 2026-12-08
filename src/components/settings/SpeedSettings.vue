@@ -92,9 +92,9 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
                         aria-label="Limit download"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="speed-down"
                         v-model.number="draft.speed_limit_down"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.speed_limit_down"
@@ -111,9 +111,9 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
                         aria-label="Limit upload"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="speed-up"
                         v-model.number="draft.speed_limit_up"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.speed_limit_up"
@@ -137,9 +137,9 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
                     :error="errors.alt_speed_down"
                 >
                     <input
-                        class="p-inputtext p-component"
                         id="alt-down"
                         v-model.number="draft.alt_speed_down"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.alt_speed_down"
@@ -152,9 +152,9 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
                     :error="errors.alt_speed_up"
                 >
                     <input
-                        class="p-inputtext p-component"
                         id="alt-up"
                         v-model.number="draft.alt_speed_up"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.alt_speed_up"

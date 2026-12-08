@@ -1,0 +1,36 @@
+# Known vulnerabilities: `make audit` runs npm audit on the production dependencies. The advisory database changes over
+# time, so the same commit can pass today and fail tomorrow: this is no PR gate and not part of `make verify`, but a
+# daily run, so a new advisory for a package the release ships fails a job. GitHub's default notification for a failed
+# scheduled run reports it; the workflow opens no issue, so it needs no write permission. `make tag` runs `make audit`
+# too, before it creates a tag.
+name: audit
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No npm cache: this daily job is no gate, so its speed does not matter.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: make prepare
+
+      - name: Check for known vulnerabilities
+        run: make audit

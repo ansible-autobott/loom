@@ -1,0 +1,50 @@
+# The PR gate: one job that runs `make verify`, the same target a local run uses, so CI and local cannot drift and a
+# gate added to verify reaches CI without a workflow change. verify runs every gate and reports every failure, so one
+# job loses nothing to a job per gate. Shows up on a PR as `ci / verify`.
+# PRs only: main is reached by merging a PR that already passed it, so a merge does not rerun it; `make tag` and the
+# release workflow run `make verify` again on the commit they release.
+# Every step that runs a check is a make target, so the tool versions come from one place: the Makefile (release
+# binaries), package-lock.json (npm tools) and .nvmrc (Node).
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    # A full run takes a few minutes; a hung run is cut short instead of holding a runner for the default 6 hours.
+    timeout-minutes: 20
+    steps:
+      # The whole history: make secrets-range scans the commits of the PR, which a shallow clone does not have.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The npm cache is scoped to the PR: a PR run reads its own caches and those of the base branch.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Download pinned tools
+        run: make tools
+
+      - name: Install dependencies
+        run: make prepare
+
+      - name: Verify
+        run: make verify
+
+      # make verify scans the working tree; this scans each commit of the PR, so a secret added and removed again
+      # inside the branch fails too. HEAD is the PR's merge commit, and HEAD^1 its first parent, the tip of the branch
+      # the PR merges into: the range holds the PR's commits and the merge commit, no commit of the base branch. Also
+      # after a failing verify, so one run reports both.
+      - name: Scan the PR commits for secrets
+        if: ${{ !cancelled() }}
+        run: make secrets-range BASE=HEAD^1

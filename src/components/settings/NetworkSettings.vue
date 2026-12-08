@@ -74,9 +74,9 @@ async function runTest() {
             <SettingsCard>
                 <SettingsRow name="Listening port" label-for="peer-port" :error="errors.peer_port">
                     <input
-                        class="p-inputtext p-component"
                         id="peer-port"
                         v-model.number="draft.peer_port"
+                        class="p-inputtext p-component"
                         type="number"
                         min="1"
                         max="65535"
