@@ -1,0 +1,13 @@
+# typos (https://github.com/crate-ci/typos), run by `make spell`. It checks every file git does not ignore: docs,
+# comments, strings and identifiers. Add a word it flags wrongly to [default.extend-words] as `word = "word"`, with a
+# comment saying what it is; fix real typos instead.
+[files]
+# Check dotfiles too (.github/workflows, .gitleaks.toml, ...), but not the git directory.
+ignore-hidden = false
+extend-exclude = [
+  ".git/",
+  # generated lock file
+  "package-lock.json",
+  # the license texts are verbatim copies
+  "LICENSE",
+]

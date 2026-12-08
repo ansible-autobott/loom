@@ -6,3 +6,6 @@ dist/
 .superpowers/
 .vite/
 coverage/
+bin/
+loom-*.zip
+loom-*.zip.sha256
