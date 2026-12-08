@@ -11,7 +11,9 @@ import { useUiStore } from '@/stores/ui'
 import ColumnsEditor from './ColumnsEditor.vue'
 import ModePicker from './ModePicker.vue'
 import SettingsCard from './SettingsCard.vue'
+import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsRow from './SettingsRow.vue'
+import SettingsSection from './SettingsSection.vue'
 import ThemePicker from './ThemePicker.vue'
 
 // Local browser preferences: each change applies at once, so this section has no Save.
@@ -75,85 +77,104 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 <template>
     <div class="settings-pane">
-        <h2>User interface</h2>
+        <SettingsPageHeader
+            title="User interface"
+            subtitle="Stored in this browser. Changes apply at once."
+            icon="pi pi-palette"
+        />
+        <SettingsSection title="Appearance" description="Accent color and brightness.">
+            <SettingsCard>
+                <SettingsRow name="Theme">
+                    <ThemePicker :model-value="ui.theme" @update:model-value="ui.setTheme" />
+                </SettingsRow>
+                <SettingsRow name="Mode">
+                    <ModePicker :model-value="ui.mode" @update:model-value="ui.setMode" />
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
 
-        <h3>Appearance</h3>
-        <SettingsCard>
-            <SettingsRow name="Theme">
-                <ThemePicker :model-value="ui.theme" @update:model-value="ui.setTheme" />
-            </SettingsRow>
-            <SettingsRow name="Mode">
-                <ModePicker :model-value="ui.mode" @update:model-value="ui.setMode" />
-            </SettingsRow>
-        </SettingsCard>
+        <SettingsSection title="Display" description="What the list and the rail show.">
+            <SettingsCard>
+                <SettingsRow
+                    v-for="t in TOGGLES"
+                    :key="t.key"
+                    :name="t.name"
+                    :desc="t.desc"
+                    :label-for="`pref-${t.key}`"
+                >
+                    <ToggleSwitch v-model="toggles[t.key].value" :input-id="`pref-${t.key}`" />
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
 
-        <h3>Display</h3>
-        <SettingsCard>
-            <SettingsRow
-                v-for="t in TOGGLES"
-                :key="t.key"
-                :name="t.name"
-                :desc="t.desc"
-                :label-for="`pref-${t.key}`"
-            >
-                <ToggleSwitch v-model="toggles[t.key].value" :input-id="`pref-${t.key}`" />
-            </SettingsRow>
-        </SettingsCard>
+        <SettingsSection title="Table" description="The order the torrent list opens with.">
+            <SettingsCard>
+                <SettingsRow name="Default sort">
+                    <SortControl />
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
 
-        <h3>Table</h3>
-        <SettingsCard>
-            <SettingsRow name="Default sort" desc="The order the torrent list opens with.">
-                <SortControl />
-            </SettingsRow>
-            <SettingsRow
-                name="Columns"
-                desc="Which columns the table shows, their order and width."
-            >
-                <ColumnsEditor />
-            </SettingsRow>
-        </SettingsCard>
+        <SettingsSection
+            title="Columns"
+            description="Which columns the table shows, their order and width."
+        >
+            <ColumnsEditor />
+        </SettingsSection>
 
-        <h3>Data</h3>
-        <SettingsCard>
-            <SettingsRow
-                name="Refresh interval"
-                desc="How often the torrent list is fetched."
-                label-for="pref-poll"
-            >
-                <Select
-                    v-model="pollInterval"
-                    input-id="pref-poll"
-                    :options="POLL_OPTIONS"
-                    option-label="label"
-                    option-value="value"
-                />
-            </SettingsRow>
-            <SettingsRow name="Common paths" desc="Download folders offered when adding torrents.">
-                <LabelsInput v-model="commonPaths" :suggestions="[]" />
-            </SettingsRow>
-            <SettingsRow
-                name="Peer country lookup"
-                desc="Sends peer IP addresses to get.geojs.io."
-                label-for="pref-peerCountryLookup"
-            >
-                <ToggleSwitch v-model="peerLookup" input-id="pref-peerCountryLookup" />
-            </SettingsRow>
-        </SettingsCard>
+        <SettingsSection
+            title="Data"
+            description="How often Loom fetches, and the folders it suggests."
+        >
+            <SettingsCard>
+                <SettingsRow
+                    name="Refresh interval"
+                    desc="How often the torrent list is fetched."
+                    label-for="pref-poll"
+                >
+                    <Select
+                        v-model="pollInterval"
+                        input-id="pref-poll"
+                        :options="POLL_OPTIONS"
+                        option-label="label"
+                        option-value="value"
+                    />
+                </SettingsRow>
+                <SettingsRow
+                    name="Common paths"
+                    desc="Download folders offered when adding torrents."
+                    stacked
+                >
+                    <LabelsInput v-model="commonPaths" :suggestions="[]" />
+                </SettingsRow>
+                <SettingsRow
+                    name="Peer country lookup"
+                    desc="Sends peer IP addresses to get.geojs.io."
+                    label-for="pref-peerCountryLookup"
+                >
+                    <ToggleSwitch v-model="peerLookup" input-id="pref-peerCountryLookup" />
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
 
-        <h3>Reset</h3>
-        <SettingsCard>
-            <SettingsRow
-                name="Reset preferences"
-                desc="Restores every preference on this page to its default. Theme and mode are not reset."
-            >
-                <Button
-                    :label="confirming ? 'Click again to reset' : 'Reset to defaults'"
-                    :severity="confirming ? 'danger' : 'secondary'"
-                    data-test="reset-prefs"
-                    @click="resetPrefs"
-                />
-            </SettingsRow>
-        </SettingsCard>
+        <SettingsSection
+            title="Reset"
+            description="Return every preference on this page to its default."
+        >
+            <SettingsCard danger>
+                <SettingsRow
+                    name="Reset preferences"
+                    desc="Restores every preference on this page to its default. Theme and mode are not reset."
+                >
+                    <Button
+                        :label="confirming ? 'Click again to reset' : 'Reset to defaults'"
+                        :severity="confirming ? 'danger' : 'secondary'"
+                        data-test="reset-prefs"
+                        @click="resetPrefs"
+                    />
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
     </div>
 </template>
 

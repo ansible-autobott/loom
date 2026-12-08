@@ -43,72 +43,107 @@ function setWidth(index: number, e: Event) {
 </script>
 
 <template>
-    <ul class="columns-editor">
-        <li v-for="(c, i) in columns" :key="c.id" class="columns-row">
-            <input
-                :id="`col-enabled-${c.id}`"
-                type="checkbox"
-                :checked="c.id === 'name' || c.enabled"
-                :disabled="c.id === 'name'"
-                @change="patch(i, { enabled: ($event.target as HTMLInputElement).checked })"
-            />
-            <label :for="`col-enabled-${c.id}`" class="columns-label">{{ labelOf(c.id) }}</label>
-            <input
-                :id="`col-width-${c.id}`"
-                type="number"
-                class="columns-width"
-                :min="WIDTH_MIN"
-                :max="WIDTH_MAX"
-                step="1"
-                :value="c.width"
-                :aria-label="`${labelOf(c.id)} width in pixels`"
-                @change="setWidth(i, $event)"
-            />
-            <span class="columns-unit">px</span>
-            <button
-                type="button"
-                class="icon-only"
-                :data-test="`col-up-${c.id}`"
-                :disabled="i === 0"
-                :aria-label="`Move ${labelOf(c.id)} up`"
-                @click="move(i, -1)"
-            >
-                <i class="pi pi-arrow-up" aria-hidden="true" />
-            </button>
-            <button
-                type="button"
-                class="icon-only"
-                :data-test="`col-down-${c.id}`"
-                :disabled="i === columns.length - 1"
-                :aria-label="`Move ${labelOf(c.id)} down`"
-                @click="move(i, 1)"
-            >
-                <i class="pi pi-arrow-down" aria-hidden="true" />
-            </button>
-        </li>
-    </ul>
+    <div class="table-card">
+        <table class="columns-table" aria-label="Columns">
+            <thead>
+                <tr>
+                    <th class="show-col">Show</th>
+                    <th>Column</th>
+                    <th class="width-col">Width</th>
+                    <th class="order-col"><span class="sr-only">Order</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
+                    <td>
+                        <input
+                            :id="`col-enabled-${c.id}`"
+                            type="checkbox"
+                            :checked="c.id === 'name' || c.enabled"
+                            :disabled="c.id === 'name'"
+                            @change="
+                                patch(i, { enabled: ($event.target as HTMLInputElement).checked })
+                            "
+                        />
+                    </td>
+                    <td class="name-cell">
+                        <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
+                    </td>
+                    <td class="width-cell">
+                        <input
+                            :id="`col-width-${c.id}`"
+                            type="number"
+                            class="columns-width"
+                            :min="WIDTH_MIN"
+                            :max="WIDTH_MAX"
+                            step="1"
+                            :value="c.width"
+                            :aria-label="`${labelOf(c.id)} width in pixels`"
+                            @change="setWidth(i, $event)"
+                        />
+                        <span class="columns-unit">px</span>
+                    </td>
+                    <td class="order-cell">
+                        <button
+                            type="button"
+                            class="row-act"
+                            :data-test="`col-up-${c.id}`"
+                            :disabled="i === 0"
+                            :aria-label="`Move ${labelOf(c.id)} up`"
+                            @click="move(i, -1)"
+                        >
+                            <i class="pi pi-arrow-up" aria-hidden="true" />
+                        </button>
+                        <button
+                            type="button"
+                            class="row-act"
+                            :data-test="`col-down-${c.id}`"
+                            :disabled="i === columns.length - 1"
+                            :aria-label="`Move ${labelOf(c.id)} down`"
+                            @click="move(i, 1)"
+                        >
+                            <i class="pi pi-arrow-down" aria-hidden="true" />
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>
 
 <style scoped lang="scss">
-.columns-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+@use '@/assets/settings-table' as table;
+
+/* One table on a white card, drawn as every settings table is (assets/_settings-table). */
+.table-card {
+    @include table.card;
+}
+
+.columns-table {
+    @include table.table;
+
+    .show-col {
+        width: 4rem;
+    }
+    .width-col {
+        width: 8rem;
+    }
+    .order-col {
+        width: 4.5rem;
+    }
 }
 
 .columns-row {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
+    @include table.row;
 }
 
-.columns-label {
-    flex: 1 1 auto;
-    font-size: 0.88rem;
+.name-cell {
+    color: var(--app-text-primary);
+    overflow-wrap: anywhere;
+}
+
+.width-cell {
+    white-space: nowrap;
 }
 
 .columns-width {
@@ -116,7 +151,27 @@ function setWidth(index: number, e: Event) {
 }
 
 .columns-unit {
+    margin-left: 0.4rem;
     font-size: 0.8rem;
     color: var(--app-text-secondary);
+}
+
+.order-cell {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.row-act {
+    @include table.row-act;
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+        pointer-events: none;
+    }
+}
+
+.sr-only {
+    @include table.sr-only;
 }
 </style>
