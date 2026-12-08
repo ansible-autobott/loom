@@ -160,7 +160,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
         <SettingsSection
             title="Reset"
-            description="Return every preference on this page to its default."
+            description="Return the preferences on this page to their defaults, except theme and mode."
         >
             <SettingsCard danger>
                 <SettingsRow

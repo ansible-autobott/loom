@@ -84,6 +84,17 @@ describe('UiSettings', () => {
         expect(w.get('.settings-card.danger').find('[data-test="reset-prefs"]').exists()).toBe(true)
     })
 
+    // Its section says what its row says: theme and mode stay.
+    it('says the Reset section leaves theme and mode', () => {
+        const { w } = mountUi()
+        const section = w
+            .findAll('section.settings-section')
+            .find((s) => s.find('.settings-section-title').text() === 'Reset')!
+        expect(section.get('.settings-section-desc').text()).toBe(
+            'Return the preferences on this page to their defaults, except theme and mode.'
+        )
+    })
+
     it('applies a pref at once', async () => {
         const { w, prefs } = mountUi()
         expect(prefs.prefs.notation24h).toBe(true)
