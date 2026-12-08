@@ -316,6 +316,25 @@ describe('ColumnsEditor', () => {
         await openMenu(handle(before[0]))
     })
 
+    // A native drag makes no click, so nothing else would close a menu left open.
+    it('closes the open menu when a drag starts', async () => {
+        const { ids, handle } = mountEditor()
+        const before = ids()
+        const grip = handle(before[0])
+        const item = grip.element.closest('tr')!
+        const tbody = item.parentElement!
+        const event = { item, from: tbody, to: tbody, oldIndex: 0 } as unknown as DraggableEvent
+
+        await openMenu(grip)
+        sortable.options!.onStart!(event)
+        await vi.waitFor(() => expect(menu()).toBeNull())
+        expect(grip.attributes('aria-expanded')).toBe('false')
+
+        sortable.options!.onEnd!(event)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await openMenu(grip)
+    })
+
     // Shown to everyone, as a title would not be to a keyboard, and read with each handle.
     it('shows how to reorder below the table', () => {
         const { w } = mountEditor()

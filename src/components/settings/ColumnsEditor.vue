@@ -127,8 +127,11 @@ useDraggable(tbody, {
     onChoose: (event: DraggableEvent) => {
         followerOfDragged = event.item.nextSibling
     },
+    // A native drag makes no click, so PrimeVue never closes an open menu itself: the drag does,
+    // and the menu's hide clears expandedFor.
     onStart: () => {
         dragging = true
+        menu.value?.hide()
     },
     // The click that ends a drag comes in the same task as the drop, before this timer.
     onEnd: () => {
