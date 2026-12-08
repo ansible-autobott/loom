@@ -1,10 +1,13 @@
 // The codex list row's look, for rows that lay out their own cells (the torrent table's).
 
 // The size of a row's text: every cell, name and data alike, reads in the UI face at this size.
-$text-size: 0.88rem;
+$text-size: 0.8125rem;
 
-// A step under it, for the phone's stacked rows (TorrentStackedCell): their figures and the bar's
-// percent, which at the full size would squeeze the bar on a narrow phone.
+// The phone's stacked rows (TorrentStackedCell) keep a larger name, read on a small screen.
+$text-size-stacked: 0.88rem;
+
+// A step under it, for the phone's stacked rows: their figures and the bar's percent, which at
+// the stacked size would squeeze the bar on a narrow phone.
 $text-size-compact: 0.8rem;
 
 // The row: the surface behind it, a divider under it (a table draws it on its cells), and a ring

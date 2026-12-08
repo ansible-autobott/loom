@@ -155,6 +155,7 @@
     // Its height is the stacked itemSize in TorrentTable.vue too.
     &.stacked .p-datatable .p-datatable-tbody > tr {
         height: 64px;
+        font-size: lr.$text-size-stacked;
         -webkit-touch-callout: none;
 
         > td {
