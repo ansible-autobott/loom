@@ -8,7 +8,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 // Only the keys the user changed go to session_set, so an untouched setting is never rewritten.
-export function diffSession(original: Session, draft: Partial<Session>): SessionSetArgs {
+export function diffSession(original: Partial<Session>, draft: Partial<Session>): SessionSetArgs {
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(draft) as (keyof Session)[]) {
         if (!same(original[key], draft[key])) out[key] = draft[key]

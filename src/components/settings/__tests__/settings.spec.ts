@@ -110,6 +110,24 @@ function mountView(path: string, options: { attachTo?: HTMLElement } = {}) {
 const input = (w: VueWrapper, id: string) => w.find<HTMLInputElement>(`#${id}`)
 const saveButton = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Save')!
 
+// A Save the test settles itself: what the test does next happens while it runs.
+function holdSave() {
+    let settle!: { resolve: () => void; reject: (err: Error) => void }
+    mocks.setSession.mockImplementationOnce(
+        (args: Partial<Session>) =>
+            new Promise((resolve, reject) => {
+                settle = {
+                    resolve: () => {
+                        session = { ...session, ...args }
+                        resolve({})
+                    },
+                    reject
+                }
+            })
+    )
+    return () => settle
+}
+
 beforeEach(() => {
     vi.clearAllMocks()
     session = { ...baseSession }
@@ -209,6 +227,25 @@ describe('settings', () => {
         // The draft follows the server again.
         expect(saveButton(w).attributes('disabled')).toBeDefined()
         expect(input(w, 'speed-down').element.value).toBe('250')
+    })
+
+    // LOOM-84: the daemon's values replace the draft after a Save, except what was typed meanwhile.
+    it('keeps a value typed while the Save runs, unsaved', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('300')
+
+        settle().resolve()
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ speed_limit_down: 250 })
+        expect(input(w, 'speed-down').element.value).toBe('300')
+        expect(saveButton(w).attributes('disabled')).toBeUndefined()
+
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenLastCalledWith({ speed_limit_down: 300 })
     })
 
     it('keeps the draft over a refetch while dirty and follows it otherwise', async () => {
@@ -426,24 +463,6 @@ describe('settings discard guard', () => {
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/')
     })
-
-    // A Save the test settles itself: the switch below happens while it runs.
-    function holdSave() {
-        let settle!: { resolve: () => void; reject: (err: Error) => void }
-        mocks.setSession.mockImplementationOnce(
-            (args: Partial<Session>) =>
-                new Promise((resolve, reject) => {
-                    settle = {
-                        resolve: () => {
-                            session = { ...session, ...args }
-                            resolve({})
-                        },
-                        reject
-                    }
-                })
-        )
-        return () => settle
-    }
 
     // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
     it('switches sections without asking once a running Save has succeeded', async () => {

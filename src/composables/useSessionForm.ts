@@ -20,15 +20,24 @@ export function useSessionForm(keys: (keyof Session)[]) {
     // newer session that arrived while the user was typing.
     const baseline = shallowRef<Session | null>(null)
 
+    // Copies `from`'s values of `only` into `to`. Arrays are copied, so no two hold the same one.
+    function copyKeys(
+        to: Partial<Session>,
+        from: Partial<Session>,
+        only: readonly (keyof Session)[]
+    ) {
+        const target = to as Record<string, unknown>
+        for (const k of only) {
+            const v = from[k]
+            target[k] = Array.isArray(v) ? [...v] : v
+        }
+    }
+
     function copyFromSession() {
         const s = session.value
         if (!s) return
         baseline.value = s
-        const target = draft as Record<string, unknown>
-        for (const k of keys) {
-            const v = s[k]
-            target[k] = Array.isArray(v) ? [...v] : v
-        }
+        copyKeys(draft, s, keys)
     }
 
     const changes = computed(() => (baseline.value ? diffSession(baseline.value, draft) : {}))
@@ -72,14 +81,20 @@ export function useSessionForm(keys: (keyof Session)[]) {
         }
     }
 
+    // The inputs stay live while the Save runs (LOOM-84). Once it succeeds the draft follows the
+    // daemon again, except the values the user changed meanwhile: they stay, still to be saved.
     async function persist() {
+        const sent: Partial<Session> = {}
+        copyKeys(sent, draft, keys)
         try {
             // Resolves after the session was refetched (the mutation's onSettled awaits it).
             await setSession.mutateAsync(changes.value)
         } catch {
             return // useSetSession already toasted; the draft keeps the user's values
         }
+        const typedMeanwhile = diffSession(sent, draft)
         copyFromSession()
+        copyKeys(draft, typedMeanwhile, Object.keys(typedMeanwhile) as (keyof Session)[])
         toast.add({ severity: 'success', summary: 'Settings saved', life: 3000 })
     }
 
