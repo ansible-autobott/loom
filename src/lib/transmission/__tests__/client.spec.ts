@@ -41,10 +41,11 @@ function setup(script: Scripted[]) {
     return { client, requests }
 }
 
-const rejection = (p: Promise<unknown>) =>
+// The error a call rejects with, or null when it resolves. E types the error for a test that reads its fields.
+const rejection = <E = unknown>(p: Promise<unknown>): Promise<E | null> =>
     p.then(
         () => null,
-        (e: any) => e
+        (e: E) => e
     )
 
 const conflict = (version = '6.0.0', id = 'abc'): Scripted => ({
@@ -125,18 +126,18 @@ describe('transmission client', () => {
         const { client, requests } = setup([
             { status: 409, headers: { 'x-transmission-session-id': 'abc' } }
         ])
-        const err = await rejection(client.call('session_get'))
+        const err = await rejection<UnsupportedVersionError>(client.call('session_get'))
         expect(err).toBeInstanceOf(UnsupportedVersionError)
-        expect(err.version).toBeNull()
+        expect(err?.version).toBeNull()
         await expect(client.call('session_get')).rejects.toBeInstanceOf(UnsupportedVersionError)
         expect(requests).toHaveLength(1)
     })
 
     it('throws UnsupportedVersionError when the version is below 6.0.0', async () => {
         const { client, requests } = setup([conflict('5.4.0')])
-        const err = await rejection(client.call('session_get'))
+        const err = await rejection<UnsupportedVersionError>(client.call('session_get'))
         expect(err).toBeInstanceOf(UnsupportedVersionError)
-        expect(err.version).toBe('5.4.0')
+        expect(err?.version).toBe('5.4.0')
         await expect(client.call('x')).rejects.toBeInstanceOf(UnsupportedVersionError)
         expect(requests).toHaveLength(1)
     })

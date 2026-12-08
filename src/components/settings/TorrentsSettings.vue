@@ -109,9 +109,9 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
                         aria-label="Limit downloads"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="dq-size"
                         v-model.number="draft.download_queue_size"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :disabled="!draft.download_queue_enabled"
@@ -126,9 +126,9 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
                 >
                     <ToggleSwitch v-model="draft.seed_queue_enabled" aria-label="Limit seeds" />
                     <input
-                        class="p-inputtext p-component"
                         id="sq-size"
                         v-model.number="draft.seed_queue_size"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :disabled="!draft.seed_queue_enabled"
@@ -145,9 +145,9 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
                         aria-label="Detect stalled"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="stalled-min"
                         v-model.number="draft.queue_stalled_minutes"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :disabled="!draft.queue_stalled_enabled"
@@ -165,9 +165,9 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
                         aria-label="Limit seed ratio"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="ratio"
                         v-model.number="draft.seed_ratio_limit"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         step="0.1"
@@ -185,9 +185,9 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
                         aria-label="Limit idle"
                     />
                     <input
-                        class="p-inputtext p-component"
                         id="idle-min"
                         v-model.number="draft.idle_seeding_limit"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :disabled="!draft.idle_seeding_limit_enabled"

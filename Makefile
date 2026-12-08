@@ -24,6 +24,10 @@ build: ## build a production release into dist/
 #==========================================================================================
 ##@ Testing
 #==========================================================================================
+lint: ## run ESLint (eslint.config.js); a warning fails it too
+	@npm run -s lint
+	@echo "✅ eslint found no issues"
+
 fmt-check: ## check the code is formatted with prettier (make fmt fixes it)
 	@npm run -s format:check
 
@@ -39,8 +43,8 @@ test-watch: ## run tests in watch mode
 
 # The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml), and of `make verify`, the full run of
 # CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice.
-CHECK_TARGETS := fmt-check type-check test
-VERIFY_TARGETS := fmt-check type-check test build
+CHECK_TARGETS := lint fmt-check type-check test
+VERIFY_TARGETS := lint fmt-check type-check test build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every
@@ -76,6 +80,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build fmt-check type-check test test-watch check verify help
+.PHONY: default prepare fmt run build lint fmt-check type-check test test-watch check verify help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)

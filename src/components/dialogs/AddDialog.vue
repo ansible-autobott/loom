@@ -61,7 +61,6 @@ const markStart = () => (startEdited = true)
 
 const parsed = computed(() => parseAddLines(text.value))
 const torrentFiles = computed(() => files.value.filter(isTorrentFile))
-const otherFiles = computed(() => files.value.filter((f) => !isTorrentFile(f)))
 
 const knownLabels = computed(() => countBy(torrents.value).labels.map(([l]) => l))
 const pathSuggestions = computed(() => {

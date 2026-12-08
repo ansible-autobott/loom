@@ -75,9 +75,9 @@ async function update() {
                     :error="errors.peer_limit_global"
                 >
                     <input
-                        class="p-inputtext p-component"
                         id="peer-global"
                         v-model.number="draft.peer_limit_global"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.peer_limit_global"
@@ -89,9 +89,9 @@ async function update() {
                     :error="errors.peer_limit_per_torrent"
                 >
                     <input
-                        class="p-inputtext p-component"
                         id="peer-torrent"
                         v-model.number="draft.peer_limit_per_torrent"
+                        class="p-inputtext p-component"
                         type="number"
                         min="0"
                         :aria-invalid="!!errors.peer_limit_per_torrent"
