@@ -126,18 +126,29 @@ describe('UiSettings', () => {
         expect(ids().slice(0, 2)).toEqual([first, second])
     })
 
-    // The table stretches Name over the spare width: its stored width is only its narrowest.
-    it("says what the Name column's width means", () => {
+    // A Name drag in the table turns the fill off (the last column takes the spare width); this
+    // switch turns it back on.
+    it('lets Name fill the spare space from a switch in its row', async () => {
+        const { w, prefs } = mountUi()
+        const box = () => w.get<HTMLInputElement>('#col-name-fills')
+        expect(box().element.closest('tr')!.querySelector('#col-enabled-name')).not.toBeNull()
+        expect(w.get('label[for="col-name-fills"]').text()).toBe('Name fills spare space')
+        expect(box().element.checked).toBe(true)
+
+        prefs.set('nameFills', false)
+        await w.vm.$nextTick()
+        expect(box().element.checked).toBe(false)
+
+        await box().setValue(true)
+        expect(prefs.prefs.nameFills).toBe(true)
+    })
+
+    it("drops the hint on Name's width", () => {
         const { w } = mountUi()
-        const hintId = w.get('#col-width-name').attributes('aria-describedby')
-        expect(hintId).toBeTruthy()
-        expect(w.get(`#${hintId}`).text()).toBe(
-            'Name fills spare space; this is its narrowest width.'
+        expect(w.findAll('.columns-width').filter((i) => i.attributes('aria-describedby'))).toEqual(
+            []
         )
-        const described = w
-            .findAll('.columns-width')
-            .filter((i) => i.attributes('aria-describedby'))
-        expect(described.map((i) => i.attributes('id'))).toEqual(['col-width-name'])
+        expect(w.text()).not.toContain('narrowest width')
     })
 
     it('sets a column width within its limits', async () => {
@@ -166,12 +177,14 @@ describe('UiSettings', () => {
         const ui = useUiStore()
         ui.setTheme('moss')
         prefs.set('notation24h', false)
+        prefs.set('nameFills', false)
         const btn = () => w.get('[data-test="reset-prefs"]')
         await btn().trigger('click')
         expect(btn().text()).toBe('Click again to reset')
         expect(prefs.prefs.notation24h).toBe(false)
         await btn().trigger('click')
         expect(prefs.prefs.notation24h).toBe(true)
+        expect(prefs.prefs.nameFills).toBe(true)
         expect(ui.theme).toBe('moss')
     })
 

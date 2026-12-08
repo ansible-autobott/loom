@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Checkbox from 'primevue/checkbox'
+import ToggleSwitch from 'primevue/toggleswitch'
 import { COLUMNS } from '@/lib/columns'
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
@@ -13,6 +14,12 @@ const WIDTH_MAX = COLUMN_WIDTH_MAX
 const prefsStore = usePrefsStore()
 const columns = computed(() => prefsStore.prefs.columns)
 const labelOf = (id: string) => COLUMNS.find((c) => c.id === id)?.label ?? id
+
+// Off after a Name drag in the table, which then stretches its last column instead.
+const nameFills = computed({
+    get: () => prefsStore.prefs.nameFills,
+    set: (v: boolean) => prefsStore.set('nameFills', v)
+})
 
 function write(next: ColumnPref[]) {
     prefsStore.set('columns', next)
@@ -68,8 +75,9 @@ function setWidth(index: number, e: Event) {
                     <td class="name-cell">
                         <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
                         <!-- Here, not under the width: that cell is narrow and does not wrap. -->
-                        <span v-if="c.id === 'name'" id="col-width-hint-name" class="columns-hint">
-                            Name fills spare space; this is its narrowest width.
+                        <span v-if="c.id === 'name'" class="columns-fill">
+                            <ToggleSwitch v-model="nameFills" input-id="col-name-fills" />
+                            <label for="col-name-fills">Name fills spare space</label>
                         </span>
                     </td>
                     <td class="width-cell">
@@ -82,7 +90,6 @@ function setWidth(index: number, e: Event) {
                             step="1"
                             :value="c.width"
                             :aria-label="`${labelOf(c.id)} width in pixels`"
-                            :aria-describedby="c.id === 'name' ? 'col-width-hint-name' : undefined"
                             @change="setWidth(i, $event)"
                         />
                         <span class="columns-unit">px</span>
@@ -147,9 +154,11 @@ function setWidth(index: number, e: Event) {
 }
 
 /* Under the label, in the secondary text of a settings row's description. */
-.columns-hint {
-    display: block;
-    margin-top: 0.2rem;
+.columns-fill {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.3rem;
     font-size: 0.8rem;
     color: var(--app-text-secondary);
 }
