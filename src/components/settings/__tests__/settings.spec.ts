@@ -90,6 +90,12 @@ describe('settings', () => {
             component: SpeedSettings,
             subtitle: 'Bandwidth limits for the Transmission daemon.',
             sections: ['Limits', 'Alternative speeds']
+        },
+        {
+            page: 'Peers',
+            component: PeersSettings,
+            subtitle: 'Who Transmission connects to.',
+            sections: ['Connections', 'Discovery and encryption', 'Blocklist']
         }
     ])(
         'heads the $page page and titles its sections',
@@ -98,6 +104,14 @@ describe('settings', () => {
             expect(w.get('.page-head h2').text()).toBe(page)
             expect(w.get('.page-head-sub').text()).toBe(subtitle)
             expect(w.findAll('.settings-section-title').map((t) => t.text())).toEqual(sections)
+        }
+    )
+
+    it.each([{ page: 'Peers', component: PeersSettings, ids: ['blocklist-url'] }])(
+        'gives the text fields of the $page page the settings text look',
+        ({ component, ids }) => {
+            const w = mountSection(component)
+            for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
         }
     )
 
