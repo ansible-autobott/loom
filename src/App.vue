@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import Drawer from 'primevue/drawer'
 import Toast from 'primevue/toast'
@@ -19,6 +19,8 @@ const { error, lost, unsupported } = useConnection()
 const ui = useUiStore()
 const { isMobile } = useBreakpoints()
 const route = useRoute()
+// A railless route (its meta) draws no rail on a desktop; #rail stays mounted, only hidden.
+const railless = computed(() => route.meta.railless === true)
 
 // On a phone the rail is a sheet that slides in from the left, full height, over a strip of the
 // list. #rail stays mounted in the (hidden) rail and moves into the sheet while it is open: a view's
@@ -56,13 +58,18 @@ watch(isMobile, (mobile) => {
         :class="{ resizing: ui.resizing }"
         :style="{ '--app-sidebar-width': `${ui.drawnRailWidth}px` }"
     >
-        <AppTopbar :collapsed="ui.railCollapsed" :mobile="isMobile" @toggle-rail="onToggleRail">
+        <AppTopbar
+            :collapsed="ui.railCollapsed"
+            :mobile="isMobile"
+            :railless="railless"
+            @toggle-rail="onToggleRail"
+        >
             <template #left><div id="topbar-left" class="teleport-target" /></template>
             <template #center><div id="topbar-center" class="teleport-target" /></template>
             <template #right><div id="topbar-right" class="teleport-target" /></template>
         </AppTopbar>
         <div class="body-row">
-            <AppRail v-show="!isMobile" :collapsed="ui.railCollapsed">
+            <AppRail v-show="!isMobile && !railless" :collapsed="ui.railCollapsed">
                 <Teleport :to="sheet" :disabled="!sheet">
                     <div id="rail" class="rail-target" />
                 </Teleport>
@@ -78,7 +85,7 @@ watch(isMobile, (mobile) => {
             v-if="isMobile"
             v-model:visible="ui.mobileNavOpen"
             position="left"
-            header="Filters"
+            :header="route.meta.sheetTitle ?? 'Filters'"
             class="rail-sheet"
             @after-hide="sheet = null"
         >

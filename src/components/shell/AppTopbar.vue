@@ -1,16 +1,21 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 // The top bar: the brand block, as wide as the rail under it, then the view's controls in three
 // slots. The centre slot is centred on the room right of the brand: left and right share what it
-// leaves. On a phone the brand block is a button that opens the rail's sheet.
-defineProps<{ collapsed: boolean; mobile: boolean }>()
+// leaves. On a phone the brand block is a button that opens the rail's sheet. On a railless route
+// (a desktop with no rail under the brand) there is nothing to collapse: the brand shows its link,
+// at full width, and no toggle.
+const props = defineProps<{ collapsed: boolean; mobile: boolean; railless?: boolean }>()
 defineEmits<{ 'toggle-rail': [] }>()
+
+const brandCollapsed = computed(() => props.collapsed && !props.railless)
 </script>
 
 <template>
     <header class="topbar">
-        <div class="topbar-brand" :class="{ collapsed: collapsed && !mobile }">
+        <div class="topbar-brand" :class="{ collapsed: brandCollapsed && !mobile }">
             <button
                 v-if="mobile"
                 type="button"
@@ -23,7 +28,7 @@ defineEmits<{ 'toggle-rail': [] }>()
             </button>
             <template v-else>
                 <RouterLink
-                    v-if="!collapsed"
+                    v-if="!brandCollapsed"
                     to="/"
                     class="topbar-brand-link"
                     aria-label="loom — home"
@@ -31,6 +36,7 @@ defineEmits<{ 'toggle-rail': [] }>()
                     <span class="topbar-title">loom</span>
                 </RouterLink>
                 <button
+                    v-if="!railless"
                     type="button"
                     class="rail-toggle"
                     :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"

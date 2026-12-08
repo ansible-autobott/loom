@@ -41,6 +41,12 @@ const mounted: VueWrapper[] = []
 async function mountApp(path = '/') {
     const router = createAppRouter()
     router.addRoute({ path: '/probe', component: TeleportingView })
+    // A view as Settings is: no rail beside it, and its own title on the phone's sheet.
+    router.addRoute({
+        path: '/railless',
+        component: TeleportingView,
+        meta: { railless: true, sheetTitle: 'Settings' }
+    })
     await router.push(path)
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const wrapper = mount(App, {
@@ -262,6 +268,48 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer')).toBeNull()
         expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
         expect(wrapper.find('.sidebar').isVisible()).toBe(true)
+    })
+
+    it('hides the rail on a railless route, keeping #rail, and keeps the brand link', async () => {
+        const { wrapper, router } = await mountApp('/railless')
+        const ui = useUiStore()
+        ui.toggleRail()
+        await nextTick()
+        expect(ui.railCollapsed).toBe(true)
+
+        const sidebar = wrapper.find('.sidebar')
+        expect(sidebar.isVisible()).toBe(false)
+        expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
+        // A collapsed rail does not shrink the brand: there is no rail to collapse.
+        expect(wrapper.find('.topbar-brand').classes()).not.toContain('collapsed')
+        expect(wrapper.find('.topbar-brand-link').exists()).toBe(true)
+        expect(wrapper.find('.rail-toggle').exists()).toBe(false)
+
+        await router.push('/probe')
+        await flushPromises()
+        expect(sidebar.isVisible()).toBe(true)
+        expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
+        expect(wrapper.find('.topbar-brand').classes()).toContain('collapsed')
+        expect(wrapper.find('.topbar-brand-link').exists()).toBe(false)
+        expect(wrapper.find('.rail-toggle').exists()).toBe(true)
+    })
+
+    it("heads the phone's sheet with the route's sheet title, Filters by default", async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/railless')
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
+        expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
+
+        // A route change closes the sheet.
+        await router.push('/probe')
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Filters')
+        expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
     })
 
     it('uses hash history', async () => {
