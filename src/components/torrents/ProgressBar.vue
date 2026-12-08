@@ -65,8 +65,11 @@ const summary = computed(() =>
     --tone-text: var(--app-success);
 }
 
+// The bar is a graphic and needs 3:1 against what is next to it. In the dim text it is, light / dark:
+// 3.74 / 4.43 on its track, 4.88 / 5.43 on a row, 4.62 / 4.67 on a hovered row, and 4.88 / 6.15
+// on a selected row's track.
 .tone-stopped {
-    --tone: var(--app-text-dim);
+    --tone: var(--app-dim-text);
     --tone-text: var(--app-dim-text);
 }
 
