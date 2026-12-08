@@ -33,7 +33,15 @@ beforeEach(() => {
     setActivePinia(createPinia())
 })
 
-// The store's window listeners go with it, so they do not pile up from one test to the next.
+// A new pinia partway through a test, as on a reload. The current store is disposed first, so its
+// window listeners go with it.
+function newPinia() {
+    useUiStore().$dispose()
+    setActivePinia(createPinia())
+}
+
+// The last store a test makes goes too. With newPinia, every store a test makes takes its window
+// listeners with it, so they do not pile up from one test to the next.
 afterEach(() => {
     useUiStore().$dispose()
 })
@@ -96,12 +104,12 @@ describe('useUiStore', () => {
 
         for (const stored of ['abc', '', '  ', 'Infinity']) {
             localStorage.setItem('loom-rail-width', stored)
-            setActivePinia(createPinia())
+            newPinia()
             expect(useUiStore().railWidth).toBe(RAIL_WIDTH_DEFAULT)
         }
 
         localStorage.setItem('loom-rail-width', '9000')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().railWidth).toBe(RAIL_WIDTH_MAX)
     })
 
@@ -147,12 +155,12 @@ describe('useUiStore', () => {
 
         for (const stored of ['abc', '', '  ', 'Infinity']) {
             localStorage.setItem('loom-detail-width', stored)
-            setActivePinia(createPinia())
+            newPinia()
             expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
         }
 
         localStorage.setItem('loom-detail-width', '100')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_MIN)
     })
 
@@ -197,7 +205,7 @@ describe('useUiStore', () => {
         expect(ui.railCollapsed).toBe(true)
         expect(localStorage.getItem('loom-rail-collapsed')).toBe('true')
 
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().railCollapsed).toBe(true)
     })
 
@@ -249,7 +257,7 @@ describe('useUiStore', () => {
 
         localStorage.setItem('loom-theme', 'night')
         localStorage.setItem('loom-mode', 'dim')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().theme).toBe('glacier')
         expect(useUiStore().mode).toBe('auto')
     })
