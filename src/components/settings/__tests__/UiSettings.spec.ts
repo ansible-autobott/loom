@@ -126,6 +126,20 @@ describe('UiSettings', () => {
         expect(ids().slice(0, 2)).toEqual([first, second])
     })
 
+    // The table stretches Name over the spare width: its stored width is only its narrowest.
+    it("says what the Name column's width means", () => {
+        const { w } = mountUi()
+        const hintId = w.get('#col-width-name').attributes('aria-describedby')
+        expect(hintId).toBeTruthy()
+        expect(w.get(`#${hintId}`).text()).toBe(
+            'Name fills spare space; this is its narrowest width.'
+        )
+        const described = w
+            .findAll('.columns-width')
+            .filter((i) => i.attributes('aria-describedby'))
+        expect(described.map((i) => i.attributes('id'))).toEqual(['col-width-name'])
+    })
+
     it('sets a column width within its limits', async () => {
         const { w, prefs } = mountUi()
         await w.get('#col-width-eta').setValue('5000')

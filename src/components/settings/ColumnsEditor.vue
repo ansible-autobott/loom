@@ -67,6 +67,10 @@ function setWidth(index: number, e: Event) {
                     </td>
                     <td class="name-cell">
                         <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
+                        <!-- Here, not under the width: that cell is narrow and does not wrap. -->
+                        <span v-if="c.id === 'name'" id="col-width-hint-name" class="columns-hint">
+                            Name fills spare space; this is its narrowest width.
+                        </span>
                     </td>
                     <td class="width-cell">
                         <input
@@ -78,6 +82,7 @@ function setWidth(index: number, e: Event) {
                             step="1"
                             :value="c.width"
                             :aria-label="`${labelOf(c.id)} width in pixels`"
+                            :aria-describedby="c.id === 'name' ? 'col-width-hint-name' : undefined"
                             @change="setWidth(i, $event)"
                         />
                         <span class="columns-unit">px</span>
@@ -139,6 +144,14 @@ function setWidth(index: number, e: Event) {
 .name-cell {
     color: var(--app-text-primary);
     overflow-wrap: anywhere;
+}
+
+/* Under the label, in the secondary text of a settings row's description. */
+.columns-hint {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    color: var(--app-text-secondary);
 }
 
 .width-cell {
