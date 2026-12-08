@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { queryKeys } from '@/composables/queryKeys'
 import type { Session } from '@/lib/types'
 import SettingsView from '@/views/SettingsView.vue'
+import AboutSettings from '../AboutSettings.vue'
 import NetworkSettings from '../NetworkSettings.vue'
 import PeersSettings from '../PeersSettings.vue'
 import SpeedSettings from '../SpeedSettings.vue'
@@ -83,6 +84,10 @@ beforeEach(() => {
     })
 })
 
+afterEach(() => {
+    vi.unstubAllEnvs()
+})
+
 describe('settings', () => {
     it.each([
         {
@@ -135,6 +140,23 @@ describe('settings', () => {
     ])('gives the text fields of the $page page the settings text look', ({ component, ids }) => {
         const w = mountSection(component)
         for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
+    })
+
+    it('shows About as label/value rows under a plain heading', () => {
+        vi.stubEnv('VITE_APP_VERSION', '1.2.3')
+        const w = mountSection(AboutSettings)
+        expect(w.get('h2.set-section-title').text()).toBe('About')
+        expect(w.find('.page-head').exists()).toBe(false)
+        expect(w.find('.settings-card').exists()).toBe(false)
+        const rows = w
+            .findAll('.set-row')
+            .map((r) => [r.get('.set-row-title').text(), r.get('.set-val').text()])
+        expect(rows).toEqual([
+            ['Loom version', '1.2.3'],
+            ['Transmission version', '4.1.0'],
+            ['RPC version', '6.0.0'],
+            ['Config folder', '/cfg']
+        ])
     })
 
     it('saves the Speed section through session_set', async () => {
