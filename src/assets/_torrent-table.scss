@@ -1,6 +1,6 @@
-// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows. The rules
-// sit under .torrent-table .p-datatable so they outrank the theme's own, whatever order they load
-// in.
+// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows.
+// The rules sit under .torrent-table .p-datatable so they outrank the theme's own,
+// whatever order they load in.
 @use 'list-row' as lr;
 
 .torrent-table {
@@ -119,10 +119,11 @@
             // outer radius keeps the inside's 2px. The track's background runs under the border,
             // so no accent seam shows between frame and track, as one could where a separate
             // shadow and the track were each smoothed along the same curve. The track is solid,
-            // under the fill too, so a subpixel gap at the fill's end and the smoothed edge of its
-            // rounded left end show the frame's colour, not the accent. The fill's end is square,
-            // so no rounded corner of track shows beside it. These rules outrank ProgressBar's
-            // scoped gradient and radius.
+            // under the fill too, so a subpixel gap at the fill's end and the smoothed edges where
+            // the track's clip (overflow hidden, a 2px inner radius) rounds the fill, at its left
+            // end and, at 100%, at its right, show the frame's colour, not the accent. Below 100%
+            // the fill's right end is square, so no rounded corner of track shows beside it. These
+            // rules outrank ProgressBar's scoped gradient and radius.
             .torrent-progress-track {
                 --track: var(--app-on-selected);
                 box-sizing: content-box;
