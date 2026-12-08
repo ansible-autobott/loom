@@ -19,7 +19,7 @@ const emit = defineEmits<{ close: [] }>()
 const ui = useUiStore()
 const { isMobile } = useBreakpoints()
 
-const { startResize, onKey } = useResizableEdge({
+const { startResize, onKey, dragging } = useResizableEdge({
     side: 'left',
     min: DETAIL_WIDTH_MIN,
     max: DETAIL_WIDTH_MAX,
@@ -77,6 +77,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
         <!-- A narrow window draws the panel under its least width: the range still holds it. -->
         <div
             class="detail-resizer"
+            :class="{ dragging }"
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize details"
@@ -130,7 +131,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
 
     &:hover,
     &:focus-visible,
-    :global(.resizing) & {
+    &.dragging {
         box-shadow: inset 2px 0 0 var(--app-accent);
     }
 }

@@ -75,11 +75,13 @@ describe('AppRail', () => {
         const wrapper = mountRail()
         const ui = useUiStore()
 
-        wrapper
-            .find('[role="separator"]')
-            .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
-        // The drag is the page's: the shell draws the resize cursor everywhere while it lasts.
+        const handle = wrapper.find('[role="separator"]')
+        handle.element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
+        // The drag is the page's: the shell draws the resize cursor everywhere while it lasts. The
+        // accent line is the dragged handle's alone.
         expect(ui.resizing).toBe(true)
+        await wrapper.vm.$nextTick()
+        expect(handle.classes()).toContain('dragging')
 
         window.dispatchEvent(pointer('pointermove', { clientX: 300 }))
         expect(ui.railWidth).toBe(300)
@@ -88,6 +90,8 @@ describe('AppRail', () => {
         window.dispatchEvent(pointer('pointerup', { clientX: 300, buttons: 0 }))
         expect(localStorage.getItem('loom-rail-width')).toBe('300')
         expect(ui.resizing).toBe(false)
+        await wrapper.vm.$nextTick()
+        expect(handle.classes()).not.toContain('dragging')
 
         // The drag is over: later moves do nothing.
         window.dispatchEvent(pointer('pointermove', { clientX: 400 }))

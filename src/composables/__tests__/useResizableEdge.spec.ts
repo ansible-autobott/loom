@@ -74,6 +74,18 @@ describe('useResizableEdge', () => {
         expect(stored.value).toBe(380)
     })
 
+    // Its own handle lights up while dragged, not every handle of the page.
+    it('is dragging from the press to the release', () => {
+        const { edge } = leftEdge()
+        expect(edge.dragging.value).toBe(false)
+        edge.startResize(pointer('pointerdown', { clientX: 1000 }))
+        expect(edge.dragging.value).toBe(true)
+        window.dispatchEvent(pointer('pointermove', { clientX: 950 }))
+        expect(edge.dragging.value).toBe(true)
+        window.dispatchEvent(pointer('pointerup', { clientX: 950, buttons: 0 }))
+        expect(edge.dragging.value).toBe(false)
+    })
+
     it('saves nothing for a press that does not move the edge', () => {
         const { edge, saved, resizing } = leftEdge()
         edge.startResize(pointer('pointerdown', { clientX: 1000 }))

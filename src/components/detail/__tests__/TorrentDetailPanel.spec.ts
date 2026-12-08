@@ -126,15 +126,20 @@ describe('TorrentDetailPanel', () => {
         expect(handle.attributes('aria-valuenow')).toBe('318')
     })
 
-    it('widens on a drag of its edge to the left, the page in resize mode meanwhile', () => {
+    it('widens on a drag of its edge to the left, the page in resize mode meanwhile', async () => {
         const wrapper = mountPanel()
         const ui = useUiStore()
-        wrapper.find('[role="separator"]').element.dispatchEvent(pointer('pointerdown', 1400))
+        const handle = wrapper.find('[role="separator"]')
+        handle.element.dispatchEvent(pointer('pointerdown', 1400))
         expect(ui.resizing).toBe(true)
+        await nextTick()
+        expect(handle.classes()).toContain('dragging')
         window.dispatchEvent(pointer('pointermove', 1300))
         expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT + 100)
         window.dispatchEvent(pointer('pointerup', 1300, 0))
         expect(ui.resizing).toBe(false)
+        await nextTick()
+        expect(handle.classes()).not.toContain('dragging')
         expect(localStorage.getItem('loom-detail-width')).toBe(String(DETAIL_WIDTH_DEFAULT + 100))
     })
 

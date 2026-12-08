@@ -1,4 +1,4 @@
-import { onScopeDispose } from 'vue'
+import { onScopeDispose, readonly, ref } from 'vue'
 
 /** A box's resizable edge: where its width lives, its limits and the side the edge is on. */
 export interface ResizableEdge {
@@ -21,7 +21,8 @@ export interface ResizableEdge {
 
 /**
  * Drag and key handling for a resize handle (a `role="separator"` on a box's edge): bind
- * `startResize` to its pointerdown and `onKey` to its keydown. A drag sets the width a pixel at a
+ * `startResize` to its pointerdown and `onKey` to its keydown; `dragging` is on while this handle
+ * is dragged (`onResizing` tells the page). A drag sets the width a pixel at a
  * time and saves once, at its end; each key press is kept. A press or a drag that leaves the drawn
  * width as it was (a narrow window draws the box short of the width asked for) puts the stored
  * width back and saves nothing: a widening no one could see must not change the width chosen.
@@ -32,10 +33,12 @@ export function useResizableEdge(edge: ResizableEdge) {
     // Where a drag began: its pointer, the x, the width drawn and the width stored then. Only that
     // pointer's moves and release are the drag's. The edge moves from where it is drawn.
     let from: { pointer: number; x: number; width: number; kept: number } | null = null
+    const dragging = ref(false)
 
     function startResize(e: PointerEvent) {
         if (e.button !== 0) return
         from = { pointer: e.pointerId, x: e.clientX, width: edge.drawn(), kept: edge.stored() }
+        dragging.value = true
         edge.onResizing?.(true)
         window.addEventListener('pointermove', onMove)
         window.addEventListener('pointerup', onRelease)
@@ -78,6 +81,7 @@ export function useResizableEdge(edge: ResizableEdge) {
         const { width, kept } = from
         from = null
         stopListening()
+        dragging.value = false
         edge.onResizing?.(false)
         settle(width, kept)
     }
@@ -113,5 +117,5 @@ export function useResizableEdge(edge: ResizableEdge) {
         settle(drawn, kept)
     }
 
-    return { startResize, onKey }
+    return { startResize, onKey, dragging: readonly(dragging) }
 }
