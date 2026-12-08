@@ -250,6 +250,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     min-height: 0;
 }
 
+// The loading and error text sit on the background (.main-content), not the surface: the secondary
+// text there is 6.39:1 light, 8.18:1 dark; the danger text 4.69:1 light, 6.11:1 dark.
 .torrents-state {
     display: flex;
     flex: 1;
@@ -257,13 +259,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     justify-content: center;
     gap: 0.5rem;
     padding: 1rem;
-    color: var(--app-text-dim);
+    color: var(--app-text-secondary);
     text-align: center;
     font-size: 0.85rem;
 }
 
 .torrents-error {
-    color: var(--app-danger);
+    color: var(--app-danger-text);
 }
 
 .visually-hidden {
