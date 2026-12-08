@@ -23,8 +23,9 @@ export const RAIL_WIDTH_DEFAULT = 264
 export const RAIL_WIDTH_MIN = 200
 export const RAIL_WIDTH_MAX = 480
 export const RAIL_WIDTH_STEP = 16
-// The collapsed rail's width: --app-sidebar-collapsed-width in assets/main.scss.
-const RAIL_COLLAPSED_WIDTH = 60
+// The collapsed rail's width. The shell (App.vue) draws it through --app-sidebar-collapsed-width,
+// and the detail panel's cap counts it.
+export const RAIL_COLLAPSED_WIDTH = 60
 
 // The torrent detail panel's width in px, dragged by its left edge (TorrentDetailPanel) and kept
 // per device, as the rail's is.

@@ -113,6 +113,14 @@ describe('App', () => {
         expect(wrapper.find('#topbar-right .in-topbar').exists()).toBe(true)
     })
 
+    // The rail's widths come from the ui store, which places the detail panel by them too.
+    it('sets the rail widths the ui store draws on the shell', async () => {
+        const { wrapper } = await mountApp()
+        const style = (wrapper.find('.app-container').element as HTMLElement).style
+        expect(style.getPropertyValue('--app-sidebar-width')).toBe('264px')
+        expect(style.getPropertyValue('--app-sidebar-collapsed-width')).toBe('60px')
+    })
+
     it('toggles the rail from the brand block', async () => {
         const { wrapper } = await mountApp()
         expect(wrapper.find('.sidebar').classes()).not.toContain('collapsed')

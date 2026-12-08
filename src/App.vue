@@ -10,7 +10,7 @@ import UnsupportedVersion from '@/components/shell/UnsupportedVersion.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useConnection } from '@/composables/useConnection'
 import { useServerPolling } from '@/composables/useServerPolling'
-import { useUiStore } from '@/stores/ui'
+import { RAIL_COLLAPSED_WIDTH, useUiStore } from '@/stores/ui'
 
 // The shell only: top bar, rail and the routed view. Views fill the bar and the rail through the
 // teleport targets below, so the shell knows nothing of torrents.
@@ -56,7 +56,10 @@ watch(isMobile, (mobile) => {
         v-else
         class="app-container"
         :class="{ resizing: ui.resizing }"
-        :style="{ '--app-sidebar-width': `${ui.drawnRailWidth}px` }"
+        :style="{
+            '--app-sidebar-width': `${ui.drawnRailWidth}px`,
+            '--app-sidebar-collapsed-width': `${RAIL_COLLAPSED_WIDTH}px`
+        }"
     >
         <AppTopbar
             :collapsed="ui.railCollapsed"
