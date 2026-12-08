@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import license from 'rollup-plugin-license'
 import pkg from './package.json'
 import { pwaOptions } from './src/pwa.config'
+import { appVersion } from './src/app-version'
 import { loadPolicy, packageNotice, verdict } from './scripts/licenses.mjs'
 
 // THIRD_PARTY_LICENSES.txt in dist/: the notices of every package bundled into the build, which their licenses
@@ -71,7 +72,7 @@ const basic = user
 export default defineConfig(({ command }) => ({
     plugins: [vue(), VitePWA(pwaOptions), ...(command === 'build' ? [notices] : [])],
     define: {
-        'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version)
+        'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion(process.env, pkg.version))
     },
     resolve: {
         alias: {

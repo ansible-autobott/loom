@@ -180,6 +180,31 @@ verify: ## run all gates (CI, the release and make tag run it); runs every one a
 	$(call run-gates,$(VERIFY_TARGETS),verify)
 
 #==========================================================================================
+##@ Release
+#==========================================================================================
+# The tags release.yml publishes: v1.2.3, or v1.2.3-<suffix> for a pre-release.
+TAG_REGEX := ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$
+RELEASE_ZIP = loom-$(version).zip
+
+# The zip a Transmission user unzips into the folder TRANSMISSION_WEB_HOME points at, so it is flat: index.html at its
+# root, no dist/ folder. It holds the whole build (config.json.defaults and THIRD_PARTY_LICENSES.txt included) plus
+# LICENSE. The build gets the version without its v (LOOM_VERSION), which the About screen shows. The recipe fails when
+# the zip's layout is wrong, so a release never ships a zip that unzips into a subfolder.
+package: ## build and zip the release into loom-<version>.zip and its .sha256 (version=v1.2.3)
+	@echo "$(version)" | grep -Eq '$(TAG_REGEX)' || { echo "❌ version \"$(version)\" must look like v1.2.3 or v1.2.3-rc1: make package version=v1.2.3"; exit 1; }
+	@LOOM_VERSION=$(version:v%=%) npm run build
+	@rm -f loom-*.zip loom-*.zip.sha256
+	@cd dist && zip -qr -X ../$(RELEASE_ZIP) .
+	@zip -qj -X $(RELEASE_ZIP) LICENSE
+	@$(SHA256) $(RELEASE_ZIP) > $(RELEASE_ZIP).sha256
+	@entries=$$(unzip -Z1 $(RELEASE_ZIP)) && \
+	for want in index.html LICENSE THIRD_PARTY_LICENSES.txt config.json.defaults; do \
+		printf '%s\n' "$$entries" | grep -qx "$$want" || { echo "❌ $(RELEASE_ZIP) has no $$want at its root"; exit 1; }; \
+	done && \
+	if printf '%s\n' "$$entries" | grep -q '^dist/'; then echo "❌ $(RELEASE_ZIP) nests a dist/ folder"; exit 1; fi
+	@echo "✅ $(RELEASE_ZIP) and $(RELEASE_ZIP).sha256"
+
+#==========================================================================================
 ##@ Tools
 #==========================================================================================
 # fetch-release: download a release archive, check it against a pinned sha256, and install one binary from it.
@@ -244,6 +269,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions audit test-watch check verify tools hooks help
+.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions audit test-watch check verify package tools hooks help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
