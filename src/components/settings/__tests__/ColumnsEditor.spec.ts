@@ -201,10 +201,6 @@ describe('ColumnsEditor', () => {
         expect(w.findAll('[data-test^="col-down-"]')).toHaveLength(0)
         const handles = w.findAll('[data-test^="col-grip-"]')
         expect(handles).toHaveLength(ids().length)
-        const help = w.get('#col-order-help')
-        expect(help.text()).toBe(
-            'Drag a row by its handle, or focus the handle and press the up or down arrow key.'
-        )
         for (const h of handles) {
             expect(h.element.tagName).toBe('BUTTON')
             expect(h.attributes('type')).toBe('button')
@@ -318,6 +314,18 @@ describe('ColumnsEditor', () => {
 
         // A click of its own, once the drop is over, opens it.
         await openMenu(handle(before[0]))
+    })
+
+    // Shown to everyone, as a title would not be to a keyboard, and read with each handle.
+    it('shows how to reorder below the table', () => {
+        const { w } = mountEditor()
+        const help = w.get('#col-order-help')
+        expect(help.text()).toBe(
+            'Drag a row by its handle, or click the handle for Move up and Move down. With the handle focused, the up and down arrow keys move the row too.'
+        )
+        expect(help.classes()).not.toContain('sr-only')
+        expect(help.element.closest('.table-card')).toBeNull()
+        expect(help.element.previousElementSibling).toBe(w.get('.table-card').element)
     })
 
     it('announces politely', () => {

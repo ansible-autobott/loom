@@ -144,54 +144,57 @@ useDraggable(tbody, {
 </script>
 
 <template>
-    <div class="table-card">
-        <table class="columns-table" aria-label="Columns">
-            <thead>
-                <tr>
-                    <th class="grip-col"><span class="sr-only">Order</span></th>
-                    <th class="show-col">Show</th>
-                    <th>Column</th>
-                </tr>
-            </thead>
-            <tbody ref="tbody">
-                <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
-                    <td class="grip-cell">
-                        <button
-                            :ref="(el) => setHandle(c.id, el)"
-                            type="button"
-                            class="grip"
-                            :data-test="`col-grip-${c.id}`"
-                            :aria-label="`Move ${labelOf(c.id)}, position ${i + 1} of ${columns.length}`"
-                            aria-describedby="col-order-help"
-                            aria-haspopup="menu"
-                            :aria-expanded="expandedFor === c.id"
-                            @keydown="onHandleKey($event, i)"
-                            @click="onHandleClick($event, c.id)"
-                        >
-                            <i class="pi pi-bars" aria-hidden="true" />
-                        </button>
-                    </td>
-                    <td>
-                        <Checkbox
-                            :model-value="c.id === 'name' || c.enabled"
-                            binary
-                            :input-id="`col-enabled-${c.id}`"
-                            :disabled="c.id === 'name'"
-                            @update:model-value="patch(i, { enabled: $event })"
-                        />
-                    </td>
-                    <td class="name-cell">
-                        <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
-                        <span v-if="c.id === 'name'" class="columns-fill">
-                            <ToggleSwitch v-model="nameFills" input-id="col-name-fills" />
-                            <label for="col-name-fills">Name fills spare space</label>
-                        </span>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-        <p id="col-order-help" class="sr-only">
-            Drag a row by its handle, or focus the handle and press the up or down arrow key.
+    <div>
+        <div class="table-card">
+            <table class="columns-table" aria-label="Columns">
+                <thead>
+                    <tr>
+                        <th class="grip-col"><span class="sr-only">Order</span></th>
+                        <th class="show-col">Show</th>
+                        <th>Column</th>
+                    </tr>
+                </thead>
+                <tbody ref="tbody">
+                    <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
+                        <td class="grip-cell">
+                            <button
+                                :ref="(el) => setHandle(c.id, el)"
+                                type="button"
+                                class="grip"
+                                :data-test="`col-grip-${c.id}`"
+                                :aria-label="`Move ${labelOf(c.id)}, position ${i + 1} of ${columns.length}`"
+                                aria-describedby="col-order-help"
+                                aria-haspopup="menu"
+                                :aria-expanded="expandedFor === c.id"
+                                @keydown="onHandleKey($event, i)"
+                                @click="onHandleClick($event, c.id)"
+                            >
+                                <i class="pi pi-bars" aria-hidden="true" />
+                            </button>
+                        </td>
+                        <td>
+                            <Checkbox
+                                :model-value="c.id === 'name' || c.enabled"
+                                binary
+                                :input-id="`col-enabled-${c.id}`"
+                                :disabled="c.id === 'name'"
+                                @update:model-value="patch(i, { enabled: $event })"
+                            />
+                        </td>
+                        <td class="name-cell">
+                            <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
+                            <span v-if="c.id === 'name'" class="columns-fill">
+                                <ToggleSwitch v-model="nameFills" input-id="col-name-fills" />
+                                <label for="col-name-fills">Name fills spare space</label>
+                            </span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p id="col-order-help" class="columns-help">
+            Drag a row by its handle, or click the handle for Move up and Move down. With the handle
+            focused, the up and down arrow keys move the row too.
         </p>
         <p class="sr-only" aria-live="polite" data-test="col-order-live">{{ announcement }}</p>
         <Menu
@@ -247,6 +250,14 @@ useDraggable(tbody, {
     align-items: center;
     gap: 0.5rem;
     margin-top: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--app-text-secondary);
+}
+
+/* Under the card, in the same secondary text, for every user: a title would show to a pointer
+   only. */
+.columns-help {
+    margin: 0.5rem 0 0;
     font-size: 0.8rem;
     color: var(--app-text-secondary);
 }
