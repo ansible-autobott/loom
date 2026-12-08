@@ -93,10 +93,11 @@ const groupId = (group: string) => `${uid}-${group}`
     gap: 0.1rem;
 }
 
-/* Beside the page, it stays in view while the page scrolls. */
+/* Beside the page, it stays in view while the page scrolls, 2rem below the top bar as codex's: the
+   page's own top padding, which codex puts on its scroller and Loom on .settings-page. */
 .settings-sidebar-aside {
     position: sticky;
-    top: 0;
+    top: 2rem;
 }
 
 .nav-block {
