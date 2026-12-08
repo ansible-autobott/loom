@@ -106,7 +106,8 @@ const summary = computed(() =>
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
 // anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
-// track white. A selected row sets --track (assets/_torrent-table.scss).
+// track white. A selected row sets --track, frames the track and squares the fill's end
+// (assets/_torrent-table.scss).
 .torrent-progress-track {
     --track: var(--app-border);
     height: 4px;
