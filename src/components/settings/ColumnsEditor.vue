@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import Checkbox from 'primevue/checkbox'
 import ToggleSwitch from 'primevue/toggleswitch'
+import { moveItem } from '@/lib/arrays'
 import { COLUMNS } from '@/lib/columns'
 import type { ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
@@ -30,9 +31,7 @@ function patch(index: number, change: Partial<ColumnPref>) {
 function move(index: number, by: -1 | 1) {
     const to = index + by
     if (to < 0 || to >= columns.value.length) return
-    const next = [...columns.value]
-    ;[next[index], next[to]] = [next[to], next[index]]
-    write(next)
+    write(moveItem(columns.value, index, to))
 }
 </script>
 
