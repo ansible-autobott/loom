@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import Checkbox from 'primevue/checkbox'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { moveItem } from '@/lib/arrays'
@@ -8,7 +8,7 @@ import type { ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
 
 // The table's columns in display order. Every change writes the whole array, so the prefs store
-// validates and saves it as one value. The arrows move a column on touch and with a keyboard.
+// validates and saves it as one value. A row moves by its handle: the arrow keys move it one place.
 // Widths are not set here: the table sets them when a column edge is dragged.
 const prefsStore = usePrefsStore()
 const columns = computed(() => prefsStore.prefs.columns)
@@ -20,6 +20,16 @@ const nameFills = computed({
     set: (v: boolean) => prefsStore.set('nameFills', v)
 })
 
+// What the polite live region last said: where a moved column landed.
+const announcement = ref('')
+
+// The handles by column id, to give focus back to a moved one.
+const handles = new Map<string, HTMLButtonElement>()
+function setHandle(id: string, el: unknown) {
+    if (el instanceof HTMLButtonElement) handles.set(id, el)
+    else handles.delete(id)
+}
+
 function write(next: ColumnPref[]) {
     prefsStore.set('columns', next)
 }
@@ -28,10 +38,28 @@ function patch(index: number, change: Partial<ColumnPref>) {
     write(columns.value.map((c, i) => (i === index ? { ...c, ...change } : c)))
 }
 
-function move(index: number, by: -1 | 1) {
-    const to = index + by
-    if (to < 0 || to >= columns.value.length) return
-    write(moveItem(columns.value, index, to))
+// Moves the column at from to index to, and says where it landed. A move in place or out of the
+// list writes and says nothing. Returns the id of the moved column, or undefined.
+function move(from: number, to: number): string | undefined {
+    const n = columns.value.length
+    if (from === to || from < 0 || from >= n || to < 0 || to >= n) return undefined
+    const id = columns.value[from].id
+    write(moveItem(columns.value, from, to))
+    announcement.value = `${labelOf(id)} moved to position ${to + 1} of ${n}.`
+    return id
+}
+
+const STEP: Partial<Record<string, -1 | 1>> = { ArrowUp: -1, ArrowDown: 1 }
+
+async function onHandleKey(event: KeyboardEvent, index: number) {
+    const by = STEP[event.key]
+    if (by === undefined) return
+    event.preventDefault()
+    const id = move(index, index + by)
+    if (id === undefined) return
+    // Vue moves the row's node, which drops the focus.
+    await nextTick()
+    handles.get(id)?.focus()
 }
 </script>
 
@@ -40,13 +68,26 @@ function move(index: number, by: -1 | 1) {
         <table class="columns-table" aria-label="Columns">
             <thead>
                 <tr>
+                    <th class="grip-col"><span class="sr-only">Order</span></th>
                     <th class="show-col">Show</th>
                     <th>Column</th>
-                    <th class="order-col"><span class="sr-only">Order</span></th>
                 </tr>
             </thead>
             <tbody>
                 <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
+                    <td class="grip-cell">
+                        <button
+                            :ref="(el) => setHandle(c.id, el)"
+                            type="button"
+                            class="grip"
+                            :data-test="`col-grip-${c.id}`"
+                            :aria-label="`Move ${labelOf(c.id)}, position ${i + 1} of ${columns.length}`"
+                            aria-describedby="col-order-help"
+                            @keydown="onHandleKey($event, i)"
+                        >
+                            <i class="pi pi-bars" aria-hidden="true" />
+                        </button>
+                    </td>
                     <td>
                         <Checkbox
                             :model-value="c.id === 'name' || c.enabled"
@@ -63,31 +104,13 @@ function move(index: number, by: -1 | 1) {
                             <label for="col-name-fills">Name fills spare space</label>
                         </span>
                     </td>
-                    <td class="order-cell">
-                        <button
-                            type="button"
-                            class="row-act"
-                            :data-test="`col-up-${c.id}`"
-                            :disabled="i === 0"
-                            :aria-label="`Move ${labelOf(c.id)} up`"
-                            @click="move(i, -1)"
-                        >
-                            <i class="pi pi-arrow-up" aria-hidden="true" />
-                        </button>
-                        <button
-                            type="button"
-                            class="row-act"
-                            :data-test="`col-down-${c.id}`"
-                            :disabled="i === columns.length - 1"
-                            :aria-label="`Move ${labelOf(c.id)} down`"
-                            @click="move(i, 1)"
-                        >
-                            <i class="pi pi-arrow-down" aria-hidden="true" />
-                        </button>
-                    </td>
                 </tr>
             </tbody>
         </table>
+        <p id="col-order-help" class="sr-only">
+            Drag a row by its handle, or focus the handle and press the up or down arrow key.
+        </p>
+        <p class="sr-only" aria-live="polite" data-test="col-order-live">{{ announcement }}</p>
     </div>
 </template>
 
@@ -105,13 +128,19 @@ function move(index: number, by: -1 | 1) {
     .show-col {
         width: 4rem;
     }
-    .order-col {
-        width: 4.5rem;
-    }
 }
 
 .columns-row {
     @include table.row;
+}
+
+.grip-cell {
+    @include table.grip-cell;
+}
+
+.grip {
+    @include table.row-act;
+    cursor: grab;
 }
 
 .name-cell {
@@ -127,21 +156,6 @@ function move(index: number, by: -1 | 1) {
     margin-top: 0.3rem;
     font-size: 0.8rem;
     color: var(--app-text-secondary);
-}
-
-.order-cell {
-    text-align: right;
-    white-space: nowrap;
-}
-
-.row-act {
-    @include table.row-act;
-
-    &:disabled {
-        opacity: 0.4;
-        cursor: default;
-        pointer-events: none;
-    }
 }
 
 .sr-only {

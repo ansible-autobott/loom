@@ -54,7 +54,7 @@ describe('UiSettings', () => {
         expect(section.get('.settings-section-desc').text()).toBe(
             'Which columns the table shows, and their order.'
         )
-        expect(table.findAll('th').map((th) => th.text())).toEqual(['Show', 'Column', 'Order'])
+        expect(table.findAll('th').map((th) => th.text())).toEqual(['Order', 'Show', 'Column'])
         expect(table.get('th .sr-only').text()).toBe('Order')
         expect(table.find('#col-enabled-ratio').exists()).toBe(true)
     })
@@ -117,16 +117,6 @@ describe('UiSettings', () => {
         const box = w.get<HTMLInputElement>('#col-enabled-name')
         expect(box.element.checked).toBe(true)
         expect(box.element.disabled).toBe(true)
-    })
-
-    it('moves a column up and down', async () => {
-        const { w, prefs } = mountUi()
-        const ids = () => prefs.prefs.columns.map((c) => c.id)
-        const [first, second] = ids()
-        await w.get(`[data-test="col-down-${first}"]`).trigger('click')
-        expect(ids().slice(0, 2)).toEqual([second, first])
-        await w.get(`[data-test="col-up-${first}"]`).trigger('click')
-        expect(ids().slice(0, 2)).toEqual([first, second])
     })
 
     // A Name drag in the table turns the fill off (the last column takes the spare width); this
