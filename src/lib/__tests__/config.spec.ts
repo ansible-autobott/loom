@@ -118,6 +118,14 @@ describe('sanitizePrefs', () => {
         const fromFile = parseConfigFile({ COLUMNS: [{ label: 'Ratio', width: 2 }] })
         expect(fromFile.columns![0].width).toBe(40)
     })
+
+    // A Name drag turns the fill off; without the key a reload would turn it back on.
+    it('keeps a boolean nameFills and drops any other value', () => {
+        expect(sanitizePrefs({ nameFills: false })).toEqual({ nameFills: false })
+        expect(sanitizePrefs({ nameFills: true })).toEqual({ nameFills: true })
+        expect(sanitizePrefs({ nameFills: 'no' })).toEqual({})
+        expect(sanitizePrefs({ wrapHeader: true })).not.toHaveProperty('nameFills')
+    })
 })
 
 describe('BUILTIN_DEFAULTS', () => {
@@ -128,6 +136,10 @@ describe('BUILTIN_DEFAULTS', () => {
         expect(c.slice(0, 2).map((x) => x.width)).toEqual([150, 300])
         expect(BUILTIN_DEFAULTS.sortColumn).toBe('progress')
         expect(BUILTIN_DEFAULTS.sortDirection).toBe('desc')
+    })
+
+    it('lets Name fill the spare width', () => {
+        expect(BUILTIN_DEFAULTS.nameFills).toBe(true)
     })
 
     // 1250 px fit a 1536 px window (1920 at 125%) beside the rail; Name takes any spare width.
