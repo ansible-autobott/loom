@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { updatePrimaryPalette } from '@primeuix/themes'
 import {
     THEMES,
@@ -105,10 +105,13 @@ function themeState() {
         applyTheme()
     }
 
-    // In auto, the OS can flip brightness while the app is open.
-    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    // In auto, the OS can flip brightness while the app is open. The listener goes with the store.
+    const osScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const onOsSchemeChange = () => {
         if (mode.value === 'auto') applyMode()
-    })
+    }
+    osScheme?.addEventListener?.('change', onOsSchemeChange)
+    onScopeDispose(() => osScheme?.removeEventListener?.('change', onOsSchemeChange))
 
     applyMode()
     applyTheme()
@@ -133,9 +136,12 @@ function loadWidth(key: string, limits: WidthLimits): number {
 const drawnWidth = (stored: number, room: number, { min, max }: WidthLimits) =>
     Math.max(min, Math.min(stored, max, Math.floor(room)))
 
+// The window's width, followed while the store lives.
 function windowWidth() {
     const width = ref(window.innerWidth)
-    window.addEventListener('resize', () => (width.value = window.innerWidth))
+    const onResize = () => (width.value = window.innerWidth)
+    window.addEventListener('resize', onResize)
+    onScopeDispose(() => window.removeEventListener('resize', onResize))
     return width
 }
 

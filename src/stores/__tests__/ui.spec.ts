@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { primaryPalettes } from '@/theme'
 import {
@@ -33,7 +33,45 @@ beforeEach(() => {
     setActivePinia(createPinia())
 })
 
+// The store's window listeners go with it, so they do not pile up from one test to the next.
+afterEach(() => {
+    useUiStore().$dispose()
+})
+
 describe('useUiStore', () => {
+    it('removes its window resize listener when disposed', () => {
+        const add = vi.spyOn(window, 'addEventListener')
+        const remove = vi.spyOn(window, 'removeEventListener')
+        onTestFinished(() => {
+            add.mockRestore()
+            remove.mockRestore()
+        })
+        const ui = useUiStore()
+        const added = add.mock.calls.find(([type]) => type === 'resize')
+        expect(added).toBeDefined()
+
+        ui.$dispose()
+        expect(remove).toHaveBeenCalledWith('resize', added![1])
+    })
+
+    it('removes its OS colour-scheme listener when disposed', () => {
+        const query = {
+            matches: false,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn()
+        }
+        const matchMedia = vi
+            .spyOn(window, 'matchMedia')
+            .mockImplementation(() => query as unknown as MediaQueryList)
+        onTestFinished(() => matchMedia.mockRestore())
+        const ui = useUiStore()
+        expect(query.addEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+        const handler = query.addEventListener.mock.calls[0][1]
+
+        ui.$dispose()
+        expect(query.removeEventListener).toHaveBeenCalledWith('change', handler)
+    })
+
     it('clamps and persists the rail width', () => {
         const ui = useUiStore()
         expect(ui.railWidth).toBe(RAIL_WIDTH_DEFAULT)
