@@ -214,6 +214,59 @@ describe('TorrentTable', () => {
         })
     })
 
+    describe('a new table for new widths', () => {
+        const scroller = (wrapper: Wrapper) =>
+            wrapper.get<HTMLElement>('.p-virtualscroller').element
+        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+        const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
+
+        function resizeEta(wrapper: Wrapper) {
+            const th = wrapper.get('thead th[data-column="eta"]').element
+            Object.defineProperty(th, 'offsetWidth', { value: 150 })
+            wrapper
+                .findComponent(DataTable)
+                .vm.$emit('column-resize-end', { element: th, delta: 50 })
+        }
+
+        function moveName(wrapper: Wrapper) {
+            wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
+                originalEvent: new Event('drop'),
+                dragIndex: 0,
+                dropIndex: 2
+            })
+        }
+
+        // The old one would keep the widths PrimeVue drew during the drag.
+        it('mounts a new table drawn at the stored widths after a resize', async () => {
+            const wrapper = await mountTable()
+            const before = wrapper.findComponent(DataTable).vm
+            resizeEta(wrapper)
+            await flushPromises()
+            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(
+                wrapper.get<HTMLElement>('thead th[data-column="eta"]').element.style.width
+            ).toBe('150px')
+        })
+
+        it.each([
+            ['resize', resizeEta],
+            ['reorder', moveName]
+        ])('keeps the scroll position over a %s', async (_, change) => {
+            const wrapper = await mountTable(many)
+            const old = scroller(wrapper)
+            old.scrollTop = 320
+            old.scrollLeft = 150
+
+            change(wrapper)
+            await flushPromises()
+            await nextFrame()
+
+            const now = scroller(wrapper)
+            expect(now).not.toBe(old)
+            expect([now.scrollTop, now.scrollLeft]).toEqual([320, 150])
+        })
+    })
+
     // The stored widths are the narrowest each column is drawn; Name takes the spare width.
     it('fills its box, scrolling sideways below the stored widths', async () => {
         const wrapper = await mountTable()

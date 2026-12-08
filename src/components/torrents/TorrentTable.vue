@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, toRaw, watch } from 'vue'
+import { computed, nextTick, ref, toRaw, watch } from 'vue'
 import DataTable, {
     type DataTableColumnReorderEvent,
     type DataTableColumnResizeEndEvent,
@@ -54,10 +54,37 @@ const tableStyle = computed(() => ({
 const columnStyle = (col: { id: ColumnId; width: number }) =>
     col.id === 'name' ? undefined : { width: `${col.width}px` }
 
-// After a drag the DataTable keeps a column order of its own, which would outrank a later change
-// of the prefs order: a new order (or layout) mounts a new table.
+// A new order, new widths or a new layout mount a new table. After a drag the DataTable keeps a
+// column order of its own, which would outrank a later change of the prefs order. After a resize
+// it keeps the widths it drew during the drag (inline on the table, and in a style element of its
+// own), which would outrank the stored ones; both go with the old table.
 const tableKey = computed(() =>
-    isMobile.value ? 'stacked' : columns.value.map((c) => c.id).join(',')
+    isMobile.value ? 'stacked' : columns.value.map((c) => `${c.id}:${c.width}`).join(',')
+)
+
+const root = ref<HTMLElement>()
+const scroller = () => root.value?.querySelector<HTMLElement>('.p-virtualscroller')
+
+// A new table starts at the top left. The old one's scroll position is read before it goes (a
+// `pre` watcher runs before the render), and set on the new one once it has drawn and sized its
+// scroller, a frame later. Between the layouts the rows differ in height, so there is no position
+// to keep.
+watch(
+    tableKey,
+    async (key, old) => {
+        if (key === 'stacked' || old === 'stacked') return
+        const before = scroller()
+        if (!before) return
+        const { scrollTop, scrollLeft } = before
+        await nextTick()
+        requestAnimationFrame(() => {
+            const after = scroller()
+            if (!after) return
+            after.scrollTop = scrollTop
+            after.scrollLeft = scrollLeft
+        })
+    },
+    { flush: 'pre' }
 )
 
 // Sorted here, and `lazy` keeps the DataTable from sorting again with rules of its own.
@@ -176,6 +203,7 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
     <div
+        ref="root"
         class="torrent-table"
         :class="{ 'wrap-header': prefs.wrapHeader, stacked: isMobile }"
         @keydown="onKeydown"
