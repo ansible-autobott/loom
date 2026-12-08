@@ -132,11 +132,8 @@ describe('TorrentsView', () => {
         mocks.setSession.mockResolvedValue(undefined)
         mocks.sessionGeneration.mockReturnValue(0)
     })
-    afterEach(async () => {
+    afterEach(() => {
         mounted.splice(0).forEach((w) => w.unmount())
-        // An unmounted PrimeVue tooltip removes itself on a 0ms timer; run it while jsdom is
-        // still up, or it fires after the file's teardown and finds no document (LOOM-52).
-        await new Promise((resolve) => setTimeout(resolve, 0))
         document.body.innerHTML = ''
         vi.restoreAllMocks()
     })
