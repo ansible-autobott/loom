@@ -89,9 +89,15 @@ async function openDetail(id: TorrentId, via: 'keyboard' | 'pointer') {
     panel.value?.focusHeading()
 }
 
+// Focus in the panel goes back to the list on close, and so does focus the panel took with it: a
+// phone's sheet has slid out, its focused element gone, before it reports its close.
 function closeDetail() {
-    const inPanel = document.activeElement?.closest('.detail-panel') != null
-    if (inPanel && listFocus instanceof HTMLElement && listFocus.isConnected) listFocus.focus()
+    const active = document.activeElement
+    const inPanel = active?.closest('.detail-panel') != null
+    const lost = active === null || active === document.body
+    if ((inPanel || lost) && listFocus instanceof HTMLElement && listFocus.isConnected) {
+        listFocus.focus()
+    }
     detailId.value = null
 }
 

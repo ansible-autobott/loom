@@ -76,7 +76,9 @@ const Host = defineComponent({
 
 const mounted: VueWrapper[] = []
 
-async function mountView() {
+// The phone's sheet moves focus as it slides in and reports its close once it has slid out: a test
+// of that runs the transitions, which are stubbed otherwise.
+async function mountView({ transitions = false } = {}) {
     const router = createAppRouter()
     await router.push('/')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -84,7 +86,7 @@ async function mountView() {
         attachTo: document.body,
         global: {
             // The table needs a laid-out box; its own spec covers it. Here only its input matters.
-            stubs: { TorrentTable: true },
+            stubs: { TorrentTable: true, ...(transitions ? { transition: false } : {}) },
             plugins: [
                 createPinia(),
                 PrimeVue,
@@ -467,6 +469,24 @@ describe('TorrentsView', () => {
             await openPanel(wrapper, 2, 'pointer')
             expect(wrapper.find('aside[aria-label="Torrent details"]').exists()).toBe(false)
             expect(document.querySelector('.p-drawer[aria-label="Torrent details"]')).not.toBeNull()
+        })
+
+        // The sheet focuses its close button as it slides in, and is gone, focus with it, by the
+        // time it reports its close.
+        it('takes focus to the sheet heading on a phone and gives it back on close', async () => {
+            viewport.mobile = true
+            const wrapper = await mountView({ transitions: true })
+            const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+            row.tabIndex = 0
+            row.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
+            expect(document.activeElement).toBe(sheet.querySelector('h2'))
+
+            sheet.querySelector<HTMLElement>('.p-drawer-close-button')!.click()
+            await vi.waitFor(() => expect(panelId(wrapper)).toBeNull())
+            expect(document.activeElement).toBe(row)
         })
     })
 })
