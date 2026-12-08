@@ -81,7 +81,7 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
 
     .pi {
         font-size: 0.6rem;
-        color: var(--app-text-dim);
+        color: var(--app-dim-text);
     }
 }
 </style>

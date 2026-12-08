@@ -34,7 +34,8 @@
 
     .p-datatable .p-datatable-thead > tr > th {
         background: var(--app-surface);
-        color: var(--app-text-dim);
+        // Small text, so in the text tokens made for it (main.scss), the sorted header's too.
+        color: var(--app-dim-text);
         border: 0 solid var(--app-border);
         border-bottom-width: 1px;
         padding: 0.55rem 0.6rem;
@@ -50,7 +51,7 @@
         }
 
         &.p-datatable-column-sorted {
-            color: var(--app-accent);
+            color: var(--app-accent-text);
         }
 
         .p-datatable-sort-icon {
@@ -193,7 +194,9 @@
         padding: 0.1rem 0.45rem;
         border-radius: 999px;
         background: var(--app-accent-soft);
-        color: var(--app-accent);
+        // The accent's hover, as the accent itself falls under 4.5:1 on its soft fill in some themes:
+        // 4.63-7.54:1 light, 5.07-6.67:1 dark, on a plain or a hovered row.
+        color: var(--app-accent-hover);
         font-size: 0.68rem;
         line-height: 1.2;
         white-space: nowrap;
@@ -201,6 +204,6 @@
 
     .cell-private .pi {
         font-size: 0.75rem;
-        color: var(--app-text-dim);
+        color: var(--app-dim-text);
     }
 }

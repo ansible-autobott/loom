@@ -52,9 +52,11 @@
     --app-success-soft: rgba(36, 130, 58, 0.12);
     --app-fav: #b5722e;
     --app-fav-soft: rgba(181, 114, 46, 0.14);
-    // Small text in a tone (a torrent's status): the tones darkened where they fall under 4.5:1 on
-    // the surface or the raised surface. Aliases resolved on <html>, so every theme follows: the
-    // accent's text is its hover, 5.31-9.04:1. Seeding's text keeps --app-success.
+    // Small text in a tone (a torrent's status, the torrent table's column headers, the sorted one in
+    // the accent) and the rows' small icons: the tones darkened where they fall under 4.5:1 on the
+    // surface or the raised surface. Aliases resolved on <html>, so every theme follows: the
+    // accent's text is its hover, 5.31-9.04:1; the dim text is 4.88:1 on white, 4.62:1 on the
+    // raised surface. Seeding's text keeps --app-success.
     --app-accent-text: var(--app-accent-hover);
     --app-danger-text: var(--app-danger);
     --app-fav-text: #9d6328;
@@ -111,7 +113,8 @@
     --app-fav: #e0a56a;
     --app-fav-soft: rgba(224, 165, 106, 0.16);
     // Small text in a tone, lightened where the tone falls under 4.5:1 on the surfaces; the
-    // accent itself reads (Rose's lowest, 4.92:1 on the raised surface).
+    // accent itself reads (Rose's lowest, 4.92:1 on the raised surface). The dim text is 5.43:1 on
+    // the surface, 4.67:1 on the raised surface.
     --app-accent-text: var(--app-accent);
     --app-danger-text: #e67971;
     --app-fav-text: var(--app-fav);
