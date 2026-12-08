@@ -17,7 +17,9 @@ const routes: RouteRecordRaw[] = [
     {
         path: '/settings/:section',
         name: 'settings',
-        component: () => import('@/views/SettingsView.vue')
+        component: () => import('@/views/SettingsView.vue'),
+        // Settings draws its own sidebar; on a phone the sidebar fills the sheet.
+        meta: { railless: true, sheetTitle: 'Settings' }
     },
     { path: '/:pathMatch(.*)*', redirect: '/' }
 ]

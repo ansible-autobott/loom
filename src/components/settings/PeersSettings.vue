@@ -57,7 +57,7 @@ async function update() {
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <SettingsPageHeader
             title="Peers"
             subtitle="Who Transmission connects to."

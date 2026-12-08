@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
@@ -281,26 +281,70 @@ describe('settings', () => {
     })
 
     it('redirects an unknown section to speed', async () => {
-        const router = createRouter({
-            history: createMemoryHistory(),
-            routes: [{ path: '/settings/:section', component: SettingsView }]
-        })
-        await router.push('/settings/nonsense')
-        qc = new QueryClient()
-        qc.setQueryData(queryKeys.session, session)
-        mount(SettingsView, {
-            global: {
-                plugins: [
-                    PrimeVue,
-                    ToastService,
-                    createPinia(),
-                    router,
-                    [VueQueryPlugin, { queryClient: qc }]
-                ],
-                stubs: { Teleport: true }
-            }
-        })
-        await flushPromises()
+        const { router } = await mountView('/settings/nonsense')
         expect(router.currentRoute.value.path).toBe('/settings/speed')
     })
+
+    it('titles the page and puts the sidebar beside it on a desktop', async () => {
+        const { wrapper } = await mountView('/settings/peers')
+        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
+        const aside = wrapper.get('.settings-layout > .settings-sidebar-aside')
+        expect(aside.get('[aria-current="page"]').text()).toBe('Peers')
+        expect(wrapper.get('.settings-panel .page-head h2').text()).toBe('Peers')
+        expect(wrapper.find('.settings-sidebar-drawer').exists()).toBe(false)
+    })
+
+    it("puts the sidebar in the phone's drawer (#rail) and none beside the page", async () => {
+        const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+            (query: string) =>
+                ({
+                    matches: query.includes('max-width'),
+                    media: query,
+                    addEventListener: () => {},
+                    removeEventListener: () => {}
+                }) as unknown as MediaQueryList
+        )
+        onTestFinished(() => matchMedia.mockRestore())
+        // The shell's teleport target, as App.vue draws it.
+        const rail = document.createElement('div')
+        rail.id = 'rail'
+        document.body.appendChild(rail)
+        onTestFinished(() => rail.remove())
+
+        const { wrapper } = await mountView('/settings/network', { attachTo: document.body })
+        onTestFinished(() => wrapper.unmount())
+        expect(wrapper.find('.settings-sidebar-aside').exists()).toBe(false)
+        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
+        const drawer = rail.querySelector('.settings-sidebar-drawer')
+        expect(drawer).not.toBeNull()
+        expect(drawer!.querySelector('[aria-current="page"]')?.textContent).toBe('Network')
+    })
 })
+
+// The whole view under a router: the sidebar links back to the torrents (/), so that route exists.
+async function mountView(path: string, options: { attachTo?: HTMLElement } = {}) {
+    const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+            { path: '/', component: { render: () => null } },
+            { path: '/settings/:section', component: SettingsView }
+        ]
+    })
+    await router.push(path)
+    qc = new QueryClient()
+    qc.setQueryData(queryKeys.session, session)
+    const wrapper = mount(SettingsView, {
+        ...options,
+        global: {
+            plugins: [
+                PrimeVue,
+                ToastService,
+                createPinia(),
+                router,
+                [VueQueryPlugin, { queryClient: qc }]
+            ]
+        }
+    })
+    await flushPromises()
+    return { wrapper, router }
+}

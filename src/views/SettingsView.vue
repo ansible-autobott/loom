@@ -4,16 +4,21 @@ import { useRoute, useRouter } from 'vue-router'
 import AboutSettings from '@/components/settings/AboutSettings.vue'
 import NetworkSettings from '@/components/settings/NetworkSettings.vue'
 import PeersSettings from '@/components/settings/PeersSettings.vue'
-import SettingsRail from '@/components/settings/SettingsRail.vue'
+import SettingsSidebar from '@/components/settings/SettingsSidebar.vue'
 import SpeedSettings from '@/components/settings/SpeedSettings.vue'
 import TorrentsSettings from '@/components/settings/TorrentsSettings.vue'
 import UiSettings from '@/components/settings/UiSettings.vue'
+import { useBreakpoints } from '@/composables/useBreakpoints'
 import { isSettingsSection, type SettingsSection } from '@/lib/sessionForm'
 
-// The settings page: the section is the route's. Each section keeps its own draft, so leaving a
-// section discards what was not saved.
+// The settings page, in codex's shell: a centered column with the page title, then the sidebar
+// beside the open section. The route is railless (router/index.ts), so no app rail sits beside it;
+// on a phone the sidebar is not beside the page but in the sheet the top bar's hamburger opens
+// (App.vue moves #rail there). The section is the route's. Each section keeps its own draft, so
+// leaving a section discards what was not saved.
 const route = useRoute()
 const router = useRouter()
+const { isMobile } = useBreakpoints()
 
 const section = computed<SettingsSection | null>(() =>
     isSettingsSection(route.params.section) ? route.params.section : null
@@ -25,22 +30,76 @@ watchEffect(() => {
 </script>
 
 <template>
-    <Teleport to="#rail" defer>
-        <SettingsRail />
-    </Teleport>
     <div class="settings-view">
-        <SpeedSettings v-if="section === 'speed'" />
-        <PeersSettings v-else-if="section === 'peers'" />
-        <NetworkSettings v-else-if="section === 'network'" />
-        <TorrentsSettings v-else-if="section === 'torrents'" />
-        <UiSettings v-else-if="section === 'ui'" />
-        <AboutSettings v-else-if="section === 'about'" />
+        <div class="settings-page">
+            <header class="settings-head">
+                <h1>Settings</h1>
+            </header>
+
+            <div class="settings-layout">
+                <SettingsSidebar v-if="!isMobile" variant="aside" />
+                <div class="settings-panel">
+                    <SpeedSettings v-if="section === 'speed'" />
+                    <PeersSettings v-else-if="section === 'peers'" />
+                    <NetworkSettings v-else-if="section === 'network'" />
+                    <TorrentsSettings v-else-if="section === 'torrents'" />
+                    <UiSettings v-else-if="section === 'ui'" />
+                    <AboutSettings v-else-if="section === 'about'" />
+                </div>
+            </div>
+        </div>
+        <Teleport v-if="isMobile" to="#rail" defer>
+            <SettingsSidebar variant="drawer" />
+        </Teleport>
     </div>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/assets/breakpoints' as bp;
+
 .settings-view {
     height: 100%;
     overflow-y: auto;
+}
+
+/* One centered column holding the page title, then a sidebar / page split, as codex's
+   SettingsShell. The inset is codex's content inset, inside the scroller; content-box keeps codex's
+   66rem for the column itself. */
+.settings-page {
+    box-sizing: content-box;
+    max-width: 66rem;
+    margin: 0 auto;
+    padding: 2rem;
+}
+
+.settings-head {
+    padding: 0.25rem 0 1rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--app-border);
+
+    h1 {
+        font-size: 1.5rem;
+    }
+}
+
+.settings-layout {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+}
+
+.settings-panel {
+    min-width: 0;
+}
+
+@media (max-width: bp.$mobile-max) {
+    .settings-page {
+        padding: 1rem;
+    }
+
+    .settings-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 </style>

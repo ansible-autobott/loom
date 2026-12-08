@@ -1,11 +1,3 @@
-// Shared by the settings pages: a bounded column.
-.settings-pane {
-    display: flex;
-    flex-direction: column;
-    max-width: 44rem;
-    padding: 1rem 1.25rem 2rem;
-}
-
 // The number fields are native inputs (PrimeVue's InputText is string-typed) in PrimeVue's look.
 // The class keeps this rule above PrimeVue's .p-inputtext:enabled:hover and :focus borders.
 input.p-inputtext[aria-invalid='true'] {

@@ -51,7 +51,7 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <SettingsPageHeader
             title="Torrents"
             subtitle="Folders, queues and scripts for new torrents."

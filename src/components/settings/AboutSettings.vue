@@ -8,7 +8,7 @@ const loomVersion = import.meta.env.VITE_APP_VERSION
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <h2 class="set-section-title">About</h2>
         <div class="set-row">
             <span class="set-row-title">Loom version</span>

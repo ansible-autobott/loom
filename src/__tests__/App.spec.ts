@@ -312,6 +312,31 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
     })
 
+    it('draws Settings with no rail, the brand link and no rail toggle', async () => {
+        const { wrapper } = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
+        useUiStore().toggleRail()
+        await nextTick()
+
+        const sidebar = wrapper.find('.sidebar')
+        expect(sidebar.isVisible()).toBe(false)
+        expect(sidebar.find('#rail').exists()).toBe(true)
+        expect(wrapper.find('.topbar-brand-link').exists()).toBe(true)
+        expect(wrapper.find('.rail-toggle').exists()).toBe(false)
+        expect(wrapper.find('.settings-sidebar-aside').exists()).toBe(true)
+    })
+
+    it('puts the settings sidebar in a sheet titled Settings on a phone', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
+        await flushPromises()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
+        expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+    })
+
     it('uses hash history', async () => {
         const router = createAppRouter()
         expect(router.resolve('/settings/speed').href).toContain('#/settings/speed')

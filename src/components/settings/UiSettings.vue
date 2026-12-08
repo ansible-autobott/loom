@@ -77,7 +77,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <SettingsPageHeader
             title="User interface"
             subtitle="Stored in this browser. Changes apply at once."

@@ -60,7 +60,7 @@ async function runTest() {
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <SettingsPageHeader
             title="Network"
             subtitle="How peers reach this daemon."

@@ -74,7 +74,7 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
 </script>
 
 <template>
-    <div class="settings-pane">
+    <div>
         <SettingsPageHeader
             title="Speed"
             subtitle="Bandwidth limits for the Transmission daemon."
