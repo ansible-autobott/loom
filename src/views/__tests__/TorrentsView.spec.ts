@@ -468,15 +468,14 @@ describe('TorrentsView', () => {
         // to it, the selection too, as it does a dialog's.
         it('leaves Escape from inside a sheet to the sheet', async () => {
             viewport.mobile = true
-            const wrapper = await mountView()
+            const wrapper = await mountView({ transitions: true })
             const listView = useListViewStore()
             listView.select([2])
             await openPanel(wrapper, 2, 'pointer')
             const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
 
-            keydown(sheet.querySelector('h2')!, 'Escape')
-            await flushPromises()
-            expect(panelId(wrapper)).toBe(2)
+            keydown(sheet.querySelector('h2')!, 'Escape', { code: 'Escape' })
+            await vi.waitFor(() => expect(panelId(wrapper)).toBeNull())
             expect(listView.selection.size).toBe(1)
         })
 
