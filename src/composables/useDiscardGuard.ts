@@ -39,7 +39,7 @@ export interface DiscardGuardOptions {
 // Settles the question the dialog shows now, if any. There is one confirm dialog (App.vue's) for
 // every guard, and a new question replaces the one it shows without settling it: a second guarded
 // navigation while it asks (Back, say) would leave the first hanging. So asking again settles the
-// open question first (LOOM-69).
+// open question first (LOOM-69), and so does a navigation that lands while it asks (LOOM-92).
 // A guard's question settles as true, not as kept: vue-router has a newer navigation pending, so
 // it cancels this one at its next check and the navigation never completes. A guard's false would
 // abort it instead, and an aborted Back or Forward has vue-router move the browser's history back,
@@ -50,7 +50,7 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
     const confirm = useConfirm()
 
     // Asks `prompt`; resolves true when the person discards (or a newer question takes the dialog
-    // over), false when they keep the changes.
+    // over, or a navigation lands), false when they keep the changes.
     function ask(prompt: DiscardPrompt): Promise<boolean> {
         settleOpen?.()
         return new Promise((resolve) => {
@@ -79,18 +79,25 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
 
     const guard = () => !dirty() || ask(options.prompt)
     onBeforeRouteLeave(guard)
+    // A move onto the address already shown (a Forward that undoes a Back, say) leaves nothing, so
+    // it does not ask (LOOM-92).
     const onUpdate = options.onUpdate
-    if (typeof onUpdate === 'function')
-        onBeforeRouteUpdate((to, from) => !onUpdate(to, from) || guard())
-    else if (onUpdate) onBeforeRouteUpdate(guard)
+    if (onUpdate)
+        onBeforeRouteUpdate((to, from) => {
+            if (to.fullPath === from.fullPath) return true
+            if (typeof onUpdate === 'function' && !onUpdate(to, from)) return true
+            return guard()
+        })
 
-    // Keeps the browser's history on this page when a Back or Forward is kept (LOOM-92). For an
-    // aborted one vue-router moves the history back by the last popstate's step only: after two
-    // Backs, it lands one entry short and the address no longer matches the page. So the page's
-    // history position is kept, and once vue-router's own move has landed (its popstate, which
-    // vue-router's listener, added first, has already read), the rest of the way is moved too,
-    // without a navigation. Two history.go calls in one task are not reliable in browsers, so this
-    // waits for vue-router's move instead of replacing it. A memory history has no positions.
+    // Keeps the browser's history on this page when a navigation is kept (LOOM-92). For an aborted
+    // Back or Forward vue-router moves the history back by the last popstate's step only: after two
+    // Backs, it lands one entry short and the address no longer matches the page. For an aborted
+    // push it does not move the history at all, though a Back still waiting may have left it off
+    // the page. So the page's history position is kept, and the rest of the way is moved too,
+    // without a navigation: at once after a push, and after a Back or Forward once vue-router's own
+    // move has landed (its popstate, which vue-router's listener, added first, has already read).
+    // Two history.go calls in one task are not reliable in browsers, so this waits for vue-router's
+    // move instead of replacing it. A memory history has no positions.
     const router = useRouter()
     const history = router.options.history
     const position = () => {
@@ -99,33 +106,45 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
     }
     let pagePosition = position()
     let realigning = false
-    const realign = () => {
+    const stopRealigning = () => {
         realigning = false
+        window.removeEventListener('popstate', realign)
+    }
+    function realign() {
+        stopRealigning()
         const at = position()
         if (at !== null && pagePosition !== null && at !== pagePosition)
             history.go(pagePosition - at, false)
     }
-    const stopAfterEach = router.afterEach((_to, _from, failure) => {
+    const stopAfterEach = router.afterEach((to, _from, failure) => {
         if (!failure) {
             pagePosition = position()
+            // A question still open asks about a navigation this one has overtaken (a Forward
+            // back onto the page while a Back asks, say): it can never complete, so the question
+            // goes, settled as a newer question would settle it.
+            if (settleOpen) {
+                settleOpen()
+                confirm.close()
+            }
             return
         }
-        // An aborted navigation that left the history off the page came from Back or Forward,
-        // and vue-router has just started its move back.
-        const at = position()
-        if (
-            realigning ||
-            !isNavigationFailure(failure, NavigationFailureType.aborted) ||
-            at === null ||
-            at === pagePosition
-        )
+        if (realigning || !isNavigationFailure(failure, NavigationFailureType.aborted)) return
+        // A Back or Forward has already moved the address to where it was going; a push has not.
+        if (history.location !== to.fullPath) {
+            realign()
             return
+        }
         realigning = true
-        window.addEventListener('popstate', realign, { once: true })
+        window.addEventListener('popstate', realign)
     })
+    // vue-router hands the person's own Back or Forward to its listeners (this one runs after
+    // vue-router's, before the popstate reaches realign), but not its own move: a realign still
+    // waiting is not for this popstate, and must not take it.
+    const stopListening = history.listen(stopRealigning)
     onBeforeUnmount(() => {
         stopAfterEach()
-        window.removeEventListener('popstate', realign)
+        stopListening()
+        stopRealigning()
     })
 
     // The browser's own question; it asks only for a listener that cancels the event (setting

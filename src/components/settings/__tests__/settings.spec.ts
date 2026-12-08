@@ -12,6 +12,7 @@ import {
     createRouter,
     createWebHistory,
     RouterView,
+    type Router,
     type RouteRecordRaw,
     type RouterHistory
 } from 'vue-router'
@@ -600,6 +601,143 @@ describe('settings discard guard', () => {
         expect(pageTitle(wrapper)).toBe('Speed')
         expect(input(wrapper, 'speed-down').element.value).toBe('250')
         expect(confirmBox()).toBeNull()
+    })
+
+    // The page, the route and the address are all on Speed, with the change still there.
+    function expectOnSpeed(wrapper: VueWrapper, router: Router) {
+        expect(window.location.pathname).toBe('/settings/speed')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(pageTitle(wrapper)).toBe('Speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+    }
+
+    // LOOM-92: closing the dialog keeps the changes, as Keep editing does, and so the history too.
+    // Its × and Escape both close it through the dialog's close (Escape needs its transition).
+    it.each([1, 2])(
+        'keeps the address on the page on closing the dialog after %i Back',
+        async (n) => {
+            const { wrapper, router } = await dirtySpeedOnWebHistory()
+            for (let i = 0; i < n; i++) {
+                window.history.back()
+                await traversed()
+            }
+            confirmBox()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click()
+            await gone()
+            await traversed()
+            expectOnSpeed(wrapper, router)
+        }
+    )
+
+    // LOOM-92: once the history is moved back to the page, the next Back is the person's own, and a
+    // kept one is moved back again.
+    it('handles a Back after a kept Back as any other', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        for (let round = 0; round < 2; round++) {
+            window.history.back()
+            await traversed()
+            window.history.back()
+            await traversed()
+            confirmButton('Keep editing').click()
+            await gone()
+            await traversed()
+            expectOnSpeed(wrapper, router)
+        }
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/peers')
+        expect(confirmBox()).not.toBeNull()
+        confirmButton('Discard').click()
+        await traversed()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(pageTitle(wrapper)).toBe('Peers')
+        expect(window.location.pathname).toBe('/settings/peers')
+    })
+
+    // LOOM-92: a Forward back onto the page is no move away: it does not ask, and the question the
+    // Back asked goes, as that Back is undone.
+    it('drops the question of a Back on a Forward back onto the page', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+
+        window.history.forward()
+        await traversed()
+        await gone()
+        expectOnSpeed(wrapper, router)
+
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+        expect(window.location.pathname).toBe('/settings/peers')
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a navigation of the app's own that asks while a Back has the history off the page:
+    // vue-router does not move the history back for it, so the guard does.
+    it('keeps the address on the page on Keep editing a push made while a Back asked', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        void router.push('/settings/network')
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/peers')
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a push to the very address a waiting Back shows looks like that Back once kept, so
+    // the guard waits for a move of vue-router's that never comes. The person's next Back is still
+    // their own: it asks, and keeping it puts the address back on the page.
+    it("leaves the person's next Back alone while it waits for a move that does not come", async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        void router.push('/settings/peers')
+        await traversed()
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/network')
+        expect(confirmBox()).not.toBeNull()
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a page gone before vue-router's move lands leaves the history to vue-router.
+    it('does not move the history once the page is gone', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        window.history.back()
+        await traversed()
+        const go = vi.spyOn(router.options.history, 'go')
+        confirmButton('Keep editing').click()
+        await flushPromises()
+        expect(go).toHaveBeenCalledTimes(1)
+        wrapper.unmount()
+        await traversed()
+        expect(go).toHaveBeenCalledTimes(1)
     })
 
     // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
