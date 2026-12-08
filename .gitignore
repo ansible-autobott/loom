@@ -5,3 +5,4 @@ dist/
 .galdr.yaml
 .superpowers/
 .vite/
+coverage/

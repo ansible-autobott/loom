@@ -38,13 +38,17 @@ type-check: ## check the types with vue-tsc
 test: ## run the unit tests
 	@npm test
 
+coverage: ## run the unit tests and gate on the coverage thresholds of vitest.config.ts (report in coverage/)
+	@npm run -s test:coverage
+
 test-watch: ## run tests in watch mode
 	@npm run test:watch
 
 # The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml), and of `make verify`, the full run of
-# CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice.
+# CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice. coverage
+# runs the unit tests, so verify has no test of its own.
 CHECK_TARGETS := lint fmt-check type-check test
-VERIFY_TARGETS := lint fmt-check type-check test build
+VERIFY_TARGETS := lint fmt-check type-check coverage build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every
@@ -80,6 +84,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build lint fmt-check type-check test test-watch check verify help
+.PHONY: default prepare fmt run build lint fmt-check type-check test coverage test-watch check verify help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
