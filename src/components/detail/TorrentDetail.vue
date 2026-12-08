@@ -103,6 +103,11 @@ defineExpose({ focusHeading: () => heading.value?.focus() })
     font-weight: 600;
     overflow-wrap: anywhere;
     outline: none;
+
+    /* The heading takes focus when the panel opens by keyboard or the menu: the app's focus ring. */
+    &:focus-visible {
+        box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
 }
 
 .body {
