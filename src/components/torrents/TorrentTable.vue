@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRaw, watch } from 'vue'
-import DataTable, {
-    type DataTableColumnReorderEvent,
-    type DataTableColumnResizeEndEvent,
-    type DataTableRowClickEvent,
-    type DataTableRowContextMenuEvent,
-    type DataTableSortEvent
+import type {
+    DataTableColumnReorderEvent,
+    DataTableColumnResizeEndEvent,
+    DataTableRowClickEvent,
+    DataTableRowContextMenuEvent,
+    DataTableSortEvent
 } from 'primevue/datatable'
 import Column from 'primevue/column'
+// PrimeVue's DataTable, with its column-resize listeners removed after a drag.
+import DataTable from './PatchedDataTable'
 import TorrentCell from './TorrentCell.vue'
 import TorrentStackedCell from './TorrentStackedCell.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'

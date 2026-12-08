@@ -247,6 +247,38 @@ describe('TorrentTable', () => {
         })
     })
 
+    // PrimeVue 4.5.5 removes them as the event 'document', which leaves them on the document,
+    // and with them the table they belong to. A real drag: the resizer's mousedown adds them.
+    describe('the listeners a column resize adds', () => {
+        const listeners = (spy: { mock: { calls: unknown[][] } }) =>
+            spy.mock.calls
+                .filter(([type]) => type === 'mousemove' || type === 'mouseup')
+                .map(([type, listener]) => ({ type, listener }))
+
+        function unmount(wrapper: Wrapper) {
+            mounted.splice(mounted.indexOf(wrapper), 1)
+            wrapper.unmount()
+        }
+
+        it.each([
+            ['the drag ends', () => document.dispatchEvent(new MouseEvent('mouseup'))],
+            ['the table unmounts during the drag', unmount]
+        ])('are all removed when %s', async (_, end) => {
+            const wrapper = await mountTable()
+            const added = vi.spyOn(document, 'addEventListener')
+            const removed = vi.spyOn(document, 'removeEventListener')
+
+            await wrapper
+                .get('thead th[data-column="eta"] [data-pc-section="columnresizer"]')
+                .trigger('mousedown', { clientX: 300 })
+            end(wrapper)
+            await flushPromises()
+
+            expect(listeners(added).map((l) => l.type)).toEqual(['mousemove', 'mouseup'])
+            expect(listeners(removed)).toEqual(expect.arrayContaining(listeners(added)))
+        })
+    })
+
     describe('a new table for new widths', () => {
         const scroller = (wrapper: Wrapper) =>
             wrapper.get<HTMLElement>('.p-virtualscroller').element
