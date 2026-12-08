@@ -313,6 +313,20 @@ describe('TorrentsView', () => {
         expect(panelId(wrapper)).toBeNull()
     })
 
+    it('leaves focus where it is after a daemon restart with the panel closed', async () => {
+        const wrapper = await mountView()
+        const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+        row.tabIndex = 0
+        row.focus()
+        row.blur()
+        expect(document.activeElement).toBe(document.body)
+
+        mocks.sessionGeneration.mockReturnValue(1)
+        await wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(document.activeElement).toBe(document.body)
+    })
+
     describe('the detail panel', () => {
         it('opens beside the table, not over it', async () => {
             const wrapper = await mountView()

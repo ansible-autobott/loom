@@ -90,8 +90,10 @@ async function openDetail(id: TorrentId, via: 'keyboard' | 'pointer') {
 }
 
 // Focus in the panel goes back to the list on close, and so does focus the panel took with it: a
-// phone's sheet has slid out, its focused element gone, before it reports its close.
+// phone's sheet has slid out, its focused element gone, before it reports its close. A closed panel
+// has nothing to close and takes no focus anywhere.
 function closeDetail() {
+    if (detailId.value === null) return
     const active = document.activeElement
     const inPanel = active?.closest('.detail-panel') != null
     const lost = active === null || active === document.body
@@ -148,7 +150,7 @@ function onEscape(e: KeyboardEvent) {
     if (e.defaultPrevented && !fromRow) return
     if (target?.closest(`${FIELD}, .p-dialog, .p-drawer, .p-contextmenu`)) return
     listView.clearSelection()
-    if (detailId.value !== null) closeDetail()
+    closeDetail()
 }
 
 onMounted(() => {
