@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { ref } from 'vue'
 import { withQuery } from '@/__tests__/withQuery'
+import { queryKeys } from '@/composables/queryKeys'
 import { DETAIL_FIELDS, useTorrentDetail } from '@/composables/useTorrentDetail'
 import { usePrefsStore } from '@/stores/prefs'
 import type { TorrentId } from '@/lib/types'
@@ -53,5 +54,23 @@ describe('useTorrentDetail', () => {
         expect(result.torrent.value).toBeUndefined()
         expect(result.isLoading.value).toBe(false)
         expect(result.isSuccess.value).toBe(true)
+    })
+
+    // The panel follows the selection: each torrent it showed is a query of its own, which must
+    // not stay in memory long after.
+    it('drops a torrent no longer shown from the cache after 30 s', async () => {
+        vi.useFakeTimers()
+        const id = ref<TorrentId | null>(5)
+        const { queryClient } = withQuery(() => useTorrentDetail(id))
+        const cached = () =>
+            queryClient.getQueryCache().find({ queryKey: queryKeys.torrentDetail(5) })
+        await vi.advanceTimersByTimeAsync(0)
+        expect(cached()?.state.data).toEqual({ id: 5, name: 'five' })
+
+        id.value = 6
+        await vi.advanceTimersByTimeAsync(29_000)
+        expect(cached()).toBeDefined()
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(cached()).toBeUndefined()
     })
 })

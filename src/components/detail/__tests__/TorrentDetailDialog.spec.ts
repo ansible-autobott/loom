@@ -4,7 +4,6 @@ import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
-import { HttpError } from '@/lib/transmission'
 import TorrentDetailDialog from '../TorrentDetailDialog.vue'
 
 const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
@@ -46,28 +45,11 @@ describe('TorrentDetailDialog', () => {
         document.body.innerHTML = ''
     })
 
-    it('shows the name, status and progress', async () => {
+    // The content is TorrentDetail's (its own spec).
+    it('shows the torrent', async () => {
         mountDialog()
         await flushPromises()
-        const text = document.body.textContent ?? ''
-        expect(text).toContain('Debian')
-        expect(text).toContain('Downloading')
-        expect(text).toContain('50.0%')
-        expect(text).toContain('General')
-    })
-
-    it('says so when the torrent no longer exists', async () => {
-        mocks.getTorrents.mockResolvedValue({ torrents: [] })
-        mountDialog()
-        await flushPromises()
-        expect(document.body.textContent).toContain('This torrent no longer exists.')
-    })
-
-    it('says why when the first fetch fails', async () => {
-        mocks.getTorrents.mockRejectedValue(new HttpError(502))
-        mountDialog()
-        await flushPromises()
-        expect(document.querySelector('.p-dialog .state')?.textContent).toBe('HTTP 502')
+        expect(document.querySelector('.p-dialog h2')?.textContent).toBe('Debian')
     })
 
     it('closes on Escape and emits close', async () => {
