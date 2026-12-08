@@ -453,6 +453,22 @@ describe('TorrentsView', () => {
             expect(listView.selection.size).toBe(0)
         })
 
+        // A sheet takes its own Escape (by the key's code) and slides out; the view leaves the key
+        // to it, the selection too, as it does a dialog's.
+        it('leaves Escape from inside a sheet to the sheet', async () => {
+            viewport.mobile = true
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+            const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
+
+            keydown(sheet.querySelector('h2')!, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+            expect(listView.selection.size).toBe(1)
+        })
+
         it('leaves the selection to a dialog that takes Escape', async () => {
             await mountView()
             const listView = useListViewStore()

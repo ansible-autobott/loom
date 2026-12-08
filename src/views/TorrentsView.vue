@@ -138,15 +138,15 @@ function onDelete(e: KeyboardEvent) {
     openDialog.value = 'remove'
 }
 
-// Escape clears the selection and closes the panel, unless a field, a dialog, the menu or a
-// component has handled it. It listens on the window, so it works wherever focus is. A
+// Escape clears the selection and closes the panel, unless a field, a dialog, a sheet (which closes
+// itself), the menu or a component has handled it. It listens on the window, so it works wherever focus is. A
 // DataTable's row prevents every key it has no use for, Escape too: from a row it is still ours.
 function onEscape(e: KeyboardEvent) {
     if (e.key !== 'Escape' || openDialog.value !== null) return
     const target = e.target instanceof Element ? e.target : null
     const fromRow = target?.closest('tr[data-p-index]') != null
     if (e.defaultPrevented && !fromRow) return
-    if (target?.closest(`${FIELD}, .p-dialog, .p-contextmenu`)) return
+    if (target?.closest(`${FIELD}, .p-dialog, .p-drawer, .p-contextmenu`)) return
     listView.clearSelection()
     if (detailId.value !== null) closeDetail()
 }
