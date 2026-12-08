@@ -49,7 +49,7 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>Torrents</h2>
         <SettingsCard>
             <SettingsRow name="Download folder" label-for="download-dir">
@@ -192,7 +192,7 @@ const valid = computed(() => Object.values(errors.value).every((e) => e === null
             @save="save"
             @reset="reset"
         />
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

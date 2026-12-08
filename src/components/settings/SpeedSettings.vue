@@ -71,7 +71,7 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>Speed</h2>
         <SettingsCard>
             <SettingsRow
@@ -189,7 +189,7 @@ function setTime(key: 'alt_speed_time_begin' | 'alt_speed_time_end', value: stri
             @save="save"
             @reset="reset"
         />
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

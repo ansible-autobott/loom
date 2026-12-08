@@ -74,7 +74,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>User interface</h2>
 
         <h3>Appearance</h3>
@@ -154,7 +154,7 @@ onBeforeUnmount(() => clearTimeout(timer))
                 />
             </SettingsRow>
         </SettingsCard>
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

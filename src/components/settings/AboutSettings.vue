@@ -8,7 +8,7 @@ const loomVersion = import.meta.env.VITE_APP_VERSION
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>About</h2>
         <SettingsCard>
             <SettingsRow name="Loom version"
@@ -24,7 +24,7 @@ const loomVersion = import.meta.env.VITE_APP_VERSION
                 ><span>{{ session?.config_dir }}</span></SettingsRow
             >
         </SettingsCard>
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

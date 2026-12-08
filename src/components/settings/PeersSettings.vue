@@ -55,7 +55,7 @@ async function update() {
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>Peers</h2>
         <SettingsCard>
             <SettingsRow
@@ -127,7 +127,7 @@ async function update() {
             @save="save"
             @reset="reset"
         />
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

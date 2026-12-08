@@ -58,7 +58,7 @@ async function runTest() {
 </script>
 
 <template>
-    <section class="settings-section">
+    <div class="settings-pane">
         <h2>Network</h2>
         <SettingsCard>
             <SettingsRow name="Listening port" label-for="peer-port" :error="errors.peer_port">
@@ -120,7 +120,7 @@ async function runTest() {
             @save="save"
             @reset="reset"
         />
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">
