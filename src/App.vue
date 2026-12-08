@@ -44,20 +44,23 @@ function onToggleRail() {
     else ui.toggleRail()
 }
 
-// Escape closes the sheet, but not while something over or in it takes the key. PrimeVue's Drawer
-// and Dialog both listen on document, the Drawer's first, and it would close under a dialog, so
-// the Drawer leaves Escape to this listener. It listens in the bubble phase, so an open list in the
-// sheet (the sort Select) closes first and stops the key there. A dialog (.p-dialog: a confirm such
-// as a settings section's discard guard, or a plain one such as RemoveDialog) adds its document
-// listener when shown, after this one: this one runs first, finds it in the page and leaves the key
-// to it. The code is the key PrimeVue's overlays read.
+// Escape closes the topmost thing only: the sheet, unless something over or in it takes the key.
+// PrimeVue's Drawer and Dialog both listen on document, the Drawer's first, and it would close under
+// a dialog, so the Drawer leaves Escape to this listener. It listens in the capture phase: PrimeVue's
+// Select stops Escape even while its list is closed, so the key would never bubble up from it.
+// It leaves the key to a dialog in the page (.p-dialog: a confirm such as a settings section's
+// discard guard, or a plain one such as RemoveDialog), and to a control whose popup is open (the
+// sort Select's list): both close on their own. A disclosure (a rail section) has no popup and does
+// not count. The code is the key PrimeVue's overlays read.
 function closeSheetOnEscape(event: KeyboardEvent) {
     if (event.code !== 'Escape' || !ui.mobileNavOpen) return
     if (document.querySelector('.p-dialog')) return
+    const target = event.target
+    if (target instanceof Element && target.matches('[aria-haspopup][aria-expanded="true"]')) return
     ui.closeMobileNav()
 }
-onMounted(() => document.addEventListener('keydown', closeSheetOnEscape))
-onUnmounted(() => document.removeEventListener('keydown', closeSheetOnEscape))
+onMounted(() => document.addEventListener('keydown', closeSheetOnEscape, true))
+onUnmounted(() => document.removeEventListener('keydown', closeSheetOnEscape, true))
 
 // The sheet's title names what it holds: the route's own (Settings' sidebar) or the rail's filters.
 const sheetTitle = computed(() => route.meta.sheetTitle ?? 'Filters')

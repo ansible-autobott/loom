@@ -544,6 +544,37 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer-mask')).not.toBeNull()
     })
 
+    // A closed Select stops Escape too (PrimeVue's onEscapeKey), so the sheet must not wait for
+    // the key to bubble: Escape on it closes the sheet, as anywhere else in it (LOOM-83).
+    it('closes the sheet on Escape with focus on the closed sort Select', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        pressEscape(document.querySelector('.p-drawer .sort-column [role="combobox"]')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // An expanded rail section is a disclosure, not an open list: Escape on it closes the sheet.
+    it('closes the sheet on Escape with focus on an expanded rail section', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        const toggle = document.querySelector(
+            '.p-drawer .rail-section-toggle[aria-expanded="true"]'
+        )
+        expect(toggle).not.toBeNull()
+
+        pressEscape(toggle!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
     // A plain dialog over the sheet (as RemoveDialog is) answers Escape alone (LOOM-83).
     it('closes only a dialog over the sheet on Escape', async () => {
         emulateMobile()
