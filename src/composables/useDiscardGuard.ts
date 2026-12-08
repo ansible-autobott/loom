@@ -4,6 +4,7 @@
 // keeps the view when `onUpdate` is set; closing or reloading the tab has the browser ask
 // (beforeunload). The question is PrimeVue's confirm dialog (App.vue mounts it), and closing it
 // keeps the changes, as "Keep editing" does.
+// It differs from codex's on purpose: a second question settles the first (LOOM-69).
 import { onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
@@ -28,12 +29,25 @@ export interface DiscardGuardOptions {
     unloadDirty?: () => boolean
 }
 
+// The answer to the question the dialog shows now, if any. There is one confirm dialog (App.vue's)
+// for every guard, and a new question replaces the one it shows without settling it: a second
+// guarded navigation while it asks (Back, say) would leave the first hanging. So asking again
+// settles the open question first, as kept; vue-router has dropped that navigation for the newer
+// one anyway (LOOM-69).
+let pendingResolve: ((discard: boolean) => void) | null = null
+
 export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptions) {
     const confirm = useConfirm()
 
     // Resolves true when the person discards, false when they keep the changes.
     function confirmDiscard(prompt: DiscardPrompt = options.prompt): Promise<boolean> {
+        pendingResolve?.(false)
         return new Promise((resolve) => {
+            const answer = (discard: boolean) => {
+                if (pendingResolve === answer) pendingResolve = null
+                resolve(discard)
+            }
+            pendingResolve = answer
             confirm.require({
                 header: prompt.header,
                 message: prompt.message,
@@ -44,9 +58,9 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
                     outlined: true
                 },
                 acceptProps: { label: prompt.discard ?? 'Discard', severity: 'danger' },
-                accept: () => resolve(true),
-                reject: () => resolve(false),
-                onHide: () => resolve(false)
+                accept: () => answer(true),
+                reject: () => answer(false),
+                onHide: () => answer(false)
             })
         })
     }

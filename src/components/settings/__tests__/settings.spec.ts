@@ -500,6 +500,26 @@ describe('settings discard guard', () => {
         expect(router.currentRoute.value.path).toBe('/')
     })
 
+    // LOOM-69: a second guarded navigation (Back, say) while the dialog asks replaces the question;
+    // the first one is settled as kept, so its navigation ends instead of hanging.
+    it('settles the first question when a second navigation asks again', async () => {
+        const { wrapper, router } = await dirtySpeed()
+        let firstSettled = false
+        void router.push('/settings/peers').then(() => (firstSettled = true))
+        await flushPromises()
+        expect(confirmBox()).not.toBeNull()
+
+        const second = router.push('/settings/network')
+        await flushPromises()
+        expect(firstSettled).toBe(true)
+
+        confirmButton('Discard').click()
+        await second
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/network')
+        expect(pageTitle(wrapper)).toBe('Network')
+    })
+
     // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
     it('switches sections without asking once a running Save has succeeded', async () => {
         const settle = holdSave()
