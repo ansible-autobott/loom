@@ -76,7 +76,7 @@ watch(isMobile, (mobile) => {
             </AppRail>
             <div class="main-column">
                 <ConnectionBanner v-if="lost" :error="error" />
-                <main class="main-content">
+                <main class="main-content" :class="{ 'main-content--railless': railless }">
                     <RouterView />
                 </main>
             </div>
@@ -141,6 +141,12 @@ watch(isMobile, (mobile) => {
     overflow-x: hidden;
     overflow-y: auto;
     background-color: var(--app-background);
+}
+
+/* A railless view (Settings) is its own and only scroller, so what sticks in it (its sidebar, its
+   Save bar) sticks to the one box that scrolls. */
+.main-content--railless {
+    overflow-y: hidden;
 }
 
 /* What a view teleports in lays out in the bar's slot itself. */

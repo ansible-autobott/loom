@@ -337,6 +337,16 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
     })
 
+    it('leaves the scrolling to the settings view on a railless route', async () => {
+        const { wrapper, router } = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
+        expect(wrapper.find('.main-content').classes()).toContain('main-content--railless')
+
+        await router.push('/')
+        await flushPromises()
+        expect(wrapper.find('.main-content').classes()).not.toContain('main-content--railless')
+    })
+
     it('uses hash history', async () => {
         const router = createAppRouter()
         expect(router.resolve('/settings/speed').href).toContain('#/settings/speed')

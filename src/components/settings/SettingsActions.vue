@@ -25,9 +25,20 @@ defineEmits<{ save: []; reset: [] }>()
 </template>
 
 <style scoped>
+/* A bar at the foot of the page that stays in reach while a long page scrolls: it sticks to the
+   bottom of the settings view (the one scroller), over the page's own background, its buttons at
+   the cards' inset. The z-index keeps it above the inputs PrimeVue stacks over its checkboxes and
+   switches, so it alone takes the clicks where it covers them. */
 .settings-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: flex;
+    justify-content: flex-end;
     gap: 0.5rem;
     margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--app-border);
+    background: var(--app-background);
 }
 </style>
