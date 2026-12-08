@@ -78,6 +78,10 @@ CSS, fonts and the service worker's workbox runtime never pass through the bundl
 the plugin cannot see them. `vite.config.ts` lists those packages by name; update the list when
 `src/main.ts` gains or drops a CSS import, or the workbox modules in `dist/workbox-*.js` change.
 
+A package another one bundles into its own dist is invisible to the plugin too: SortableJS
+ships inside `vue-draggable-plus`. Its notice is written out in `scripts/licenses.mjs`
+(`inlinedNotices`), and `scripts/licenses.spec.ts` fails when the bundled version moves.
+
 ## Tools
 
 The npm tools (ESLint, Prettier, Vitest, lefthook) are pinned by `package-lock.json`. gitleaks,

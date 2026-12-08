@@ -1,8 +1,8 @@
-// The tables of the settings (a library's saved filters and tag groups): on a white card as the
-// settings' rows are (SettingsCard), small capitals over the columns, a rule under each row but the
-// last, the row lit under the pointer, icon buttons at its end, and the line a dragged row would
-// land on. A component @use-s this and includes the mixins on its own classes, so the tables look
-// one, whoever draws them.
+// The table of the settings' columns (ColumnsEditor): on a white card as the settings' rows are
+// (SettingsCard), small capitals over the columns, a rule under each row but the last, the row lit
+// under the pointer, a grip first in each row to drag it by, and the dragged row faded. A component
+// @use-s this and includes the mixins on its own classes, so a settings table looks the same,
+// whoever draws it.
 
 // The card a table sits in. Its corners clip the rows' hover.
 @mixin card {
@@ -30,7 +30,7 @@
     }
 }
 
-// A row; a draggable one shows where a drop would put the dragged row, and fades the one dragged.
+// A row; the one being dragged by its grip is faded (.dragging, SortableJS's ghostClass).
 @mixin row {
     td {
         padding: 0.55rem 0.75rem;
@@ -47,19 +47,8 @@
         background: var(--app-hover);
     }
 
-    &[draggable='true'] {
-        cursor: grab;
-    }
-
     &.dragging td {
         opacity: 0.5;
-    }
-
-    &.drop-before td {
-        box-shadow: inset 0 2px 0 var(--app-accent);
-    }
-    &.drop-after td {
-        box-shadow: inset 0 -2px 0 var(--app-accent);
     }
 }
 
@@ -71,7 +60,7 @@
     font-size: 0.8rem;
 }
 
-// An icon button at the row's end (rename, delete).
+// An icon button in a row, as the grip a row is dragged by.
 @mixin row-act {
     display: inline-grid;
     place-items: center;
