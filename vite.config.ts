@@ -59,6 +59,29 @@ const notices = license({
     }
 })
 
+// The libraries go into chunks of their own, apart from loom's code: each stays under Vite's 500 kB chunk warning, and
+// a release that changes only loom's code leaves the library chunks, and the browser's cached copies, as they were.
+// PrimeVue alone is over 800 kB minified, so its heaviest components and the Aura theme preset get chunks of their
+// own. The chunks only import downwards (tables → inputs → the rest of PrimeVue), since the paginator uses the select
+// and number inputs, and the select and autocomplete use the virtual scroller; a group that breaks this order makes
+// the build report a circular chunk. The first pattern that matches a module decides its chunk.
+const vendorGroups: [RegExp, string][] = [
+    [/\/node_modules\/@primeuix\/themes\//, 'primevue-theme'],
+    [/\/node_modules\/primevue\/treetable\//, 'primevue-treetable'],
+    [/\/node_modules\/primevue\/(datatable|column|paginator)\//, 'primevue-datatable'],
+    [
+        /\/node_modules\/primevue\/(select|autocomplete|inputnumber|virtualscroller)\//,
+        'primevue-inputs'
+    ],
+    [/\/node_modules\/(primevue|@primevue|@primeuix)\//, 'primevue'],
+    [/\/node_modules\/(@vue|vue|vue-router|pinia)\//, 'vue'],
+    [/\/node_modules\//, 'vendor']
+]
+
+function vendorChunk(id: string): string | undefined {
+    return vendorGroups.find(([pattern]) => pattern.test(id))?.[1]
+}
+
 // The dev server proxies Transmission's RPC endpoint and, when TRANSMISSION_USER is set, signs
 // requests in with Basic auth (production relies on the browser's own Basic auth prompt). A
 // request that already carries an Authorization header is passed through untouched.
@@ -83,7 +106,10 @@ export default defineConfig(({ command }) => ({
     // /transmission/rpc as in production; builds stay relocatable.
     base: command === 'serve' ? '/transmission/web/' : './',
     build: {
-        outDir: 'dist'
+        outDir: 'dist',
+        rollupOptions: {
+            output: { manualChunks: vendorChunk }
+        }
     },
     server: {
         proxy: {
