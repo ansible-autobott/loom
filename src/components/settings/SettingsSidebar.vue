@@ -153,6 +153,14 @@ const groupId = (group: string) => `${uid}-${group}`
     }
 }
 
+/* In the phone's drawer, its entries line up with the drawer's title and the Filters rows. */
+.settings-sidebar-drawer {
+    .nav-group,
+    .nav-item {
+        padding-inline: rail.$row-inset;
+    }
+}
+
 .nav-label {
     min-width: 0;
     overflow: hidden;
