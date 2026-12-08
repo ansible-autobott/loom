@@ -15,7 +15,8 @@ import { isSettingsSection, type SettingsSection } from '@/lib/settings'
 // beside the open section. The route is railless (router/index.ts), so no app rail sits beside it;
 // on a phone the sidebar is not beside the page but in the sheet the top bar's hamburger opens
 // (App.vue moves #rail there). The section is the route's. Each section keeps its own draft, so
-// leaving a section discards what was not saved.
+// leaving a section discards what was not saved, once its discard guard has asked
+// (useSessionForm).
 const route = useRoute()
 const router = useRouter()
 const { isMobile } = useBreakpoints()

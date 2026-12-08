@@ -2,11 +2,13 @@ import { computed, reactive, shallowRef, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import { diffSession } from '@/lib/sessionForm'
 import type { Session } from '@/lib/types'
+import { useDiscardGuard } from './useDiscardGuard'
 import { useSession, useSetSession } from './useSession'
 
 // A draft of some session keys for a settings form. While nothing is edited it follows the
 // daemon; once the user has changed a value, a refetch leaves the draft alone until they save or
-// reset. Leaving the form discards the draft (it lives in the component).
+// reset. The draft lives in the component, so leaving the form drops it: while it holds a change,
+// leaving asks first, and so does a switch to another section (a move within the same route).
 export function useSessionForm(keys: (keyof Session)[]) {
     const { data: session } = useSession()
     const setSession = useSetSession()
@@ -29,6 +31,14 @@ export function useSessionForm(keys: (keyof Session)[]) {
 
     const changes = computed(() => (baseline.value ? diffSession(baseline.value, draft) : {}))
     const dirty = computed(() => Object.keys(changes.value).length > 0)
+
+    useDiscardGuard(() => dirty.value, {
+        prompt: {
+            header: 'Discard changes',
+            message: 'Your changes to these settings are not saved. Discard them?'
+        },
+        onUpdate: true
+    })
 
     watch(
         session,

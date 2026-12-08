@@ -4,6 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
 import ToastService from 'primevue/toastservice'
 import { RouterView } from 'vue-router'
 import { createAppRouter } from '@/router'
@@ -58,6 +59,7 @@ async function mountApp(path = '/') {
                 createPinia(),
                 PrimeVue,
                 ToastService,
+                ConfirmationService,
                 [VueQueryPlugin, { queryClient }],
                 router
             ]
@@ -343,6 +345,18 @@ describe('App', () => {
         await flushPromises()
         expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
         expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+    })
+
+    it('asks through its confirm dialog before a settings change is dropped', async () => {
+        const { wrapper, router } = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(wrapper.find('#speed-down').exists()).toBe(true))
+        await wrapper.get('#speed-down').setValue('250')
+
+        void router.push('/')
+        await flushPromises()
+        const box = document.querySelector('[role="alertdialog"]')
+        expect(box?.textContent).toContain('Discard changes')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
     })
 
     it('leaves the scrolling to the settings view on a railless route', async () => {

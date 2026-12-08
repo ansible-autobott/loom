@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
+import ConfirmDialog from 'primevue/confirmdialog'
 import Drawer from 'primevue/drawer'
 import Toast from 'primevue/toast'
 import AppRail from '@/components/shell/AppRail.vue'
@@ -95,6 +96,8 @@ watch(isMobile, (mobile) => {
             <div :ref="keepSheet" class="rail-sheet-body" />
         </Drawer>
         <Toast />
+        <!-- The one host of confirm.require (useConfirm), such as a settings page's discard guard. -->
+        <ConfirmDialog />
     </div>
 </template>
 
