@@ -322,6 +322,34 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
     })
 
+    // A tap on the entry already open (a settings section in the sheet) is a navigation to the
+    // current route: it closes the sheet too.
+    it('closes the sheet on a navigation to the current route', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+
+        await router.push('/probe')
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // A navigation a guard stops (a settings page's "Keep editing") leaves the sheet open.
+    it('keeps the sheet open on a navigation a guard cancels', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/probe')
+        router.beforeEach((to) => to.path !== '/railless')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        await router.push('/railless')
+        expect(router.currentRoute.value.path).toBe('/probe')
+        expect(ui.mobileNavOpen).toBe(true)
+    })
+
     it('draws Settings with no rail, the brand link and no rail toggle', async () => {
         const { wrapper } = await mountApp('/settings/speed')
         await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))

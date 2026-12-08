@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { computed, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import {
+    isNavigationFailure,
+    NavigationFailureType,
+    RouterView,
+    useRoute,
+    useRouter
+} from 'vue-router'
 import ConfirmDialog from 'primevue/confirmdialog'
 import Drawer from 'primevue/drawer'
 import Toast from 'primevue/toast'
@@ -38,10 +44,14 @@ function onToggleRail() {
     else ui.toggleRail()
 }
 
-watch(
-    () => route.path,
-    () => ui.closeMobileNav()
-)
+// A navigation closes the sheet, one to the route already open too (a tap on the entry already
+// lit), but not one a guard stopped (a settings page's "Keep editing"): the sheet stays as it was.
+const router = useRouter()
+const stopClosingSheet = router.afterEach((_to, _from, failure) => {
+    if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
+    ui.closeMobileNav()
+})
+onUnmounted(stopClosingSheet)
 // A window grown past the phone size drops the sheet at once, with no after-hide: take #rail back
 // before the sheet goes (this runs before the render that removes it).
 watch(isMobile, (mobile) => {
