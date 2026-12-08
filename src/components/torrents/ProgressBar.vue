@@ -65,9 +65,9 @@ const summary = computed(() =>
     --tone-text: var(--app-success);
 }
 
-// The bar is a graphic and needs 3:1 against what is next to it. In the dim text it is, light / dark:
-// 3.74 / 4.43 on its track, 4.88 / 5.43 on a row, 4.62 / 4.67 on a hovered row, and 4.88 / 6.15
-// on a selected row's track.
+// The bar is a graphic and needs 3:1 against what is next to it. In the dim text it is, light /
+// dark: 3.74 / 4.43 on its track, 4.88 / 5.43 on a row, 4.62 / 4.67 on a hovered row, and
+// 4.88 / 6.15 on a selected row's track.
 .tone-stopped {
     --tone: var(--app-dim-text);
     --tone-text: var(--app-dim-text);
@@ -105,9 +105,11 @@ const summary = computed(() =>
 }
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
-// anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
-// track white. A selected row instead draws the track solid in the on-accent colour, under the fill
-// too, frames it in that colour and squares the fill's end (assets/_torrent-table.scss).
+// anti-aliased rounded ends it would show as a fringe. A selected row draws it solid all the same,
+// under the fill too, in the on-accent colour, and frames it in that colour
+// (assets/_torrent-table.scss). There the fringe does no harm: the fill's right end is squared, so
+// it has none, and the fringe at its rounded left end is in the on-accent colour, the frame's own,
+// which it touches.
 .torrent-progress-track {
     --track: var(--app-border);
     height: 4px;
