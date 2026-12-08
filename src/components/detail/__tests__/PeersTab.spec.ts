@@ -94,6 +94,18 @@ describe('PeersTab', () => {
         warn.mockRestore()
     })
 
+    // A named image to assistive tech: an aria-label alone is not read on a bare <i>.
+    it('marks an encrypted peer with a lock named Encrypted', () => {
+        mountPeers({
+            id: 1,
+            peers: [peer('1.1.1.1', 2, { is_encrypted: true }), peer('2.2.2.2', 1)]
+        })
+        const locks = wrapper.findAll('.pi-lock')
+        expect(locks).toHaveLength(1)
+        expect(locks[0].attributes('role')).toBe('img')
+        expect(locks[0].attributes('aria-label')).toBe('Encrypted')
+    })
+
     it('shows a message with no peers', () => {
         mountPeers({ id: 1, peers: [] })
         expect(wrapper.text()).toContain('No peers connected.')

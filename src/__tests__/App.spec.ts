@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, h, nextTick, Teleport } from 'vue'
+import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
+import Dialog from 'primevue/dialog'
 import ToastService from 'primevue/toastservice'
 import { RouterView } from 'vue-router'
 import { createAppRouter } from '@/router'
@@ -34,6 +36,24 @@ const TeleportingView = defineComponent({
     ]
 })
 
+// A view with a plain dialog (role="dialog", as RemoveDialog), shown while dialogOpen is set.
+const dialogOpen = ref(false)
+const DialogView = defineComponent({
+    setup: () => () => [
+        h(Teleport, { to: '#rail', defer: true }, h('p', { class: 'in-rail' }, 'filters')),
+        h(
+            Dialog,
+            {
+                visible: dialogOpen.value,
+                'onUpdate:visible': (v: boolean) => (dialogOpen.value = v),
+                modal: true,
+                header: 'Probe'
+            },
+            () => 'probe'
+        )
+    ]
+})
+
 // Every app is attached to the document (teleports resolve there), so each test unmounts its own
 // and starts from an empty body: a leftover #rail would answer another test's query.
 const mounted: VueWrapper[] = []
@@ -41,6 +61,7 @@ const mounted: VueWrapper[] = []
 async function mountApp(path = '/') {
     const router = createAppRouter()
     router.addRoute({ path: '/probe', component: TeleportingView })
+    router.addRoute({ path: '/dialog', component: DialogView })
     // A view as Settings is: no rail beside it, and its own title on the phone's sheet.
     router.addRoute({
         path: '/railless',
@@ -58,6 +79,7 @@ async function mountApp(path = '/') {
                 createPinia(),
                 PrimeVue,
                 ToastService,
+                ConfirmationService,
                 [VueQueryPlugin, { queryClient }],
                 router
             ]
@@ -84,6 +106,7 @@ describe('App', () => {
     beforeEach(() => {
         expect(document.body.innerHTML).toBe('')
         localStorage.clear()
+        dialogOpen.value = false
         vi.clearAllMocks()
         mocks.getTorrents.mockResolvedValue({ torrents: [] })
         mocks.getSession.mockResolvedValue({ alt_speed_enabled: false })
@@ -111,6 +134,14 @@ describe('App', () => {
         }
         expect(wrapper.find('#rail .in-rail').exists()).toBe(true)
         expect(wrapper.find('#topbar-right .in-topbar').exists()).toBe(true)
+    })
+
+    // The rail's widths come from the ui store, which places the detail panel by them too.
+    it('sets the rail widths the ui store draws on the shell', async () => {
+        const { wrapper } = await mountApp()
+        const style = (wrapper.find('.app-container').element as HTMLElement).style
+        expect(style.getPropertyValue('--app-sidebar-width')).toBe('264px')
+        expect(style.getPropertyValue('--app-sidebar-collapsed-width')).toBe('60px')
     })
 
     it('toggles the rail from the brand block', async () => {
@@ -312,6 +343,75 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer #rail .in-rail')).not.toBeNull()
     })
 
+    // A tap on the entry already open (a settings section in the sheet) is a navigation to the
+    // current route: it closes the sheet too.
+    it('closes the sheet on a navigation to the current route', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+
+        await router.push('/probe')
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // A navigation a guard stops (a settings page's "Keep editing") leaves the sheet open.
+    it('keeps the sheet open on a navigation a guard cancels', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/probe')
+        router.beforeEach((to) => to.path !== '/railless')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        await router.push('/railless')
+        expect(router.currentRoute.value.path).toBe('/probe')
+        expect(ui.mobileNavOpen).toBe(true)
+    })
+
+    // The sheet's contents are the view's: once it is gone, a sliding sheet would show the next
+    // view's under the old title, or the next title over the old contents.
+    it('drops the sheet at once on a move to a route with another sheet title', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/railless')
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
+
+        await router.push('/probe')
+        await nextTick()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        await flushPromises()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        expect(document.querySelectorAll('#rail')).toHaveLength(1)
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
+    it('slides the sheet out on a move between routes with the same sheet title', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/railless')
+        router.addRoute({
+            path: '/railless-too',
+            component: TeleportingView,
+            meta: { railless: true, sheetTitle: 'Settings' }
+        })
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        await router.push('/railless-too')
+        await nextTick()
+        await nextTick()
+        // Leaving: the panel is still drawn, with the rail in it.
+        expect(document.querySelector('.p-drawer #rail')).not.toBeNull()
+
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        expect(document.querySelectorAll('#rail')).toHaveLength(1)
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
     it('draws Settings with no rail, the brand link and no rail toggle', async () => {
         const { wrapper } = await mountApp('/settings/speed')
         await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
@@ -335,6 +435,164 @@ describe('App', () => {
         await flushPromises()
         expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
         expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+    })
+
+    it('asks through its confirm dialog before a settings change is dropped', async () => {
+        const { wrapper, router } = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(wrapper.find('#speed-down').exists()).toBe(true))
+        await wrapper.get('#speed-down').setValue('250')
+
+        void router.push('/')
+        await flushPromises()
+        const box = document.querySelector('[role="alertdialog"]')
+        expect(box?.textContent).toContain('Discard changes')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+    })
+
+    // A hardware keyboard's Escape, pressed where the focus is (its code is what PrimeVue reads).
+    function pressEscape(target: Element) {
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })
+        )
+    }
+
+    it('closes the sheet on Escape', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/probe')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+
+        pressEscape(document.querySelector('.p-drawer')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // The settings page's own discard guard, asked from the phone's sheet: a changed Speed page,
+    // then a tap on another section in the sheet.
+    async function askFromSheet() {
+        emulateMobile()
+        const app = await mountApp('/settings/speed')
+        await vi.waitFor(() => expect(app.wrapper.find('#speed-down').exists()).toBe(true))
+        await app.wrapper.get('#speed-down').setValue('250')
+        await app.wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        document.querySelector<HTMLElement>('.p-drawer [data-test="nav-peers"]')!.click()
+        await flushPromises()
+        const box = document.querySelector('[role="alertdialog"]')
+        expect(box?.textContent).toContain('Discard changes')
+        return { ...app, box: box!, ui: useUiStore() }
+    }
+
+    const confirmButton = (box: Element, label: string) =>
+        Array.from(box.querySelectorAll<HTMLButtonElement>('button')).find(
+            (b) => b.textContent?.trim() === label
+        )!
+
+    // The draft stays, and so does the sheet it was asked from (LOOM-67).
+    it('keeps the sheet open on Keep editing in the settings discard guard', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        confirmButton(box, 'Keep editing').click()
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+        expect(wrapper.get<HTMLInputElement>('#speed-down').element.value).toBe('250')
+    })
+
+    it('moves and closes the sheet on Discard in the settings discard guard', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        confirmButton(box, 'Discard').click()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(ui.mobileNavOpen).toBe(false)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(wrapper.get('.settings-panel .page-head h2').text()).toBe('Peers')
+    })
+
+    // The confirm is on top of the sheet: Escape answers it alone (LOOM-68).
+    it('closes only the discard confirm on Escape over the sheet', async () => {
+        const { wrapper, router, box, ui } = await askFromSheet()
+
+        pressEscape(box)
+        await vi.waitFor(() => expect(document.querySelector('[role="alertdialog"]')).toBeNull())
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(wrapper.get<HTMLInputElement>('#speed-down').element.value).toBe('250')
+    })
+
+    // An open list in the sheet takes Escape for itself (LOOM-83).
+    it('closes only the sort list on Escape in the Filters sheet', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        document.querySelector<HTMLElement>('.p-drawer .sort-column')!.click()
+        await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).not.toBeNull())
+
+        pressEscape(document.querySelector('.p-drawer .sort-column [role="combobox"]')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).toBeNull())
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer-mask')).not.toBeNull()
+    })
+
+    // A closed Select stops Escape too (PrimeVue's onEscapeKey), so the sheet must not wait for
+    // the key to bubble: Escape on it closes the sheet, as anywhere else in it (LOOM-83).
+    it('closes the sheet on Escape with focus on the closed sort Select', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        pressEscape(document.querySelector('.p-drawer .sort-column [role="combobox"]')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // An expanded rail section is a disclosure, not an open list: Escape on it closes the sheet.
+    it('closes the sheet on Escape with focus on an expanded rail section', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        const toggle = document.querySelector(
+            '.p-drawer .rail-section-toggle[aria-expanded="true"]'
+        )
+        expect(toggle).not.toBeNull()
+
+        pressEscape(toggle!)
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        expect(ui.mobileNavOpen).toBe(false)
+    })
+
+    // A plain dialog over the sheet (as RemoveDialog is) answers Escape alone (LOOM-83).
+    it('closes only a dialog over the sheet on Escape', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/dialog')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        dialogOpen.value = true
+        // The sheet is a role="dialog" too: the dialog is found by PrimeVue's class.
+        const dialog = () => document.querySelector('.p-dialog')
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+        pressEscape(dialog()!)
+        await vi.waitFor(() => expect(dialog()).toBeNull())
+        await flushPromises()
+        expect(dialogOpen.value).toBe(false)
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer-mask')).not.toBeNull()
     })
 
     it('leaves the scrolling to the settings view on a railless route', async () => {

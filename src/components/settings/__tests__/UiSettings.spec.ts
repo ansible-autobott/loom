@@ -61,6 +61,16 @@ describe('UiSettings', () => {
         expect(table.find('#col-enabled-ratio').exists()).toBe(true)
     })
 
+    // Drawn as every other settings field: PrimeVue's checkbox, and a native number input in
+    // PrimeVue's text-field look.
+    it("draws the column fields in PrimeVue's look", () => {
+        const { w } = mountUi()
+        expect(w.get('#col-enabled-ratio').element.closest('.p-checkbox')).not.toBeNull()
+        expect(w.get('#col-width-eta').classes()).toEqual(
+            expect.arrayContaining(['p-inputtext', 'p-component'])
+        )
+    })
+
     it('stacks the common paths row', () => {
         const { w } = mountUi()
         const row = w
@@ -72,6 +82,17 @@ describe('UiSettings', () => {
     it('puts Reset on the danger card', () => {
         const { w } = mountUi()
         expect(w.get('.settings-card.danger').find('[data-test="reset-prefs"]').exists()).toBe(true)
+    })
+
+    // Its section says what its row says: theme and mode stay.
+    it('says the Reset section leaves theme and mode', () => {
+        const { w } = mountUi()
+        const section = w
+            .findAll('section.settings-section')
+            .find((s) => s.find('.settings-section-title').text() === 'Reset')!
+        expect(section.get('.settings-section-desc').text()).toBe(
+            'Return the preferences on this page to their defaults, except theme and mode.'
+        )
     })
 
     it('applies a pref at once', async () => {
@@ -103,6 +124,20 @@ describe('UiSettings', () => {
         expect(ids().slice(0, 2)).toEqual([second, first])
         await w.get(`[data-test="col-up-${first}"]`).trigger('click')
         expect(ids().slice(0, 2)).toEqual([first, second])
+    })
+
+    // The table stretches Name over the spare width: its stored width is only its narrowest.
+    it("says what the Name column's width means", () => {
+        const { w } = mountUi()
+        const hintId = w.get('#col-width-name').attributes('aria-describedby')
+        expect(hintId).toBeTruthy()
+        expect(w.get(`#${hintId}`).text()).toBe(
+            'Name fills spare space; this is its narrowest width.'
+        )
+        const described = w
+            .findAll('.columns-width')
+            .filter((i) => i.attributes('aria-describedby'))
+        expect(described.map((i) => i.attributes('id'))).toEqual(['col-width-name'])
     })
 
     it('sets a column width within its limits', async () => {

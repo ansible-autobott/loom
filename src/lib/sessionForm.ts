@@ -1,22 +1,5 @@
 import type { Session, SessionSetArgs } from '@/lib/types'
 
-export const SETTINGS_SECTIONS = ['speed', 'peers', 'network', 'torrents', 'ui', 'about'] as const
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
-
-export function isSettingsSection(s: unknown): s is SettingsSection {
-    return (SETTINGS_SECTIONS as readonly unknown[]).includes(s)
-}
-
-// Each section's icon, shared by its sidebar entry and its page header.
-export const SETTINGS_ICONS: Record<SettingsSection, string> = {
-    speed: 'pi pi-gauge',
-    peers: 'pi pi-users',
-    network: 'pi pi-globe',
-    torrents: 'pi pi-download',
-    ui: 'pi pi-palette',
-    about: 'pi pi-info-circle'
-}
-
 function same(a: unknown, b: unknown): boolean {
     if (Array.isArray(a) && Array.isArray(b)) {
         return a.length === b.length && a.every((v, i) => v === b[i])
@@ -25,7 +8,7 @@ function same(a: unknown, b: unknown): boolean {
 }
 
 // Only the keys the user changed go to session_set, so an untouched setting is never rewritten.
-export function diffSession(original: Session, draft: Partial<Session>): SessionSetArgs {
+export function diffSession(original: Partial<Session>, draft: Partial<Session>): SessionSetArgs {
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(draft) as (keyof Session)[]) {
         if (!same(original[key], draft[key])) out[key] = draft[key]

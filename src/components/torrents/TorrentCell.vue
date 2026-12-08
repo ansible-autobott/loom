@@ -95,7 +95,7 @@ const textClass = computed(() => {
         }}</span>
     </span>
     <span v-else-if="column === 'private'" class="cell-private">
-        <i v-if="torrent.is_private" class="pi pi-lock" aria-label="Private" />
+        <i v-if="torrent.is_private" class="pi pi-lock" role="img" aria-label="Private" />
     </span>
     <span v-else class="cell-text" :class="textClass" :title="text">{{ text }}</span>
 </template>

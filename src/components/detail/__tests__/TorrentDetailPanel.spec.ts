@@ -7,7 +7,7 @@ import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import { queryKeys } from '@/composables/queryKeys'
 import { TorrentStatus, type Torrent } from '@/lib/types'
-import { DETAIL_WIDTH_DEFAULT, useUiStore } from '@/stores/ui'
+import { DETAIL_WIDTH_DEFAULT, DETAIL_WIDTH_MAX, useUiStore } from '@/stores/ui'
 import TorrentDetailPanel from '../TorrentDetailPanel.vue'
 
 const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
@@ -110,15 +110,52 @@ describe('TorrentDetailPanel', () => {
         )
     })
 
-    it('widens on a drag of its edge to the left, the page in resize mode meanwhile', () => {
+    // A 900px window with the rail at 264 draws the panel at 318, under its least width: a widening
+    // that cannot show keeps the chosen width, and the edge reports a range that holds its value.
+    it('keeps its width for a widening the window cannot draw', async () => {
+        window.innerWidth = 900
         const wrapper = mountPanel()
         const ui = useUiStore()
-        wrapper.find('[role="separator"]').element.dispatchEvent(pointer('pointerdown', 1400))
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuenow')).toBe('318')
+        expect(Number(handle.attributes('aria-valuemin'))).toBeLessThanOrEqual(318)
+        expect(handle.attributes('aria-valuemax')).toBe('318')
+
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
+        expect(localStorage.getItem('loom-detail-width')).toBeNull()
+        expect(handle.attributes('aria-valuenow')).toBe('318')
+    })
+
+    // The range's top is the widest the panel can be drawn: half the main column (the window less
+    // the rail at 264), up to DETAIL_WIDTH_MAX.
+    it('tops its range at the widest the window draws it', async () => {
+        window.innerWidth = 1264
+        window.dispatchEvent(new Event('resize'))
+        const wrapper = mountPanel()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuemax')).toBe('500')
+
+        window.innerWidth = 1920
+        window.dispatchEvent(new Event('resize'))
+        await wrapper.vm.$nextTick()
+        expect(handle.attributes('aria-valuemax')).toBe(String(DETAIL_WIDTH_MAX))
+    })
+
+    it('widens on a drag of its edge to the left, the page in resize mode meanwhile', async () => {
+        const wrapper = mountPanel()
+        const ui = useUiStore()
+        const handle = wrapper.find('[role="separator"]')
+        handle.element.dispatchEvent(pointer('pointerdown', 1400))
         expect(ui.resizing).toBe(true)
+        await nextTick()
+        expect(handle.classes()).toContain('dragging')
         window.dispatchEvent(pointer('pointermove', 1300))
         expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT + 100)
         window.dispatchEvent(pointer('pointerup', 1300, 0))
         expect(ui.resizing).toBe(false)
+        await nextTick()
+        expect(handle.classes()).not.toContain('dragging')
         expect(localStorage.getItem('loom-detail-width')).toBe(String(DETAIL_WIDTH_DEFAULT + 100))
     })
 
@@ -203,6 +240,22 @@ describe('TorrentDetailPanel', () => {
             await flushPromises()
             expect(pushState).toHaveBeenCalledTimes(2)
             expect(sheet()?.querySelector('h2')?.textContent).toBe('Debian')
+        })
+
+        // The old form goes with its focus: focus that was in the panel goes on to the new heading.
+        it('keeps focus in the panel as it changes form, either way', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            wrapper.vm.focusHeading()
+            expect(document.activeElement?.closest('aside')).not.toBeNull()
+
+            viewport.mobile.value = true
+            await flushPromises()
+            expect(document.activeElement).toBe(sheet()?.querySelector('h2'))
+
+            viewport.mobile.value = false
+            await flushPromises()
+            expect(document.activeElement).toBe(wrapper.find('aside h2').element)
         })
 
         it('finishes a close under way when the window widens', async () => {

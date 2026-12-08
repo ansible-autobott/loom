@@ -1,16 +1,28 @@
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
+import { h, type Component } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
+import ConfirmationService from 'primevue/confirmationservice'
+import ConfirmDialog from 'primevue/confirmdialog'
 import ToastService from 'primevue/toastservice'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import {
+    createMemoryHistory,
+    createRouter,
+    createWebHistory,
+    RouterView,
+    type Router,
+    type RouteRecordRaw,
+    type RouterHistory
+} from 'vue-router'
 import { queryKeys } from '@/composables/queryKeys'
 import type { Session } from '@/lib/types'
 import SettingsView from '@/views/SettingsView.vue'
 import AboutSettings from '../AboutSettings.vue'
 import NetworkSettings from '../NetworkSettings.vue'
 import PeersSettings from '../PeersSettings.vue'
+import SettingsActions from '../SettingsActions.vue'
 import SpeedSettings from '../SpeedSettings.vue'
 import TorrentsSettings from '../TorrentsSettings.vue'
 
@@ -60,19 +72,75 @@ const baseSession = {
 let qc: QueryClient
 let session: Session
 
-function mountSection(component: object, props = {}): VueWrapper {
+interface MountOptions {
+    attachTo?: HTMLElement
+    history?: RouterHistory
+}
+
+// A settings page as the app draws it: routed (its discard guard hangs on its route), beside the
+// shell's confirm dialog (App.vue's), which the guard asks through. The sidebar links back to the
+// torrents (/), so that route exists. On a memory history unless the test passes one.
+async function mountRouted(
+    path: string,
+    route: RouteRecordRaw,
+    { history = createMemoryHistory(), ...options }: MountOptions = {}
+) {
+    const router = createRouter({
+        history,
+        routes: [{ path: '/', component: { render: () => null } }, route]
+    })
+    await router.push(path)
     qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     qc.setQueryData(queryKeys.session, session)
-    return mount(component, {
-        props,
-        global: {
-            plugins: [PrimeVue, ToastService, createPinia(), [VueQueryPlugin, { queryClient: qc }]]
+    const wrapper = mount(
+        { render: () => [h(RouterView), h(ConfirmDialog)] },
+        {
+            ...options,
+            global: {
+                plugins: [
+                    PrimeVue,
+                    ToastService,
+                    ConfirmationService,
+                    createPinia(),
+                    router,
+                    [VueQueryPlugin, { queryClient: qc }]
+                ]
+            }
         }
-    })
+    )
+    await flushPromises()
+    return { wrapper, router }
+}
+
+async function mountSection(component: Component): Promise<VueWrapper> {
+    return (await mountRouted('/page', { path: '/page', component })).wrapper
+}
+
+// The whole view.
+function mountView(path: string, options: MountOptions = {}) {
+    return mountRouted(path, { path: '/settings/:section', component: SettingsView }, options)
 }
 
 const input = (w: VueWrapper, id: string) => w.find<HTMLInputElement>(`#${id}`)
 const saveButton = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Save')!
+
+// A Save the test settles itself: what the test does next happens while it runs.
+function holdSave() {
+    let settle!: { resolve: () => void; reject: (err: Error) => void }
+    mocks.setSession.mockImplementationOnce(
+        (args: Partial<Session>) =>
+            new Promise((resolve, reject) => {
+                settle = {
+                    resolve: () => {
+                        session = { ...session, ...args }
+                        resolve({})
+                    },
+                    reject
+                }
+            })
+    )
+    return () => settle
+}
 
 beforeEach(() => {
     vi.clearAllMocks()
@@ -116,8 +184,8 @@ describe('settings', () => {
         }
     ])(
         'heads the $page page and titles its sections',
-        ({ page, component, subtitle, sections }) => {
-            const w = mountSection(component)
+        async ({ page, component, subtitle, sections }) => {
+            const w = await mountSection(component)
             expect(w.get('.page-head h2').text()).toBe(page)
             expect(w.get('.page-head-sub').text()).toBe(subtitle)
             expect(w.findAll('.settings-section-title').map((t) => t.text())).toEqual(sections)
@@ -137,14 +205,17 @@ describe('settings', () => {
                 'script_torrent_done_seeding-file'
             ]
         }
-    ])('gives the text fields of the $page page the settings text look', ({ component, ids }) => {
-        const w = mountSection(component)
-        for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
-    })
+    ])(
+        'gives the text fields of the $page page the settings text look',
+        async ({ component, ids }) => {
+            const w = await mountSection(component)
+            for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
+        }
+    )
 
-    it('shows About as label/value rows under a plain heading', () => {
+    it('shows About as label/value rows under a plain heading', async () => {
         vi.stubEnv('VITE_APP_VERSION', '1.2.3')
-        const w = mountSection(AboutSettings)
+        const w = await mountSection(AboutSettings)
         expect(w.get('h2.set-section-title').text()).toBe('About')
         expect(w.find('.page-head').exists()).toBe(false)
         expect(w.find('.settings-card').exists()).toBe(false)
@@ -160,7 +231,7 @@ describe('settings', () => {
     })
 
     it('saves the Speed section through session_set', async () => {
-        const w = mountSection(SpeedSettings)
+        const w = await mountSection(SpeedSettings)
         expect(saveButton(w).attributes('disabled')).toBeDefined()
         await input(w, 'speed-down').setValue('250')
         expect(saveButton(w).attributes('disabled')).toBeUndefined()
@@ -172,8 +243,62 @@ describe('settings', () => {
         expect(input(w, 'speed-down').element.value).toBe('250')
     })
 
+    // LOOM-84: the daemon's values replace the draft after a Save, except what was typed meanwhile.
+    it('keeps a value typed while the Save runs, unsaved', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('300')
+
+        settle().resolve()
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ speed_limit_down: 250 })
+        expect(input(w, 'speed-down').element.value).toBe('300')
+        expect(saveButton(w).attributes('disabled')).toBeUndefined()
+
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenLastCalledWith({ speed_limit_down: 300 })
+    })
+
+    // LOOM-84: typing the value from before the Save back makes the draft clean meanwhile; the
+    // refetch after the Save must not take that as leave to copy the saved value over it.
+    it('keeps a value typed back to the one from before the Save while it runs', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('100')
+
+        settle().resolve()
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ speed_limit_down: 250 })
+        expect(input(w, 'speed-down').element.value).toBe('100')
+        expect(saveButton(w).attributes('disabled')).toBeUndefined()
+
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenLastCalledWith({ speed_limit_down: 100 })
+    })
+
+    // A failed Save leaves the draft to the user; a clean one follows the daemon again.
+    it('follows the daemon after a failed Save when the draft was typed back clean', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('100')
+
+        session = { ...session, speed_limit_down: 120 } // changed by another client meanwhile
+        settle().reject(new Error('boom'))
+        await flushPromises()
+        expect(input(w, 'speed-down').element.value).toBe('120')
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+    })
+
     it('keeps the draft over a refetch while dirty and follows it otherwise', async () => {
-        const w = mountSection(SpeedSettings)
+        const w = await mountSection(SpeedSettings)
         qc.setQueryData(queryKeys.session, { ...session, speed_limit_up: 60 })
         await flushPromises()
         expect(input(w, 'speed-up').element.value).toBe('60')
@@ -188,14 +313,14 @@ describe('settings', () => {
     })
 
     it('disables Save and shows a message for an invalid field', async () => {
-        const w = mountSection(SpeedSettings)
+        const w = await mountSection(SpeedSettings)
         await input(w, 'speed-down').setValue('-5')
         expect(saveButton(w).attributes('disabled')).toBeDefined()
         expect(w.text()).toContain('Enter a whole number of 0 or more')
     })
 
     it('sets the schedule days from a preset', async () => {
-        const w = mountSection(SpeedSettings)
+        const w = await mountSection(SpeedSettings)
         await w
             .findAll('button')
             .find((b) => b.text() === 'Weekend')!
@@ -206,7 +331,7 @@ describe('settings', () => {
     })
 
     it('saves a schedule time in minutes', async () => {
-        const w = mountSection(SpeedSettings)
+        const w = await mountSection(SpeedSettings)
         await input(w, 'alt-from').setValue('10:30')
         await saveButton(w).trigger('click')
         await flushPromises()
@@ -214,14 +339,14 @@ describe('settings', () => {
     })
 
     it('validates the port', async () => {
-        const w = mountSection(NetworkSettings)
+        const w = await mountSection(NetworkSettings)
         await input(w, 'peer-port').setValue('70000')
         expect(saveButton(w).attributes('disabled')).toBeDefined()
         expect(w.text()).toContain('1 to 65535')
     })
 
     it('keeps one transport on', async () => {
-        const w = mountSection(NetworkSettings)
+        const w = await mountSection(NetworkSettings)
         await input(w, 'transport-utp').setValue(false)
         expect(input(w, 'transport-tcp').attributes('disabled')).toBeDefined()
         await saveButton(w).trigger('click')
@@ -229,8 +354,8 @@ describe('settings', () => {
         expect(mocks.setSession).toHaveBeenCalledWith({ preferred_transports: ['tcp'] })
     })
 
-    it('tests the port in the Listening port section, beside the port', () => {
-        const w = mountSection(NetworkSettings)
+    it('tests the port in the Listening port section, beside the port', async () => {
+        const w = await mountSection(NetworkSettings)
         const portSection = w.findAll('section.settings-section')[0]!
         expect(portSection.find('#peer-port').exists()).toBe(true)
         expect(portSection.findAll('button').map((b) => b.text())).toContain('Test port')
@@ -241,7 +366,7 @@ describe('settings', () => {
             if (p === 'ipv6') throw new Error('no ipv6')
             return { port_is_open: true }
         })
-        const w = mountSection(NetworkSettings)
+        const w = await mountSection(NetworkSettings)
         await w
             .findAll('button')
             .find((b) => b.text() === 'Test port')!
@@ -255,7 +380,7 @@ describe('settings', () => {
 
     it('reports the blocklist size or the error', async () => {
         mocks.updateBlocklist.mockResolvedValueOnce({ blocklist_size: 1234 })
-        const w = mountSection(PeersSettings)
+        const w = await mountSection(PeersSettings)
         const btn = () => w.findAll('button').find((b) => b.text() === 'Update blocklist')!
         await btn().trigger('click')
         await flushPromises()
@@ -267,7 +392,7 @@ describe('settings', () => {
     })
 
     it('enables a script filename only with its checkbox', async () => {
-        const w = mountSection(TorrentsSettings)
+        const w = await mountSection(TorrentsSettings)
         expect(input(w, 'script_torrent_done-file').attributes('disabled')).toBeDefined()
         await input(w, 'script_torrent_done-on').setValue(true)
         expect(input(w, 'script_torrent_done-file').attributes('disabled')).toBeUndefined()
@@ -321,30 +446,431 @@ describe('settings', () => {
     })
 })
 
-// The whole view under a router: the sidebar links back to the torrents (/), so that route exists.
-async function mountView(path: string, options: { attachTo?: HTMLElement } = {}) {
-    const router = createRouter({
-        history: createMemoryHistory(),
-        routes: [
-            { path: '/', component: { render: () => null } },
-            { path: '/settings/:section', component: SettingsView }
-        ]
+// An unsaved draft is not dropped without asking (LOOM-57): the shell's confirm dialog asks first.
+describe('settings discard guard', () => {
+    const confirmBox = () => document.querySelector<HTMLElement>('[role="alertdialog"]')
+    const confirmButton = (label: string) =>
+        Array.from(confirmBox()?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+            (b) => b.textContent?.trim() === label
+        )!
+    const gone = () => vi.waitFor(() => expect(confirmBox()).toBeNull())
+
+    // A Speed page with a changed field, in the whole view.
+    async function dirtySpeed() {
+        const view = await mountView('/settings/speed', { attachTo: document.body })
+        await input(view.wrapper, 'speed-down').setValue('250')
+        return view
+    }
+
+    const pageTitle = (w: VueWrapper) => w.get('.settings-panel .page-head h2').text()
+
+    it('switches sections without asking while nothing is changed', async () => {
+        const { wrapper, router } = await mountView('/settings/speed', {
+            attachTo: document.body
+        })
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
     })
-    await router.push(path)
-    qc = new QueryClient()
-    qc.setQueryData(queryKeys.session, session)
-    const wrapper = mount(SettingsView, {
-        ...options,
-        global: {
-            plugins: [
-                PrimeVue,
-                ToastService,
-                createPinia(),
-                router,
-                [VueQueryPlugin, { queryClient: qc }]
-            ]
+
+    it('asks before a section switch drops a change; Keep editing stays', async () => {
+        const { wrapper, router } = await dirtySpeed()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()?.textContent).toContain(
+            'Your changes to these settings are not saved. Discard them?'
+        )
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(pageTitle(wrapper)).toBe('Speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+    })
+
+    it('switches sections on Discard', async () => {
+        const { wrapper, router } = await dirtySpeed()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+
+        confirmButton('Discard').click()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(pageTitle(wrapper)).toBe('Peers')
+    })
+
+    it('asks before leaving Settings with a change', async () => {
+        const { wrapper, router } = await dirtySpeed()
+        await wrapper.get('[data-test="nav-back"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).not.toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        confirmButton('Discard').click()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/')
+    })
+
+    // LOOM-69: a second guarded navigation (Back, say) while the dialog asks replaces the question;
+    // the first one is settled as kept, so its navigation ends instead of hanging.
+    it('settles the first question when a second navigation asks again', async () => {
+        const { wrapper, router } = await dirtySpeed()
+        let firstSettled = false
+        void router.push('/settings/peers').then(() => (firstSettled = true))
+        await flushPromises()
+        expect(confirmBox()).not.toBeNull()
+
+        const second = router.push('/settings/network')
+        await flushPromises()
+        expect(firstSettled).toBe(true)
+
+        confirmButton('Discard').click()
+        await second
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/network')
+        expect(pageTitle(wrapper)).toBe('Network')
+    })
+
+    // A Speed page with a changed field, reached through Network and Peers on jsdom's own history,
+    // so the browser's Back moves through them.
+    async function dirtySpeedOnWebHistory() {
+        const history = createWebHistory()
+        onTestFinished(() => {
+            history.destroy()
+            window.history.replaceState(null, '', '/')
+        })
+        const view = await mountView('/settings/network', { attachTo: document.body, history })
+        await view.router.push('/settings/peers')
+        await view.router.push('/settings/speed')
+        await input(view.wrapper, 'speed-down').setValue('250')
+        return view
+    }
+
+    // jsdom traverses its history in tasks of its own; a few rounds of them let every Back, and
+    // any move made after it, land.
+    async function traversed() {
+        for (let i = 0; i < 5; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            await flushPromises()
         }
+    }
+
+    // LOOM-69 with the browser's Back, on jsdom's own history: the dialog blocks clicks, so Back
+    // and Forward are how a second navigation starts. Settling the first question must not move
+    // the browser's history (vue-router puts an aborted Back's entry back), or the address no
+    // longer matches the page.
+    it('keeps the address on the page when a second Back asks again', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+        expect(window.location.pathname).toBe('/settings/peers')
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/network')
+        // The first Back has ended without taking the page to Peers: the second one still asks.
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Discard').click()
+        await traversed()
+        expect(router.currentRoute.value.path).toBe('/settings/network')
+        expect(pageTitle(wrapper)).toBe('Network')
+        expect(window.location.pathname).toBe('/settings/network')
     })
-    await flushPromises()
-    return { wrapper, router }
-}
+
+    // LOOM-92: Keep editing after the browser's Back has vue-router put back only the last step
+    // of the history it moved; after two Backs the address would stay on Peers under Speed.
+    it.each([1, 2])('keeps the address on the page on Keep editing after %i Back', async (n) => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        for (let i = 0; i < n; i++) {
+            window.history.back()
+            await traversed()
+        }
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/speed')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(pageTitle(wrapper)).toBe('Speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(confirmBox()).toBeNull()
+    })
+
+    // The page, the route and the address are all on Speed, with the change still there.
+    function expectOnSpeed(wrapper: VueWrapper, router: Router) {
+        expect(window.location.pathname).toBe('/settings/speed')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(pageTitle(wrapper)).toBe('Speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+    }
+
+    // LOOM-92: closing the dialog keeps the changes, as Keep editing does, and so the history too.
+    // Its × and Escape both close it through the dialog's close (Escape needs its transition).
+    it.each([1, 2])(
+        'keeps the address on the page on closing the dialog after %i Back',
+        async (n) => {
+            const { wrapper, router } = await dirtySpeedOnWebHistory()
+            for (let i = 0; i < n; i++) {
+                window.history.back()
+                await traversed()
+            }
+            confirmBox()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click()
+            await gone()
+            await traversed()
+            expectOnSpeed(wrapper, router)
+        }
+    )
+
+    // LOOM-92: once the history is moved back to the page, the next Back is the person's own, and a
+    // kept one is moved back again.
+    it('handles a Back after a kept Back as any other', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        for (let round = 0; round < 2; round++) {
+            window.history.back()
+            await traversed()
+            window.history.back()
+            await traversed()
+            confirmButton('Keep editing').click()
+            await gone()
+            await traversed()
+            expectOnSpeed(wrapper, router)
+        }
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/peers')
+        expect(confirmBox()).not.toBeNull()
+        confirmButton('Discard').click()
+        await traversed()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(pageTitle(wrapper)).toBe('Peers')
+        expect(window.location.pathname).toBe('/settings/peers')
+    })
+
+    // LOOM-92: a Forward back onto the page is no move away: it does not ask, and the question the
+    // Back asked goes, as that Back is undone.
+    it('drops the question of a Back on a Forward back onto the page', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+
+        window.history.forward()
+        await traversed()
+        await gone()
+        expectOnSpeed(wrapper, router)
+
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+        expect(window.location.pathname).toBe('/settings/peers')
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a navigation of the app's own that asks while a Back has the history off the page:
+    // vue-router does not move the history back for it, so the guard does.
+    it('keeps the address on the page on Keep editing a push made while a Back asked', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        void router.push('/settings/network')
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/peers')
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a push to the very address a waiting Back shows looks like that Back once kept, so
+    // the guard waits for a move of vue-router's that never comes. The person's next Back is still
+    // their own: it asks, and keeping it puts the address back on the page. The address between the
+    // two Backs is left unchecked on purpose: it is off the page there, a known mismatch the app
+    // cannot reach (LOOM-95, won't fix).
+    it("leaves the person's next Back alone while it waits for a move that does not come", async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        void router.push('/settings/peers')
+        await traversed()
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expectOnSpeed(wrapper, router)
+    })
+
+    // LOOM-92: a page gone before vue-router's move lands leaves the history to vue-router.
+    it('does not move the history once the page is gone', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        window.history.back()
+        await traversed()
+        window.history.back()
+        await traversed()
+        const go = vi.spyOn(router.options.history, 'go')
+        confirmButton('Keep editing').click()
+        await flushPromises()
+        expect(go).toHaveBeenCalledTimes(1)
+        wrapper.unmount()
+        await traversed()
+        expect(go).toHaveBeenCalledTimes(1)
+    })
+
+    // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
+    it('switches sections without asking once a running Save has succeeded', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        settle().resolve()
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(pageTitle(wrapper)).toBe('Peers')
+    })
+
+    // LOOM-82: leaving Settings waits for the Save too.
+    it('leaves Settings without asking once a running Save has succeeded', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-back"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        settle().resolve()
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/')
+    })
+
+    // LOOM-84: Reset has no clear meaning while a Save runs, so it waits for the Save to end.
+    it('disables Reset while a Save runs and ends clean once it succeeds', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        const reset = () => wrapper.findAll('button').find((b) => b.text() === 'Reset')!
+        expect(reset().attributes('disabled')).toBeUndefined()
+        await saveButton(wrapper).trigger('click')
+        expect(reset().attributes('disabled')).toBeDefined()
+
+        settle().resolve()
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+        expect(reset().attributes('disabled')).toBeDefined()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+    })
+
+    // LOOM-84: a reset that still reaches the form while a Save runs leaves the draft alone.
+    it('ignores a reset asked for while a Save runs', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        wrapper.findComponent(SettingsActions).vm.$emit('reset')
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+
+        settle().resolve()
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+    })
+
+    // LOOM-81: the section the switch waits to open shows it is on its way.
+    it('marks the row a switch waits on as busy until the Save settles', async () => {
+        const settle = holdSave()
+        const { wrapper } = await dirtySpeed()
+        const row = () => wrapper.get('[data-test="nav-peers"]')
+        await saveButton(wrapper).trigger('click')
+        await row().trigger('click')
+        await flushPromises()
+        expect(row().attributes('aria-busy')).toBe('true')
+        expect(row().find('.pi-spinner').exists()).toBe(true)
+        expect(wrapper.get('[data-test="nav-network"]').attributes('aria-busy')).toBeUndefined()
+
+        settle().resolve()
+        await flushPromises()
+        expect(row().attributes('aria-busy')).toBeUndefined()
+        expect(row().find('.pi-spinner').exists()).toBe(false)
+    })
+
+    it('asks before a switch made while a Save ran, once the Save has failed', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+
+        settle().reject(new Error('boom'))
+        await flushPromises()
+        expect(confirmBox()?.textContent).toContain(
+            'Your changes to these settings are not saved. Discard them?'
+        )
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(wrapper.get('[data-test="nav-peers"]').attributes('aria-busy')).toBeUndefined()
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+    })
+
+    it('has the browser ask before closing the tab only while a change is unsaved', async () => {
+        const { wrapper } = await mountView('/settings/speed')
+        const unload = () => {
+            const e = new Event('beforeunload', { cancelable: true })
+            window.dispatchEvent(e)
+            return e.defaultPrevented
+        }
+        expect(unload()).toBe(false)
+        await input(wrapper, 'speed-down').setValue('250')
+        expect(unload()).toBe(true)
+        await wrapper
+            .findAll('button')
+            .find((b) => b.text() === 'Reset')!
+            .trigger('click')
+        expect(unload()).toBe(false)
+        await input(wrapper, 'speed-down').setValue('250')
+        wrapper.unmount()
+        expect(unload()).toBe(false)
+    })
+})

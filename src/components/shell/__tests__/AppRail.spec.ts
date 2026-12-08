@@ -75,11 +75,13 @@ describe('AppRail', () => {
         const wrapper = mountRail()
         const ui = useUiStore()
 
-        wrapper
-            .find('[role="separator"]')
-            .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
-        // The drag is the page's: the shell draws the resize cursor everywhere while it lasts.
+        const handle = wrapper.find('[role="separator"]')
+        handle.element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
+        // The drag is the page's: the shell draws the resize cursor everywhere while it lasts. The
+        // accent line is the dragged handle's alone.
         expect(ui.resizing).toBe(true)
+        await wrapper.vm.$nextTick()
+        expect(handle.classes()).toContain('dragging')
 
         window.dispatchEvent(pointer('pointermove', { clientX: 300 }))
         expect(ui.railWidth).toBe(300)
@@ -88,6 +90,8 @@ describe('AppRail', () => {
         window.dispatchEvent(pointer('pointerup', { clientX: 300, buttons: 0 }))
         expect(localStorage.getItem('loom-rail-width')).toBe('300')
         expect(ui.resizing).toBe(false)
+        await wrapper.vm.$nextTick()
+        expect(handle.classes()).not.toContain('dragging')
 
         // The drag is over: later moves do nothing.
         window.dispatchEvent(pointer('pointermove', { clientX: 400 }))
@@ -112,8 +116,35 @@ describe('AppRail', () => {
         const handle = wrapper.find('[role="separator"]')
         expect(handle.attributes('aria-valuenow')).toBe('300')
 
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.railWidth).toBe(284)
+        expect(localStorage.getItem('loom-rail-width')).toBe('284')
+    })
+
+    // The half-window cap draws 300 of the stored 400: a widening it cannot show keeps the width.
+    it('keeps the stored width for a widening a narrow window cannot draw', async () => {
+        localStorage.setItem('loom-rail-width', '400')
+        const wrapper = mountRail()
+        const ui = useUiStore()
+        resizeWindow(600)
+        await wrapper.vm.$nextTick()
+        const handle = wrapper.find('[role="separator"]')
+
         await handle.trigger('keydown', { key: 'ArrowRight' })
-        expect(ui.railWidth).toBe(316)
+        expect(ui.railWidth).toBe(400)
+        expect(localStorage.getItem('loom-rail-width')).toBe('400')
+        expect(handle.attributes('aria-valuenow')).toBe('300')
+    })
+
+    // The range's top is the widest the rail can be drawn: half the window, up to RAIL_WIDTH_MAX.
+    it('tops its range at the widest the window draws it', async () => {
+        const wrapper = mountRail()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuemax')).toBe(String(RAIL_WIDTH_MAX))
+
+        resizeWindow(800)
+        await wrapper.vm.$nextTick()
+        expect(handle.attributes('aria-valuemax')).toBe('400')
     })
 
     it('keeps the stored width for a press that does not move in a narrow window', () => {

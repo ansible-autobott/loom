@@ -34,6 +34,25 @@ function leftEdge(overrides: Partial<ResizableEdge> = {}) {
     return { edge, stored, saved, resizing, scope }
 }
 
+// The detail panel's edge in a narrow window: the stored width is drawn no wider than `cap`.
+function cappedEdge(start: number, cap: number) {
+    const stored = ref(start)
+    const saved: number[] = []
+    const edge = effectScope().run(() =>
+        useResizableEdge({
+            side: 'left',
+            min: 360,
+            max: 800,
+            step: 16,
+            drawn: () => Math.min(stored.value, cap),
+            stored: () => stored.value,
+            set: (px) => (stored.value = Math.min(800, Math.max(360, px))),
+            save: () => saved.push(stored.value)
+        })
+    )!
+    return { edge, stored, saved }
+}
+
 describe('useResizableEdge', () => {
     it('widens a left edge on a drag to the left and saves once, on release', () => {
         const { edge, stored, saved, resizing } = leftEdge()
@@ -53,6 +72,18 @@ describe('useResizableEdge', () => {
         // The drag is over: later moves do nothing.
         window.dispatchEvent(pointer('pointermove', { clientX: 900 }))
         expect(stored.value).toBe(380)
+    })
+
+    // Its own handle lights up while dragged, not every handle of the page.
+    it('is dragging from the press to the release', () => {
+        const { edge } = leftEdge()
+        expect(edge.dragging.value).toBe(false)
+        edge.startResize(pointer('pointerdown', { clientX: 1000 }))
+        expect(edge.dragging.value).toBe(true)
+        window.dispatchEvent(pointer('pointermove', { clientX: 950 }))
+        expect(edge.dragging.value).toBe(true)
+        window.dispatchEvent(pointer('pointerup', { clientX: 950, buttons: 0 }))
+        expect(edge.dragging.value).toBe(false)
     })
 
     it('saves nothing for a press that does not move the edge', () => {
@@ -115,6 +146,41 @@ describe('useResizableEdge', () => {
         edge.startResize(pointer('pointerdown', { clientX: 400 }))
         window.dispatchEvent(pointer('pointermove', { clientX: 450 }))
         expect(stored.value).toBe(466)
+    })
+
+    // A widening the cap does not let show must not change the width the user chose.
+    it('keeps the stored width for a key or a drag that the cap leaves undrawn', () => {
+        for (const [start, cap] of [
+            [480, 318],
+            [700, 500]
+        ]) {
+            const { edge, stored, saved } = cappedEdge(start, cap)
+            const left = key('ArrowLeft')
+            edge.onKey(left)
+            expect(left.defaultPrevented).toBe(true)
+            expect(stored.value).toBe(start)
+            edge.onKey(key('End'))
+            expect(stored.value).toBe(start)
+
+            edge.startResize(pointer('pointerdown', { clientX: 1000 }))
+            window.dispatchEvent(pointer('pointermove', { clientX: 900 }))
+            window.dispatchEvent(pointer('pointerup', { clientX: 900, buttons: 0 }))
+            expect(stored.value).toBe(start)
+            expect(saved).toEqual([])
+        }
+    })
+
+    it('keeps a narrowing under the cap, by key or by drag', () => {
+        const { edge, stored, saved } = cappedEdge(700, 500)
+        edge.startResize(pointer('pointerdown', { clientX: 1000 }))
+        window.dispatchEvent(pointer('pointermove', { clientX: 1050 }))
+        window.dispatchEvent(pointer('pointerup', { clientX: 1050, buttons: 0 }))
+        expect(stored.value).toBe(450)
+        expect(saved).toEqual([450])
+
+        edge.onKey(key('Home'))
+        expect(stored.value).toBe(360)
+        expect(saved).toEqual([450, 360])
     })
 
     it('ends a drag when its scope goes', () => {

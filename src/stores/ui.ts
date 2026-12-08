@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, type Ref } from 'vue'
 import { updatePrimaryPalette } from '@primeuix/themes'
 import {
     THEMES,
@@ -23,8 +23,9 @@ export const RAIL_WIDTH_DEFAULT = 264
 export const RAIL_WIDTH_MIN = 200
 export const RAIL_WIDTH_MAX = 480
 export const RAIL_WIDTH_STEP = 16
-// The collapsed rail's width: --app-sidebar-collapsed-width in assets/main.scss.
-const RAIL_COLLAPSED_WIDTH = 60
+// The collapsed rail's width. The shell (App.vue) draws it through --app-sidebar-collapsed-width,
+// and the detail panel's cap counts it.
+export const RAIL_COLLAPSED_WIDTH = 60
 
 // The torrent detail panel's width in px, dragged by its left edge (TorrentDetailPanel) and kept
 // per device, as the rail's is.
@@ -104,10 +105,13 @@ function themeState() {
         applyTheme()
     }
 
-    // In auto, the OS can flip brightness while the app is open.
-    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+    // In auto, the OS can flip brightness while the app is open. The listener goes with the store.
+    const osScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const onOsSchemeChange = () => {
         if (mode.value === 'auto') applyMode()
-    })
+    }
+    osScheme?.addEventListener?.('change', onOsSchemeChange)
+    onScopeDispose(() => osScheme?.removeEventListener?.('change', onOsSchemeChange))
 
     applyMode()
     applyTheme()
@@ -132,21 +136,25 @@ function loadWidth(key: string, limits: WidthLimits): number {
 const drawnWidth = (stored: number, room: number, { min, max }: WidthLimits) =>
     Math.max(min, Math.min(stored, max, Math.floor(room)))
 
+// The window's width, followed while the store lives.
 function windowWidth() {
     const width = ref(window.innerWidth)
-    window.addEventListener('resize', () => (width.value = window.innerWidth))
+    const onResize = () => (width.value = window.innerWidth)
+    window.addEventListener('resize', onResize)
+    onScopeDispose(() => window.removeEventListener('resize', onResize))
     return width
 }
 
 // The rail: collapsed or not and its width, both kept per device, and the phone's bottom sheet.
-// It is drawn no wider than half the window.
+// It is drawn no wider than half the window (railWidthCap).
 function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
     const railWidth = ref(loadWidth(RAIL_WIDTH_KEY, RAIL_LIMITS))
     const mobileNavOpen = ref(false)
 
+    const railWidthCap = computed(() => Math.floor(viewportWidth.value / 2))
     const drawnRailWidth = computed(() =>
-        drawnWidth(railWidth.value, viewportWidth.value / 2, RAIL_LIMITS)
+        drawnWidth(railWidth.value, railWidthCap.value, RAIL_LIMITS)
     )
 
     function toggleRail() {
@@ -174,6 +182,7 @@ function railState(viewportWidth: Ref<number>) {
     return {
         railCollapsed,
         railWidth,
+        railWidthCap,
         drawnRailWidth,
         mobileNavOpen,
         toggleRail,
@@ -185,18 +194,19 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail), so the list always keeps at least half of it. That cap wins over the panel's least width:
-// a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The stored width (already
-// within the limits) is not cut.
+// rail: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
+// panel's least width: a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The
+// stored width (already within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
-    const drawnDetailWidth = computed(() => {
+    const detailWidthCap = computed(() => {
         const railDrawn = rail.railCollapsed.value
             ? RAIL_COLLAPSED_WIDTH
             : rail.drawnRailWidth.value
-        return Math.min(detailWidth.value, Math.floor((viewportWidth.value - railDrawn) / 2))
+        return Math.floor((viewportWidth.value - railDrawn) / 2)
     })
+    const drawnDetailWidth = computed(() => Math.min(detailWidth.value, detailWidthCap.value))
 
     function setDetailWidth(px: number) {
         detailWidth.value = clampWidth(px, DETAIL_LIMITS)
@@ -206,7 +216,7 @@ function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railSta
         write(DETAIL_WIDTH_KEY, String(detailWidth.value))
     }
 
-    return { detailWidth, drawnDetailWidth, setDetailWidth, saveDetailWidth }
+    return { detailWidth, detailWidthCap, drawnDetailWidth, setDetailWidth, saveDetailWidth }
 }
 
 // A drag of an edge (the rail's, the detail panel's) is on: the shell turns transitions off and
@@ -221,6 +231,18 @@ function dragState() {
     return { resizing, setResizing }
 }
 
+// The path a navigation waits to open while a settings Save runs (useSessionForm), or null. The
+// settings sidebar marks the row that leads there as busy, so a click on it is seen to be taken.
+function pendingNavState() {
+    const navAwaitingSave = ref<string | null>(null)
+
+    function setNavAwaitingSave(path: string | null) {
+        navAwaitingSave.value = path
+    }
+
+    return { navAwaitingSave, setNavAwaitingSave }
+}
+
 export const useUiStore = defineStore('ui', () => {
     const viewportWidth = windowWidth()
     const rail = railState(viewportWidth)
@@ -228,6 +250,7 @@ export const useUiStore = defineStore('ui', () => {
         ...themeState(),
         ...rail,
         ...detailState(viewportWidth, rail),
-        ...dragState()
+        ...dragState(),
+        ...pendingNavState()
     }
 })

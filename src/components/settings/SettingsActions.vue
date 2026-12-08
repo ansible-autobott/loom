@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 
-// The Save and Reset of a section: Save needs a change and no invalid field.
+// The Save and Reset of a section: Save needs a change and no invalid field. Reset waits for a
+// running Save to end, as dropping the draft then has no clear meaning (LOOM-84).
 defineProps<{ dirty: boolean; valid: boolean; saving?: boolean }>()
 defineEmits<{ save: []; reset: [] }>()
 </script>
@@ -18,7 +19,7 @@ defineEmits<{ save: []; reset: [] }>()
             label="Reset"
             severity="secondary"
             text
-            :disabled="!dirty"
+            :disabled="!dirty || saving"
             @click="$emit('reset')"
         />
     </div>

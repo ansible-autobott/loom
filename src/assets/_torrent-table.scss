@@ -1,16 +1,15 @@
-// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows. The rules sit
-// under .torrent-table .p-datatable so they outrank the theme's own, whatever order they load in.
+// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows.
+// The rules sit under .torrent-table .p-datatable so they outrank the theme's own,
+// whatever order they load in.
 @use 'list-row' as lr;
 
 .torrent-table {
-    // switchSpeedColors swaps which class a cell takes, not these.
-    --speed-down: var(--app-success);
-    --speed-up: var(--app-accent);
     // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
-    // the figures of a row, a pale grey for a stopped torrent's.
+    // the figures of a row. A stopped torrent's is the dim text, which follows the mode itself:
+    // 4.88 / 5.43:1 on a row, 4.62 / 4.67:1 on a hovered row, light / dark.
     --row-name: #4c677e;
     --row-text: #4c677e;
-    --row-text-stopped: #c2cbd2;
+    --row-text-stopped: var(--app-dim-text);
 
     // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
     display: flex;
@@ -23,7 +22,6 @@
     .dark-mode & {
         --row-name: var(--app-text-primary);
         --row-text: var(--app-text-secondary);
-        --row-text-stopped: var(--app-text-dim);
     }
 
     .p-datatable {
@@ -114,15 +112,35 @@
             }
 
             // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
-            // colour, with no frame around it.
+            // colour, framed in it so the fill never touches the accent: each tone is 3.88:1 or
+            // more on the frame, the frame 5.61-9.04:1 light, 6.48-8.29:1 dark on the row's fill.
+            // The frame is the track's own border, outside its 4px (content-box, as main.scss sets
+            // border-box everywhere); the -1px margin keeps the bar's 4px of layout, and the 3px
+            // outer radius keeps the inside's 2px. The track's background runs under the border,
+            // so no accent seam shows between frame and track, as one could where a separate
+            // shadow and the track were each smoothed along the same curve. The track is solid,
+            // under the fill too, so a subpixel gap at the fill's end and the smoothed edges where
+            // the track's clip (overflow hidden, a 2px inner radius) rounds the fill, at its left
+            // end and, at 100%, at its right, show the frame's colour, not the accent. Below 100%
+            // the fill's right end is square, so no rounded corner of track shows beside it. These
+            // rules outrank ProgressBar's scoped gradient and radius.
             .torrent-progress-track {
                 --track: var(--app-on-selected);
+                box-sizing: content-box;
+                margin: -1px;
+                border: 1px solid var(--app-on-selected);
+                border-radius: 3px;
+                background: var(--track);
+            }
+
+            .torrent-progress-fill {
+                border-radius: 0;
             }
         }
 
-        // A stopped torrent is greyed out: every piece of text in the dim colour, and the label
-        // chips faded. Its bar is already grey (ProgressBar's stopped tone). A selected row keeps
-        // the on-accent colours above.
+        // A stopped torrent is greyed out: every piece of text in the dim colour. Its label chips
+        // keep their full colour, which a fade would take under 4.5:1. Its bar is already grey
+        // (ProgressBar's stopped tone). A selected row keeps the on-accent colours above.
         &.row-stopped:not(.p-datatable-row-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
@@ -131,10 +149,6 @@
 
             .torrent-progress-percent {
                 color: var(--row-text-stopped);
-            }
-
-            .cell-chip {
-                opacity: 0.6;
             }
         }
 
@@ -177,14 +191,6 @@
         @include lr.data;
     }
 
-    .speed-down {
-        color: var(--speed-down);
-    }
-
-    .speed-up {
-        color: var(--speed-up);
-    }
-
     .cell-labels {
         display: flex;
         gap: 0.25rem;
@@ -195,8 +201,8 @@
         padding: 0.1rem 0.45rem;
         border-radius: 999px;
         background: var(--app-accent-soft);
-        // The accent's hover, as the accent itself falls under 4.5:1 on its soft fill in some themes:
-        // 4.63-7.54:1 light, 5.07-6.67:1 dark, on a plain or a hovered row.
+        // The accent's hover, as the accent itself falls under 4.5:1 on its soft fill in some
+        // themes: 4.63-7.54:1 light, 5.07-6.67:1 dark, on a plain or a hovered row.
         color: var(--app-accent-hover);
         font-size: 0.68rem;
         line-height: 1.2;

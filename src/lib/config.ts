@@ -24,8 +24,10 @@ export const COLUMN_WIDTH_MIN = 40
 export const COLUMN_WIDTH_MAX = 1000
 const POLL_INTERVAL_MIN = 500
 const POLL_INTERVAL_MAX = 60_000
+// The widths are minimums and Name takes the spare width, so a small Name lets the defaults
+// (1250 px) fit a laptop window beside the rail without scrolling sideways.
 const DEFAULT_ON: [ColumnId, number][] = [
-    ['name', 600],
+    ['name', 150],
     ['progress', 300],
     ['eta', DEFAULT_WIDTH],
     ['download-speed', DEFAULT_WIDTH],

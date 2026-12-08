@@ -1,42 +1,28 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { SETTINGS_ICONS, type SettingsSection } from '@/lib/sessionForm'
+import { SETTINGS_GROUPS, type SettingsSection } from '@/lib/settings'
+import { useUiStore } from '@/stores/ui'
 
 // The settings sidebar, adapted from codex's: a way back to the torrents, then every section in
-// two groups. Transmission holds what the daemon stores; Loom what this browser stores, and About.
-// It works out its state from the route alone and takes no props from the pages, so it mounts the
-// same beside them (`aside`) and in the phone's drawer (`drawer`).
+// its group (lib/settings.ts). It works out its state from the route alone and takes no props from
+// the pages, so it mounts the same beside them (`aside`) and in the phone's drawer (`drawer`).
 const props = withDefaults(defineProps<{ variant?: 'aside' | 'drawer' }>(), {
     variant: 'aside'
 })
 
 const route = useRoute()
 
-type Entry = { key: SettingsSection; label: string }
-const GROUPS: { id: string; label: string; entries: Entry[] }[] = [
-    {
-        id: 'transmission',
-        label: 'Transmission',
-        entries: [
-            { key: 'speed', label: 'Speed' },
-            { key: 'peers', label: 'Peers' },
-            { key: 'network', label: 'Network' },
-            { key: 'torrents', label: 'Torrents' }
-        ]
-    },
-    {
-        id: 'loom',
-        label: 'Loom',
-        entries: [
-            { key: 'ui', label: 'User interface' },
-            { key: 'about', label: 'About' }
-        ]
-    }
-]
-
 const isOpen = (key: SettingsSection) => route.params.section === key
 const current = (open: boolean) => (open ? 'page' : undefined)
+
+// A click on a row waits while a Save runs (useSessionForm): that row shows a spinner in place of
+// its icon until the Save settles (LOOM-81).
+const ui = useUiStore()
+const waiting = (path: string) => ui.navAwaitingSave === path
+const busy = (path: string) => (waiting(path) ? 'true' : undefined)
+const icon = (path: string, fallback: string) =>
+    waiting(path) ? 'pi pi-spinner pi-spin' : fallback
 
 // The groups' names, by id: unique, in case the sidebar is mounted twice.
 const uid = useId()
@@ -49,14 +35,14 @@ const groupId = (group: string) => `${uid}-${group}`
         :class="`settings-sidebar-${props.variant}`"
         aria-label="Settings"
     >
-        <RouterLink to="/" class="nav-item nav-back" data-test="nav-back">
-            <i class="pi pi-arrow-left" aria-hidden="true" /><span class="nav-label"
+        <RouterLink to="/" class="nav-item nav-back" :aria-busy="busy('/')" data-test="nav-back">
+            <i :class="icon('/', 'pi pi-arrow-left')" aria-hidden="true" /><span class="nav-label"
                 >Back to torrents</span
             >
         </RouterLink>
 
         <div
-            v-for="g in GROUPS"
+            v-for="g in SETTINGS_GROUPS"
             :key="g.id"
             class="nav-block"
             role="group"
@@ -64,17 +50,19 @@ const groupId = (group: string) => `${uid}-${group}`
         >
             <p :id="groupId(g.id)" class="nav-group">{{ g.label }}</p>
             <RouterLink
-                v-for="e in g.entries"
+                v-for="e in g.sections"
                 :key="e.key"
                 class="nav-item"
                 :class="{ active: isOpen(e.key) }"
                 :to="`/settings/${e.key}`"
                 :aria-current="current(isOpen(e.key))"
+                :aria-busy="busy(`/settings/${e.key}`)"
                 :data-test="`nav-${e.key}`"
             >
-                <i :class="SETTINGS_ICONS[e.key]" aria-hidden="true" /><span class="nav-label">{{
-                    e.label
-                }}</span>
+                <i :class="icon(`/settings/${e.key}`, e.icon)" aria-hidden="true" /><span
+                    class="nav-label"
+                    >{{ e.label }}</span
+                >
             </RouterLink>
         </div>
     </nav>
@@ -93,10 +81,11 @@ const groupId = (group: string) => `${uid}-${group}`
     gap: 0.1rem;
 }
 
-/* Beside the page, it stays in view while the page scrolls. */
+/* Beside the page, it stays in view while the page scrolls, 2rem below the top bar as codex's: the
+   page's own top padding, which codex puts on its scroller and Loom on .settings-page. */
 .settings-sidebar-aside {
     position: sticky;
-    top: 0;
+    top: 2rem;
 }
 
 .nav-block {
@@ -149,6 +138,14 @@ const groupId = (group: string) => `${uid}-${group}`
         i {
             color: var(--app-accent);
         }
+    }
+}
+
+/* In the phone's drawer, its entries line up with the drawer's title and the Filters rows. */
+.settings-sidebar-drawer {
+    .nav-group,
+    .nav-item {
+        padding-inline: rail.$row-inset;
     }
 }
 

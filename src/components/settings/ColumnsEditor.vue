@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import Checkbox from 'primevue/checkbox'
 import { COLUMNS } from '@/lib/columns'
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
@@ -56,29 +57,32 @@ function setWidth(index: number, e: Event) {
             <tbody>
                 <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
                     <td>
-                        <input
-                            :id="`col-enabled-${c.id}`"
-                            type="checkbox"
-                            :checked="c.id === 'name' || c.enabled"
+                        <Checkbox
+                            :model-value="c.id === 'name' || c.enabled"
+                            binary
+                            :input-id="`col-enabled-${c.id}`"
                             :disabled="c.id === 'name'"
-                            @change="
-                                patch(i, { enabled: ($event.target as HTMLInputElement).checked })
-                            "
+                            @update:model-value="patch(i, { enabled: $event })"
                         />
                     </td>
                     <td class="name-cell">
                         <label :for="`col-enabled-${c.id}`">{{ labelOf(c.id) }}</label>
+                        <!-- Here, not under the width: that cell is narrow and does not wrap. -->
+                        <span v-if="c.id === 'name'" id="col-width-hint-name" class="columns-hint">
+                            Name fills spare space; this is its narrowest width.
+                        </span>
                     </td>
                     <td class="width-cell">
                         <input
                             :id="`col-width-${c.id}`"
                             type="number"
-                            class="columns-width"
+                            class="columns-width p-inputtext p-component"
                             :min="WIDTH_MIN"
                             :max="WIDTH_MAX"
                             step="1"
                             :value="c.width"
                             :aria-label="`${labelOf(c.id)} width in pixels`"
+                            :aria-describedby="c.id === 'name' ? 'col-width-hint-name' : undefined"
                             @change="setWidth(i, $event)"
                         />
                         <span class="columns-unit">px</span>
@@ -140,6 +144,14 @@ function setWidth(index: number, e: Event) {
 .name-cell {
     color: var(--app-text-primary);
     overflow-wrap: anywhere;
+}
+
+/* Under the label, in the secondary text of a settings row's description. */
+.columns-hint {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.8rem;
+    color: var(--app-text-secondary);
 }
 
 .width-cell {

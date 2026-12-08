@@ -132,11 +132,8 @@ describe('TorrentsView', () => {
         mocks.setSession.mockResolvedValue(undefined)
         mocks.sessionGeneration.mockReturnValue(0)
     })
-    afterEach(async () => {
+    afterEach(() => {
         mounted.splice(0).forEach((w) => w.unmount())
-        // An unmounted PrimeVue tooltip removes itself on a 0ms timer; run it while jsdom is
-        // still up, or it fires after the file's teardown and finds no document (LOOM-52).
-        await new Promise((resolve) => setTimeout(resolve, 0))
         document.body.innerHTML = ''
         vi.restoreAllMocks()
     })
@@ -313,6 +310,20 @@ describe('TorrentsView', () => {
         expect(panelId(wrapper)).toBeNull()
     })
 
+    it('leaves focus where it is after a daemon restart with the panel closed', async () => {
+        const wrapper = await mountView()
+        const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+        row.tabIndex = 0
+        row.focus()
+        row.blur()
+        expect(document.activeElement).toBe(document.body)
+
+        mocks.sessionGeneration.mockReturnValue(1)
+        await wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+        await flushPromises()
+        expect(document.activeElement).toBe(document.body)
+    })
+
     describe('the detail panel', () => {
         it('opens beside the table, not over it', async () => {
             const wrapper = await mountView()
@@ -453,6 +464,21 @@ describe('TorrentsView', () => {
             expect(listView.selection.size).toBe(0)
         })
 
+        // A sheet takes its own Escape (by the key's code) and slides out; the view leaves the key
+        // to it, the selection too, as it does a dialog's.
+        it('leaves Escape from inside a sheet to the sheet', async () => {
+            viewport.mobile = true
+            const wrapper = await mountView({ transitions: true })
+            const listView = useListViewStore()
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+            const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
+
+            keydown(sheet.querySelector('h2')!, 'Escape', { code: 'Escape' })
+            await vi.waitFor(() => expect(panelId(wrapper)).toBeNull())
+            expect(listView.selection.size).toBe(1)
+        })
+
         it('leaves the selection to a dialog that takes Escape', async () => {
             await mountView()
             const listView = useListViewStore()
@@ -482,6 +508,21 @@ describe('TorrentsView', () => {
             expect(panelId(wrapper)).toBe(2)
         })
 
+        // A click on the panel's text focuses the panel itself, not the page: its keys stay its own.
+        it('takes focus on a click on its text, and leaves Delete to it', async () => {
+            const wrapper = await mountView()
+            useListViewStore().select([1, 2])
+            await openPanel(wrapper, 2, 'pointer')
+            const aside = wrapper.find<HTMLElement>('aside[aria-label="Torrent details"]')
+            expect(aside.attributes('tabindex')).toBe('-1')
+
+            aside.element.focus()
+            expect(document.activeElement).toBe(aside.element)
+            keydown(document.activeElement!, 'Delete')
+            await flushPromises()
+            expect(document.body.textContent).not.toContain('Remove torrents')
+        })
+
         // The table's own spec has the rows; its stub here stands in for the focused row.
         it('takes focus when opened by keyboard and gives it back on close', async () => {
             const wrapper = await mountView()
@@ -492,6 +533,30 @@ describe('TorrentsView', () => {
             await openPanel(wrapper, 2, 'keyboard')
             const heading = wrapper.find('aside h2').element
             expect(document.activeElement).toBe(heading)
+
+            keydown(heading, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(document.activeElement).toBe(row)
+        })
+
+        // The virtual scroller can drop the row focus came from: focus goes to the table's focus
+        // row instead of the page.
+        it("gives focus back to the table's focus row once the row it came from is gone", async () => {
+            const wrapper = await mountView()
+            const table = wrapper.findComponent(TorrentTable).element
+            const gone = document.createElement('tr')
+            gone.tabIndex = 0
+            table.appendChild(gone)
+            gone.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const heading = wrapper.find('aside h2').element
+            expect(document.activeElement).toBe(heading)
+            gone.remove()
+            const row = document.createElement('tr')
+            row.tabIndex = 0
+            table.appendChild(row)
 
             keydown(heading, 'Escape')
             await flushPromises()

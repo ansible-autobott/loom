@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 import { useBackButtonClose } from '@/composables/useBackButtonClose'
@@ -19,7 +19,7 @@ const emit = defineEmits<{ close: [] }>()
 const ui = useUiStore()
 const { isMobile } = useBreakpoints()
 
-const { startResize, onKey } = useResizableEdge({
+const { startResize, onKey, dragging } = useResizableEdge({
     side: 'left',
     min: DETAIL_WIDTH_MIN,
     max: DETAIL_WIDTH_MAX,
@@ -31,16 +31,24 @@ const { startResize, onKey } = useResizableEdge({
     onResizing: ui.setResizing
 })
 
+const detail = ref<InstanceType<typeof TorrentDetail> | null>(null)
+
 // The sheet slides out before the panel reports its close (after-hide). Across the phone size the
 // panel stays open and changes form, and Back follows (useBackButtonClose takes or gives back its
-// entry). A sheet closing then never reports it, as it is gone at once: report it here.
+// entry). A sheet closing then never reports it, as it is gone at once: report it here. Focus in
+// the panel would go with the old form: it goes on to the new one's heading. The watcher runs
+// before the render, while the old form still holds the focus.
 const sheetOpen = ref(true)
 useBackButtonClose(sheetOpen, () => (sheetOpen.value = false), isMobile)
-watch(isMobile, () => {
-    if (!sheetOpen.value) emit('close')
+watch(isMobile, async () => {
+    if (!sheetOpen.value) {
+        emit('close')
+        return
+    }
+    if (document.activeElement?.closest('.detail-panel') == null) return
+    await nextTick()
+    detail.value?.focusHeading()
 })
-
-const detail = ref<InstanceType<typeof TorrentDetail> | null>(null)
 
 defineExpose({ focusHeading: () => detail.value?.focusHeading() })
 </script>
@@ -57,21 +65,27 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
     >
         <TorrentDetail :id="id" ref="detail" />
     </Drawer>
+    <!-- Focusable, not tabbable: a click on its text focuses the panel, not the page, so its keys
+         (Delete) stay its own. -->
     <aside
         v-else
         class="detail-panel detail-dock"
         aria-label="Torrent details"
+        tabindex="-1"
         :style="{ width: `${ui.drawnDetailWidth}px` }"
     >
+        <!-- A narrow window draws the panel under its least width, and no wider than its cap: the
+             range still holds it, and tops out at what can be drawn. -->
         <div
             class="detail-resizer"
+            :class="{ dragging }"
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize details"
             tabindex="0"
             :aria-valuenow="ui.drawnDetailWidth"
-            :aria-valuemin="DETAIL_WIDTH_MIN"
-            :aria-valuemax="DETAIL_WIDTH_MAX"
+            :aria-valuemin="Math.min(DETAIL_WIDTH_MIN, ui.drawnDetailWidth)"
+            :aria-valuemax="Math.min(DETAIL_WIDTH_MAX, ui.detailWidthCap)"
             @pointerdown="startResize"
             @keydown="onKey"
         ></div>
@@ -118,7 +132,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
 
     &:hover,
     &:focus-visible,
-    :global(.resizing) & {
+    &.dragging {
         box-shadow: inset 2px 0 0 var(--app-accent);
     }
 }

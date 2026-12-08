@@ -6,7 +6,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import LabelsInput from '@/components/dialogs/LabelsInput.vue'
 import SortControl from '@/components/torrents/SortControl.vue'
 import type { UiPrefs } from '@/lib/config'
-import { SETTINGS_ICONS } from '@/lib/sessionForm'
+import { SETTINGS_ICONS } from '@/lib/settings'
 import { usePrefsStore } from '@/stores/prefs'
 import { useUiStore } from '@/stores/ui'
 import ColumnsEditor from './ColumnsEditor.vue'
@@ -160,7 +160,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 
         <SettingsSection
             title="Reset"
-            description="Return every preference on this page to its default."
+            description="Return the preferences on this page to their defaults, except theme and mode."
         >
             <SettingsCard danger>
                 <SettingsRow
@@ -178,7 +178,3 @@ onBeforeUnmount(() => clearTimeout(timer))
         </SettingsSection>
     </div>
 </template>
-
-<style scoped lang="scss">
-@use '@/assets/settings';
-</style>

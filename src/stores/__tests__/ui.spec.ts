@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { primaryPalettes } from '@/theme'
 import {
@@ -33,7 +33,53 @@ beforeEach(() => {
     setActivePinia(createPinia())
 })
 
+// A new pinia partway through a test, as on a reload. The current store is disposed first, so its
+// window listeners go with it.
+function newPinia() {
+    useUiStore().$dispose()
+    setActivePinia(createPinia())
+}
+
+// The last store a test makes goes too. With newPinia, every store a test makes takes its window
+// listeners with it, so they do not pile up from one test to the next.
+afterEach(() => {
+    useUiStore().$dispose()
+})
+
 describe('useUiStore', () => {
+    it('removes its window resize listener when disposed', () => {
+        const add = vi.spyOn(window, 'addEventListener')
+        const remove = vi.spyOn(window, 'removeEventListener')
+        onTestFinished(() => {
+            add.mockRestore()
+            remove.mockRestore()
+        })
+        const ui = useUiStore()
+        const added = add.mock.calls.find(([type]) => type === 'resize')
+        expect(added).toBeDefined()
+
+        ui.$dispose()
+        expect(remove).toHaveBeenCalledWith('resize', added![1])
+    })
+
+    it('removes its OS colour-scheme listener when disposed', () => {
+        const query = {
+            matches: false,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn()
+        }
+        const matchMedia = vi
+            .spyOn(window, 'matchMedia')
+            .mockImplementation(() => query as unknown as MediaQueryList)
+        onTestFinished(() => matchMedia.mockRestore())
+        const ui = useUiStore()
+        expect(query.addEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+        const handler = query.addEventListener.mock.calls[0][1]
+
+        ui.$dispose()
+        expect(query.removeEventListener).toHaveBeenCalledWith('change', handler)
+    })
+
     it('clamps and persists the rail width', () => {
         const ui = useUiStore()
         expect(ui.railWidth).toBe(RAIL_WIDTH_DEFAULT)
@@ -58,12 +104,12 @@ describe('useUiStore', () => {
 
         for (const stored of ['abc', '', '  ', 'Infinity']) {
             localStorage.setItem('loom-rail-width', stored)
-            setActivePinia(createPinia())
+            newPinia()
             expect(useUiStore().railWidth).toBe(RAIL_WIDTH_DEFAULT)
         }
 
         localStorage.setItem('loom-rail-width', '9000')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().railWidth).toBe(RAIL_WIDTH_MAX)
     })
 
@@ -109,12 +155,12 @@ describe('useUiStore', () => {
 
         for (const stored of ['abc', '', '  ', 'Infinity']) {
             localStorage.setItem('loom-detail-width', stored)
-            setActivePinia(createPinia())
+            newPinia()
             expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
         }
 
         localStorage.setItem('loom-detail-width', '100')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_MIN)
     })
 
@@ -159,7 +205,7 @@ describe('useUiStore', () => {
         expect(ui.railCollapsed).toBe(true)
         expect(localStorage.getItem('loom-rail-collapsed')).toBe('true')
 
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().railCollapsed).toBe(true)
     })
 
@@ -211,7 +257,7 @@ describe('useUiStore', () => {
 
         localStorage.setItem('loom-theme', 'night')
         localStorage.setItem('loom-mode', 'dim')
-        setActivePinia(createPinia())
+        newPinia()
         expect(useUiStore().theme).toBe('glacier')
         expect(useUiStore().mode).toBe('auto')
     })

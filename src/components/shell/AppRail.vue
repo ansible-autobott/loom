@@ -9,7 +9,7 @@ defineProps<{ collapsed: boolean }>()
 
 const ui = useUiStore()
 
-const { startResize, onKey } = useResizableEdge({
+const { startResize, onKey, dragging } = useResizableEdge({
     side: 'right',
     min: RAIL_WIDTH_MIN,
     max: RAIL_WIDTH_MAX,
@@ -30,13 +30,14 @@ const { startResize, onKey } = useResizableEdge({
         <div
             v-if="!collapsed"
             class="rail-resizer"
+            :class="{ dragging }"
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize sidebar"
             tabindex="0"
             :aria-valuenow="ui.drawnRailWidth"
             :aria-valuemin="RAIL_WIDTH_MIN"
-            :aria-valuemax="RAIL_WIDTH_MAX"
+            :aria-valuemax="Math.min(RAIL_WIDTH_MAX, ui.railWidthCap)"
             @pointerdown="startResize"
             @keydown="onKey"
         ></div>
@@ -92,7 +93,7 @@ const { startResize, onKey } = useResizableEdge({
 
     &:hover,
     &:focus-visible,
-    :global(.resizing) & {
+    &.dragging {
         box-shadow: inset -2px 0 0 var(--app-accent);
     }
 }

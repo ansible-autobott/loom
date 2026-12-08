@@ -5,7 +5,7 @@ import PrimeVue from 'primevue/config'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import type { ColumnPref } from '@/lib/config'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
@@ -141,41 +141,254 @@ describe('TorrentTable', () => {
         expect(headerTitles(wrapper)).toEqual(['Progress', 'ETA', 'Name', 'Ratio'])
     })
 
-    it('writes the width after a resize', async () => {
-        const prefs = usePrefsStore()
-        prefs.set('columns', [
+    describe('after a resize', () => {
+        const STORED: ColumnPref[] = [
             { id: 'name', width: 300, enabled: true },
             { id: 'hash', width: 100, enabled: false },
             { id: 'eta', width: 100, enabled: true },
             { id: 'ratio', width: 80, enabled: true }
-        ] as ColumnPref[])
-        const wrapper = await mountTable()
-        // The DataTable has drawn the new width when it reports the resize. The table was
-        // narrower than its box, so the others are drawn wider than stored, and are stored so.
-        const drawn: Record<string, number> = { name: 420, eta: 180, ratio: 110 }
-        for (const [id, width] of Object.entries(drawn)) {
-            const th = wrapper.find(`thead th[data-column="${id}"]`).element
-            Object.defineProperty(th, 'offsetWidth', { value: width })
+        ]
+        const widths = () =>
+            usePrefsStore()
+                .prefs.columns.slice(0, 4)
+                .map((c) => [c.id, c.width])
+
+        // The DataTable has drawn the dragged column at its new width when it reports the resize.
+        // The other headers report 1000 px (beforeEach), as a stretched column would. One table
+        // per test: each resize looks the table up again, so a second one goes through the table
+        // the first one rebuilt.
+        let table: Wrapper | undefined
+        async function resize(id: ColumnId, delta: number, drawn: number) {
+            table ??= await mountTable()
+            const th = table.get(`thead th[data-column="${id}"]`).element
+            Object.defineProperty(th, 'offsetWidth', { value: drawn })
+            table.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
+            await flushPromises()
         }
 
-        wrapper.findComponent(DataTable).vm.$emit('column-resize-end', {
-            element: wrapper.find('thead th[data-column="eta"]').element,
-            delta: 80
+        beforeEach(() => {
+            table = undefined
+            usePrefsStore().set('columns', STORED)
         })
 
-        expect(prefs.prefs.columns.map((c) => [c.id, c.width]).slice(0, 4)).toEqual([
-            ['name', 420],
-            ['hash', 100],
-            ['eta', 180],
-            ['ratio', 110]
-        ])
+        it('stores a widened column at its stored width plus the drag', async () => {
+            await resize('eta', 80, 180)
+            expect(widths()).toEqual([
+                ['name', 300],
+                ['hash', 100],
+                ['eta', 180],
+                ['ratio', 80]
+            ])
+        })
+
+        // A drag of a fraction of a pixel: the drawn width is rounded.
+        it('stores a column widened by a fraction of a pixel', async () => {
+            await resize('eta', 30.5, 131)
+            expect(widths()[2]).toEqual(['eta', 131])
+        })
+
+        it('stores a widened Name drawn at its stored width at that width plus the drag', async () => {
+            await resize('name', 20, 320)
+            expect(widths()[0]).toEqual(['name', 320])
+        })
+
+        // LOOM-77: Name is drawn with the spare width in it. Storing what is drawn would lock that
+        // spare into its narrowest width, and the stored width plus the drag would draw it no
+        // wider, so the drag would seem to do nothing while it raised the narrowest width.
+        it('ignores a widening drag of a stretched Name', async () => {
+            await resize('name', 20, 920)
+            expect(widths()[0]).toEqual(['name', 300])
+        })
+
+        it('stores a narrowed column as drawn', async () => {
+            await resize('eta', -30, 70)
+            expect(widths()[2]).toEqual(['eta', 70])
+        })
+
+        // Narrowed, a stretched Name may still be drawn wider than its narrowest width.
+        it('keeps the stored width of a narrowed Name still drawn wider', async () => {
+            await resize('name', -100, 800)
+            expect(widths()[0]).toEqual(['name', 300])
+        })
+
+        it('keeps a stored width within its limits', async () => {
+            await resize('eta', -70, 30)
+            expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
+            await resize('name', 900, 1200)
+            expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
+        })
+
+        // Before it reports a resize, PrimeVue fixes the table at the width it drew during the drag
+        // (and every column, in a style element of its own). Only a new table drops that, so one
+        // comes even when no stored width changes.
+        it.each([
+            ['a narrowed Name still drawn wider', 'name', -100, 800, 300],
+            ['a widened Name still stretched', 'name', 50, 550, 200],
+            ['a drag back to where it started', 'eta', 0, 100, 100],
+            ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN]
+        ] as const)('mounts a new table after %s', async (_, id, delta, drawn, stored) => {
+            const prefs = usePrefsStore()
+            prefs.set(
+                'columns',
+                STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
+            )
+            const wrapper = await mountTable()
+            const before = wrapper.findComponent(DataTable).vm
+            wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width = '1234px'
+            const th = wrapper.get(`thead th[data-column="${id}"]`).element
+            Object.defineProperty(th, 'offsetWidth', { value: drawn })
+
+            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
+            await flushPromises()
+
+            expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
+            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(
+                wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
+            ).toBe('100%')
+        })
+
+        it('leaves the columns not dragged alone over repeated resizes', async () => {
+            await resize('eta', 50, 150)
+            await resize('ratio', -20, 60)
+            expect(widths()).toEqual([
+                ['name', 300],
+                ['hash', 100],
+                ['eta', 150],
+                ['ratio', 60]
+            ])
+        })
     })
 
-    it('sizes each column from prefs', async () => {
+    // PrimeVue 4.5.5 removes them as the event 'document', which leaves them on the document,
+    // and with them the table they belong to. A real drag: the resizer's mousedown adds them.
+    describe('the listeners a column resize adds', () => {
+        const listeners = (spy: { mock: { calls: unknown[][] } }) =>
+            spy.mock.calls
+                .filter(([type]) => type === 'mousemove' || type === 'mouseup')
+                .map(([type, listener]) => ({ type, listener }))
+
+        function unmount(wrapper: Wrapper) {
+            mounted.splice(mounted.indexOf(wrapper), 1)
+            wrapper.unmount()
+        }
+
+        it.each([
+            ['the drag ends', () => document.dispatchEvent(new MouseEvent('mouseup'))],
+            ['the table unmounts during the drag', unmount]
+        ])('are all removed when %s', async (_, end) => {
+            const wrapper = await mountTable()
+            const added = vi.spyOn(document, 'addEventListener')
+            const removed = vi.spyOn(document, 'removeEventListener')
+
+            await wrapper
+                .get('thead th[data-column="eta"] [data-pc-section="columnresizer"]')
+                .trigger('mousedown', { clientX: 300 })
+            end(wrapper)
+            await flushPromises()
+
+            expect(listeners(added).map((l) => l.type)).toEqual(['mousemove', 'mouseup'])
+            expect(listeners(removed)).toEqual(expect.arrayContaining(listeners(added)))
+        })
+    })
+
+    describe('a new table for new widths', () => {
+        const scroller = (wrapper: Wrapper) =>
+            wrapper.get<HTMLElement>('.p-virtualscroller').element
+        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+        const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
+
+        function resizeEta(wrapper: Wrapper) {
+            const th = wrapper.get('thead th[data-column="eta"]').element
+            Object.defineProperty(th, 'offsetWidth', { value: 150 })
+            wrapper
+                .findComponent(DataTable)
+                .vm.$emit('column-resize-end', { element: th, delta: 50 })
+        }
+
+        // A drag back to where it started stores no new width.
+        function resizeEtaInPlace(wrapper: Wrapper) {
+            const th = wrapper.get('thead th[data-column="eta"]').element
+            Object.defineProperty(th, 'offsetWidth', { value: 1000 })
+            wrapper
+                .findComponent(DataTable)
+                .vm.$emit('column-resize-end', { element: th, delta: 0 })
+        }
+
+        function moveName(wrapper: Wrapper) {
+            wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
+                originalEvent: new Event('drop'),
+                dragIndex: 0,
+                dropIndex: 2
+            })
+        }
+
+        // The old one would keep the widths PrimeVue drew during the drag.
+        it('mounts a new table drawn at the stored widths after a resize', async () => {
+            const wrapper = await mountTable()
+            const before = wrapper.findComponent(DataTable).vm
+            resizeEta(wrapper)
+            await flushPromises()
+            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(
+                wrapper.get<HTMLElement>('thead th[data-column="eta"]').element.style.width
+            ).toBe('150px')
+        })
+
+        it.each([
+            ['resize', resizeEta],
+            ['resize that stores no new width', resizeEtaInPlace],
+            ['reorder', moveName]
+        ])('keeps the scroll position over a %s', async (_, change) => {
+            const wrapper = await mountTable(many)
+            const old = scroller(wrapper)
+            old.scrollTop = 320
+            old.scrollLeft = 150
+
+            change(wrapper)
+            await flushPromises()
+            await nextFrame()
+
+            const now = scroller(wrapper)
+            expect(now).not.toBe(old)
+            expect([now.scrollTop, now.scrollLeft]).toEqual([320, 150])
+        })
+
+        // The drag's mousedown focuses the header cell, which goes with the old table.
+        it.each([
+            ['resize', resizeEta],
+            ['reorder', moveName]
+        ])('keeps focus on the same column header over a %s', async (_, change) => {
+            const wrapper = await mountTable()
+            const header = () => wrapper.get<HTMLElement>('thead th[data-column="eta"]').element
+            const old = header()
+            old.focus()
+            expect(document.activeElement).toBe(old)
+
+            change(wrapper)
+            await flushPromises()
+
+            expect(header()).not.toBe(old)
+            expect(document.activeElement).toBe(header())
+        })
+    })
+
+    // The stored widths are the narrowest each column is drawn; Name takes the spare width.
+    it('fills its box, scrolling sideways below the stored widths', async () => {
         const wrapper = await mountTable()
-        expect(wrapper.find('thead th[data-column="name"]').attributes('style')).toContain(
-            'width: 600px'
-        )
+        const columns = usePrefsStore().prefs.columns.filter((c) => c.enabled)
+        const sum = columns.reduce((total, c) => total + c.width, 0)
+        const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
+        expect(table.style.tableLayout).toBe('fixed')
+        expect(table.style.width).toBe('100%')
+        expect(table.style.minWidth).toBe(`${sum}px`)
+
+        const header = (id: string) =>
+            wrapper.get<HTMLElement>(`thead th[data-column="${id}"]`).element
+        expect(header('name').style.width).toBe('')
+        for (const c of columns.filter((c) => c.id !== 'name')) {
+            expect(header(c.id).style.width).toBe(`${c.width}px`)
+        }
     })
 
     it('orders the rows by the sort prefs', async () => {
@@ -348,6 +561,13 @@ describe('TorrentTable', () => {
             expect(wrapper.findComponent(DataTable).props('virtualScrollerOptions')).toEqual({
                 itemSize: 64
             })
+        })
+
+        it('fits the table to its box', async () => {
+            const wrapper = await mountTable()
+            const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
+            expect(table.style.width).toBe('100%')
+            expect(table.style.minWidth).toBe('')
         })
 
         it('opens a torrent on tap', async () => {

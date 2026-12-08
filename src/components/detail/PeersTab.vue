@@ -58,6 +58,7 @@ const country = (address: string) =>
                 <i
                     v-if="data.is_encrypted"
                     class="pi pi-lock"
+                    role="img"
                     title="Encrypted"
                     aria-label="Encrypted"
                 />

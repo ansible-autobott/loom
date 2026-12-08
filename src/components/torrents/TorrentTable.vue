@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, toRaw, watch } from 'vue'
-import DataTable, {
-    type DataTableColumnReorderEvent,
-    type DataTableColumnResizeEndEvent,
-    type DataTableRowClickEvent,
-    type DataTableRowContextMenuEvent,
-    type DataTableSortEvent
+import { computed, nextTick, ref, toRaw, watch } from 'vue'
+import type {
+    DataTableColumnReorderEvent,
+    DataTableColumnResizeEndEvent,
+    DataTableRowClickEvent,
+    DataTableRowContextMenuEvent,
+    DataTableSortEvent
 } from 'primevue/datatable'
 import Column from 'primevue/column'
+// PrimeVue's DataTable, with its column-resize listeners removed after a drag.
+import DataTable from './PatchedDataTable'
 import TorrentCell from './TorrentCell.vue'
 import TorrentStackedCell from './TorrentStackedCell.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useLongPress } from '@/composables/useLongPress'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import type { ColumnPref } from '@/lib/config'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { sortTorrents } from '@/lib/filters'
 import { matchesStatus } from '@/lib/torrentStatus'
 import type { Torrent, TorrentId } from '@/lib/types'
@@ -41,17 +43,67 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
-// Exactly the stored widths: a table stretched to fill its box would draw every column wider than
-// stored, and undo part of each shrink.
+// The table fills its box. The stored widths are minimums: every column but Name is drawn at its
+// own, and Name (always enabled) takes the spare width. A box narrower than their sum scrolls
+// sideways.
 const tableStyle = computed(() => ({
     tableLayout: 'fixed',
-    width: isMobile.value ? '100%' : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
+    width: '100%',
+    minWidth: isMobile.value ? undefined : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
 }))
 
-// After a drag the DataTable keeps a column order of its own, which would outrank a later change
-// of the prefs order: a new order (or layout) mounts a new table.
+// With no width of its own, Name is the column a fixed-layout table stretches.
+const columnStyle = (col: { id: ColumnId; width: number }) =>
+    col.id === 'name' ? undefined : { width: `${col.width}px` }
+
+// A new order, new widths, a new layout or a resize mount a new table. After a drag the DataTable
+// keeps a column order of its own, which would outrank a later change of the prefs order. After a
+// resize it keeps the widths it drew during the drag (inline on the table, and in a style element
+// of its own), which would outrank the stored ones; both go with the old table. A resize may store
+// no new width (a stretched Name, a column at its limit, a drag back to where it began),
+// so each one counts in the key.
+const resizes = ref(0)
 const tableKey = computed(() =>
-    isMobile.value ? 'stacked' : columns.value.map((c) => c.id).join(',')
+    isMobile.value
+        ? 'stacked'
+        : `${resizes.value}|${columns.value.map((c) => `${c.id}:${c.width}`).join(',')}`
+)
+
+const root = ref<HTMLElement>()
+const scroller = () => root.value?.querySelector<HTMLElement>('.p-virtualscroller')
+const headerCell = (column: string) =>
+    root.value?.querySelector<HTMLElement>(`thead th[data-column="${column}"]`)
+
+// The column whose header cell has focus: a resize or reorder starts with a mousedown on it.
+function focusedColumn() {
+    const active = document.activeElement
+    if (!active || !root.value?.contains(active)) return undefined
+    return active.closest<HTMLElement>('thead th[data-column]')?.dataset.column
+}
+
+// A new table starts at the top left, with focus on the page. What the old one had is read before
+// it goes (a `pre` watcher runs before the render). The same column header gets focus once the new
+// table has rendered, without scrolling to it; the scroll position is set once the new table has
+// drawn and sized its scroller, a frame later. Between the layouts the rows differ in height, so
+// there is no position to keep, and the phone layout has no headers.
+watch(
+    tableKey,
+    async (key, old) => {
+        if (key === 'stacked' || old === 'stacked') return
+        const column = focusedColumn()
+        const before = scroller()
+        const scroll = before && { top: before.scrollTop, left: before.scrollLeft }
+        await nextTick()
+        if (column) headerCell(column)?.focus({ preventScroll: true })
+        if (!scroll) return
+        requestAnimationFrame(() => {
+            const after = scroller()
+            if (!after) return
+            after.scrollTop = scroll.top
+            after.scrollLeft = scroll.left
+        })
+    },
+    { flush: 'pre' }
 )
 
 // Sorted here, and `lazy` keeps the DataTable from sorting again with rules of its own.
@@ -108,18 +160,29 @@ function onReorder(e: DataTableColumnReorderEvent) {
     )
 }
 
-// By now the DataTable has drawn the column at its new width. Every column is stored as drawn, in
-// one update, so no stored width can drift from what is on screen.
+// Only the dragged column is stored. The others may be drawn wider than stored (Name with the
+// spare width in it), and storing that would raise their minimums. Widened, a column stores its
+// stored width plus the drag, which is its drawn width. A stretched Name is not widened (LOOM-77):
+// its stored width plus the drag would draw it no wider, and its drawn width would lock the spare
+// into its minimum; Settings sets a width wider than the window. Narrowed, a column stores what is
+// drawn, unless a stretched Name is still drawn wider than stored.
+// The width drawn before the drag is the one drawn now less the drag, rounded to whole pixels by
+// offsetWidth: a column is stretched when that is more than a pixel wider than stored.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
-    const drawn = new Map<string, number>()
-    e.element.parentElement?.querySelectorAll<HTMLElement>('th[data-column]').forEach((th) => {
-        const width = Math.round(th.offsetWidth)
-        if (th.dataset.column && width > 0) drawn.set(th.dataset.column, width)
-    })
-    if (drawn.size === 0) return
+    resizes.value++
+    const id = e.element.dataset.column
+    const stored = prefs.value.columns.find((c) => c.id === id)
+    if (!stored) return
+    const stretched = e.element.offsetWidth - e.delta > stored.width + 1
+    if (e.delta > 0 && stretched) return
+    const width =
+        e.delta > 0
+            ? stored.width + Math.round(e.delta)
+            : Math.min(stored.width, Math.round(e.element.offsetWidth))
+    const next = Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width))
     prefsStore.set(
         'columns',
-        prefs.value.columns.map((c) => (drawn.has(c.id) ? { ...c, width: drawn.get(c.id)! } : c))
+        prefs.value.columns.map((c) => (c === stored ? { ...c, width: next } : c))
     )
 }
 
@@ -166,6 +229,7 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
     <div
+        ref="root"
         class="torrent-table"
         :class="{ 'wrap-header': prefs.wrapHeader, stacked: isMobile }"
         @keydown="onKeydown"
@@ -219,7 +283,7 @@ function onKeydown(e: KeyboardEvent) {
                     :sort-field="col.id"
                     sortable
                     :header="col.label"
-                    :style="{ width: `${col.width}px` }"
+                    :style="columnStyle(col)"
                     :class="{ 'align-right': col.align === 'right' }"
                     :pt="{ headerCell: { 'data-column': col.id } }"
                 >
