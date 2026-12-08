@@ -1,4 +1,5 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { diffSession } from '@/lib/sessionForm'
 import type { Session } from '@/lib/types'
@@ -9,6 +10,7 @@ import { useSession, useSetSession } from './useSession'
 // daemon; once the user has changed a value, a refetch leaves the draft alone until they save or
 // reset. The draft lives in the component, so leaving the form drops it: while it holds a change,
 // leaving asks first, and so does a switch to another section (a move within the same route).
+// A leave while Save runs waits for it: it goes on once the Save succeeds, and asks if it fails.
 export function useSessionForm(keys: (keyof Session)[]) {
     const { data: session } = useSession()
     const setSession = useSetSession()
@@ -32,6 +34,17 @@ export function useSessionForm(keys: (keyof Session)[]) {
     const changes = computed(() => (baseline.value ? diffSession(baseline.value, draft) : {}))
     const dirty = computed(() => Object.keys(changes.value).length > 0)
 
+    // The Save in flight. A leave or a section switch waits for it before the discard guard asks:
+    // the draft stays dirty until the refetch after the Save, so asking then would offer to drop
+    // what is being saved. These guards run before the discard guard's, as vue-router runs a
+    // component's guards in the order they were added.
+    let pendingSave: Promise<void> | null = null
+    const awaitSave = async () => {
+        await pendingSave
+    }
+    onBeforeRouteLeave(awaitSave)
+    onBeforeRouteUpdate(awaitSave)
+
     useDiscardGuard(() => dirty.value, {
         prompt: {
             header: 'Discard changes',
@@ -50,6 +63,16 @@ export function useSessionForm(keys: (keyof Session)[]) {
 
     async function save() {
         if (!dirty.value) return
+        const run = persist()
+        pendingSave = run
+        try {
+            await run
+        } finally {
+            if (pendingSave === run) pendingSave = null
+        }
+    }
+
+    async function persist() {
         try {
             // Resolves after the session was refetched (the mutation's onSettled awaits it).
             await setSession.mutateAsync(changes.value)

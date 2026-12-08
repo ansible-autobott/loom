@@ -427,6 +427,63 @@ describe('settings discard guard', () => {
         expect(router.currentRoute.value.path).toBe('/')
     })
 
+    // A Save the test settles itself: the switch below happens while it runs.
+    function holdSave() {
+        let settle!: { resolve: () => void; reject: (err: Error) => void }
+        mocks.setSession.mockImplementationOnce(
+            (args: Partial<Session>) =>
+                new Promise((resolve, reject) => {
+                    settle = {
+                        resolve: () => {
+                            session = { ...session, ...args }
+                            resolve({})
+                        },
+                        reject
+                    }
+                })
+        )
+        return () => settle
+    }
+
+    // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
+    it('switches sections without asking once a running Save has succeeded', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        settle().resolve()
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+        expect(pageTitle(wrapper)).toBe('Peers')
+    })
+
+    it('asks before a switch made while a Save ran, once the Save has failed', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+
+        settle().reject(new Error('boom'))
+        await flushPromises()
+        expect(confirmBox()?.textContent).toContain(
+            'Your changes to these settings are not saved. Discard them?'
+        )
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+    })
+
     it('has the browser ask before closing the tab only while a change is unsaved', async () => {
         const { wrapper } = await mountView('/settings/speed')
         const unload = () => {
