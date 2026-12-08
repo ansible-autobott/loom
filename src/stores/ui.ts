@@ -140,14 +140,15 @@ function windowWidth() {
 }
 
 // The rail: collapsed or not and its width, both kept per device, and the phone's bottom sheet.
-// It is drawn no wider than half the window.
+// It is drawn no wider than half the window (railWidthCap).
 function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
     const railWidth = ref(loadWidth(RAIL_WIDTH_KEY, RAIL_LIMITS))
     const mobileNavOpen = ref(false)
 
+    const railWidthCap = computed(() => Math.floor(viewportWidth.value / 2))
     const drawnRailWidth = computed(() =>
-        drawnWidth(railWidth.value, viewportWidth.value / 2, RAIL_LIMITS)
+        drawnWidth(railWidth.value, railWidthCap.value, RAIL_LIMITS)
     )
 
     function toggleRail() {
@@ -175,6 +176,7 @@ function railState(viewportWidth: Ref<number>) {
     return {
         railCollapsed,
         railWidth,
+        railWidthCap,
         drawnRailWidth,
         mobileNavOpen,
         toggleRail,
@@ -186,18 +188,19 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail), so the list always keeps at least half of it. That cap wins over the panel's least width:
-// a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The stored width (already
-// within the limits) is not cut.
+// rail: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
+// panel's least width: a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The
+// stored width (already within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
-    const drawnDetailWidth = computed(() => {
+    const detailWidthCap = computed(() => {
         const railDrawn = rail.railCollapsed.value
             ? RAIL_COLLAPSED_WIDTH
             : rail.drawnRailWidth.value
-        return Math.min(detailWidth.value, Math.floor((viewportWidth.value - railDrawn) / 2))
+        return Math.floor((viewportWidth.value - railDrawn) / 2)
     })
+    const drawnDetailWidth = computed(() => Math.min(detailWidth.value, detailWidthCap.value))
 
     function setDetailWidth(px: number) {
         detailWidth.value = clampWidth(px, DETAIL_LIMITS)
@@ -207,7 +210,7 @@ function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railSta
         write(DETAIL_WIDTH_KEY, String(detailWidth.value))
     }
 
-    return { detailWidth, drawnDetailWidth, setDetailWidth, saveDetailWidth }
+    return { detailWidth, detailWidthCap, drawnDetailWidth, setDetailWidth, saveDetailWidth }
 }
 
 // A drag of an edge (the rail's, the detail panel's) is on: the shell turns transitions off and

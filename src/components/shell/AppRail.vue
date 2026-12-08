@@ -37,7 +37,7 @@ const { startResize, onKey, dragging } = useResizableEdge({
             tabindex="0"
             :aria-valuenow="ui.drawnRailWidth"
             :aria-valuemin="RAIL_WIDTH_MIN"
-            :aria-valuemax="RAIL_WIDTH_MAX"
+            :aria-valuemax="Math.min(RAIL_WIDTH_MAX, ui.railWidthCap)"
             @pointerdown="startResize"
             @keydown="onKey"
         ></div>

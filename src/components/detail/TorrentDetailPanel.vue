@@ -74,7 +74,8 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
         tabindex="-1"
         :style="{ width: `${ui.drawnDetailWidth}px` }"
     >
-        <!-- A narrow window draws the panel under its least width: the range still holds it. -->
+        <!-- A narrow window draws the panel under its least width, and no wider than its cap: the
+             range still holds it, and tops out at what can be drawn. -->
         <div
             class="detail-resizer"
             :class="{ dragging }"
@@ -84,7 +85,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
             tabindex="0"
             :aria-valuenow="ui.drawnDetailWidth"
             :aria-valuemin="Math.min(DETAIL_WIDTH_MIN, ui.drawnDetailWidth)"
-            :aria-valuemax="DETAIL_WIDTH_MAX"
+            :aria-valuemax="Math.min(DETAIL_WIDTH_MAX, ui.detailWidthCap)"
             @pointerdown="startResize"
             @keydown="onKey"
         ></div>

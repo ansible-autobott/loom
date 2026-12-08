@@ -136,6 +136,17 @@ describe('AppRail', () => {
         expect(handle.attributes('aria-valuenow')).toBe('300')
     })
 
+    // The range's top is the widest the rail can be drawn: half the window, up to RAIL_WIDTH_MAX.
+    it('tops its range at the widest the window draws it', async () => {
+        const wrapper = mountRail()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuemax')).toBe(String(RAIL_WIDTH_MAX))
+
+        resizeWindow(800)
+        await wrapper.vm.$nextTick()
+        expect(handle.attributes('aria-valuemax')).toBe('400')
+    })
+
     it('keeps the stored width for a press that does not move in a narrow window', () => {
         localStorage.setItem('loom-rail-width', '400')
         const wrapper = mountRail()

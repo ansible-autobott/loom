@@ -7,7 +7,7 @@ import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import { queryKeys } from '@/composables/queryKeys'
 import { TorrentStatus, type Torrent } from '@/lib/types'
-import { DETAIL_WIDTH_DEFAULT, useUiStore } from '@/stores/ui'
+import { DETAIL_WIDTH_DEFAULT, DETAIL_WIDTH_MAX, useUiStore } from '@/stores/ui'
 import TorrentDetailPanel from '../TorrentDetailPanel.vue'
 
 const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
@@ -119,11 +119,27 @@ describe('TorrentDetailPanel', () => {
         const handle = wrapper.find('[role="separator"]')
         expect(handle.attributes('aria-valuenow')).toBe('318')
         expect(Number(handle.attributes('aria-valuemin'))).toBeLessThanOrEqual(318)
+        expect(handle.attributes('aria-valuemax')).toBe('318')
 
         await handle.trigger('keydown', { key: 'ArrowLeft' })
         expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
         expect(localStorage.getItem('loom-detail-width')).toBeNull()
         expect(handle.attributes('aria-valuenow')).toBe('318')
+    })
+
+    // The range's top is the widest the panel can be drawn: half the main column (the window less
+    // the rail at 264), up to DETAIL_WIDTH_MAX.
+    it('tops its range at the widest the window draws it', async () => {
+        window.innerWidth = 1264
+        window.dispatchEvent(new Event('resize'))
+        const wrapper = mountPanel()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-valuemax')).toBe('500')
+
+        window.innerWidth = 1920
+        window.dispatchEvent(new Event('resize'))
+        await wrapper.vm.$nextTick()
+        expect(handle.attributes('aria-valuemax')).toBe(String(DETAIL_WIDTH_MAX))
     })
 
     it('widens on a drag of its edge to the left, the page in resize mode meanwhile', async () => {
