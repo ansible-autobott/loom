@@ -263,6 +263,27 @@ describe('TorrentTable', () => {
             })
         })
 
+        // Moved last, a filling Name has no column to hand the spare width to: a drag of it
+        // follows the stretched last column's rules, and Name keeps filling. Storing what is drawn
+        // would lock the spare into its narrowest width (LOOM-77).
+        describe('of a filling Name moved last', () => {
+            beforeEach(() =>
+                usePrefsStore().set('columns', [STORED[2], STORED[3], STORED[0], STORED[1]])
+            )
+
+            it('keeps the stored width of a narrowing still drawn wider', async () => {
+                await resize('name', -100, 800)
+                expect(usePrefsStore().prefs.columns[2]).toEqual(STORED[0])
+                expect(usePrefsStore().prefs.nameFills).toBe(true)
+            })
+
+            it('ignores a widening drag', async () => {
+                await resize('name', 50, 950)
+                expect(usePrefsStore().prefs.columns[2]).toEqual(STORED[0])
+                expect(usePrefsStore().prefs.nameFills).toBe(true)
+            })
+        })
+
         it('keeps a stored width within its limits', async () => {
             await resize('eta', -70, 30)
             expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
