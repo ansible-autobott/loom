@@ -44,12 +44,20 @@ function onToggleRail() {
     else ui.toggleRail()
 }
 
+// The sheet's title names what it holds: the route's own (Settings' sidebar) or the rail's filters.
+const sheetTitle = computed(() => route.meta.sheetTitle ?? 'Filters')
+
 // A navigation closes the sheet, one to the route already open too (a tap on the entry already
 // lit), but not one a guard stopped (a settings page's "Keep editing"): the sheet stays as it was.
+// A move to a route with another sheet title drops the sheet at once, with no slide: what it held
+// left with the old view, so a sliding sheet would show the next view's rail under the new title.
+// The Drawer is keyed by the title, so the next render replaces it; take #rail back first, as the
+// isMobile watch below does. Between routes of one title (two settings sections) it slides out.
 const router = useRouter()
-const stopClosingSheet = router.afterEach((_to, _from, failure) => {
+const stopClosingSheet = router.afterEach((to, from, failure) => {
     if (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated)) return
     ui.closeMobileNav()
+    if (to.meta.sheetTitle !== from.meta.sheetTitle) sheet.value = null
 })
 onUnmounted(stopClosingSheet)
 // A window grown past the phone size drops the sheet at once, with no after-hide: take #rail back
@@ -97,9 +105,10 @@ watch(isMobile, (mobile) => {
         </div>
         <Drawer
             v-if="isMobile"
+            :key="sheetTitle"
             v-model:visible="ui.mobileNavOpen"
             position="left"
-            :header="route.meta.sheetTitle ?? 'Filters'"
+            :header="sheetTitle"
             class="rail-sheet"
             @after-hide="sheet = null"
         >

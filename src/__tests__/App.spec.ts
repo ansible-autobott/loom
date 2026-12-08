@@ -350,6 +350,47 @@ describe('App', () => {
         expect(ui.mobileNavOpen).toBe(true)
     })
 
+    // The sheet's contents are the view's: once it is gone, a sliding sheet would show the next
+    // view's under the old title, or the next title over the old contents.
+    it('drops the sheet at once on a move to a route with another sheet title', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/railless')
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('.p-drawer-title')?.textContent).toBe('Settings')
+
+        await router.push('/probe')
+        await nextTick()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        await flushPromises()
+        expect(document.querySelector('.p-drawer')).toBeNull()
+        expect(document.querySelectorAll('#rail')).toHaveLength(1)
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
+    it('slides the sheet out on a move between routes with the same sheet title', async () => {
+        emulateMobile()
+        const { wrapper, router } = await mountApp('/railless')
+        router.addRoute({
+            path: '/railless-too',
+            component: TeleportingView,
+            meta: { railless: true, sheetTitle: 'Settings' }
+        })
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+
+        await router.push('/railless-too')
+        await nextTick()
+        await nextTick()
+        // Leaving: the panel is still drawn, with the rail in it.
+        expect(document.querySelector('.p-drawer #rail')).not.toBeNull()
+
+        await vi.waitFor(() => expect(document.querySelector('.p-drawer-mask')).toBeNull())
+        await flushPromises()
+        expect(document.querySelectorAll('#rail')).toHaveLength(1)
+        expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
+    })
+
     it('draws Settings with no rail, the brand link and no rail toggle', async () => {
         const { wrapper } = await mountApp('/settings/speed')
         await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
