@@ -7,7 +7,14 @@ import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import ConfirmDialog from 'primevue/confirmdialog'
 import ToastService from 'primevue/toastservice'
-import { createMemoryHistory, createRouter, RouterView, type RouteRecordRaw } from 'vue-router'
+import {
+    createMemoryHistory,
+    createRouter,
+    createWebHistory,
+    RouterView,
+    type RouteRecordRaw,
+    type RouterHistory
+} from 'vue-router'
 import { queryKeys } from '@/composables/queryKeys'
 import type { Session } from '@/lib/types'
 import SettingsView from '@/views/SettingsView.vue'
@@ -64,16 +71,21 @@ const baseSession = {
 let qc: QueryClient
 let session: Session
 
+interface MountOptions {
+    attachTo?: HTMLElement
+    history?: RouterHistory
+}
+
 // A settings page as the app draws it: routed (its discard guard hangs on its route), beside the
 // shell's confirm dialog (App.vue's), which the guard asks through. The sidebar links back to the
-// torrents (/), so that route exists.
+// torrents (/), so that route exists. On a memory history unless the test passes one.
 async function mountRouted(
     path: string,
     route: RouteRecordRaw,
-    options: { attachTo?: HTMLElement } = {}
+    { history = createMemoryHistory(), ...options }: MountOptions = {}
 ) {
     const router = createRouter({
-        history: createMemoryHistory(),
+        history,
         routes: [{ path: '/', component: { render: () => null } }, route]
     })
     await router.push(path)
@@ -104,7 +116,7 @@ async function mountSection(component: Component): Promise<VueWrapper> {
 }
 
 // The whole view.
-function mountView(path: string, options: { attachTo?: HTMLElement } = {}) {
+function mountView(path: string, options: MountOptions = {}) {
     return mountRouted(path, { path: '/settings/:section', component: SettingsView }, options)
 }
 
@@ -518,6 +530,51 @@ describe('settings discard guard', () => {
         await flushPromises()
         expect(router.currentRoute.value.path).toBe('/settings/network')
         expect(pageTitle(wrapper)).toBe('Network')
+    })
+
+    // LOOM-69 with the browser's Back, on jsdom's own history: the dialog blocks clicks, so Back
+    // and Forward are how a second navigation starts. Settling the first question must not move
+    // the browser's history (vue-router puts an aborted Back's entry back), or the address no
+    // longer matches the page.
+    it('keeps the address on the page when a second Back asks again', async () => {
+        const history = createWebHistory()
+        onTestFinished(() => {
+            history.destroy()
+            window.history.replaceState(null, '', '/')
+        })
+        const { wrapper, router } = await mountView('/settings/network', {
+            attachTo: document.body,
+            history
+        })
+        await router.push('/settings/peers')
+        await router.push('/settings/speed')
+        await input(wrapper, 'speed-down').setValue('250')
+        // jsdom traverses its history in tasks of its own; a few rounds of them let every Back,
+        // and any move vue-router makes after it, land.
+        const traversed = async () => {
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 0))
+                await flushPromises()
+            }
+        }
+
+        window.history.back()
+        await traversed()
+        expect(confirmBox()).not.toBeNull()
+        expect(window.location.pathname).toBe('/settings/peers')
+
+        window.history.back()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/network')
+        // The first Back has ended without taking the page to Peers: the second one still asks.
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Discard').click()
+        await traversed()
+        expect(router.currentRoute.value.path).toBe('/settings/network')
+        expect(pageTitle(wrapper)).toBe('Network')
+        expect(window.location.pathname).toBe('/settings/network')
     })
 
     // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.

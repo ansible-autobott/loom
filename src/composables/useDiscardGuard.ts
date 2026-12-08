@@ -29,25 +29,35 @@ export interface DiscardGuardOptions {
     unloadDirty?: () => boolean
 }
 
-// The answer to the question the dialog shows now, if any. There is one confirm dialog (App.vue's)
-// for every guard, and a new question replaces the one it shows without settling it: a second
-// guarded navigation while it asks (Back, say) would leave the first hanging. So asking again
-// settles the open question first, as kept; vue-router has dropped that navigation for the newer
-// one anyway (LOOM-69).
-let pendingResolve: ((discard: boolean) => void) | null = null
+// Settles the question the dialog shows now, if any. There is one confirm dialog (App.vue's) for
+// every guard, and a new question replaces the one it shows without settling it: a second guarded
+// navigation while it asks (Back, say) would leave the first hanging. So asking again settles the
+// open question first (LOOM-69).
+// A guard's question settles as true, not as kept: vue-router has a newer navigation pending, so
+// it cancels this one at its next check and the navigation never completes. A guard's false would
+// abort it instead, and an aborted Back or Forward has vue-router move the browser's history back,
+// while the newer navigation still runs: the address would no longer match the page. A question
+// asked through confirmDiscard has no navigation behind it, and settles as kept.
+let settleOpen: (() => void) | null = null
 
 export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptions) {
     const confirm = useConfirm()
 
     // Resolves true when the person discards, false when they keep the changes.
     function confirmDiscard(prompt: DiscardPrompt = options.prompt): Promise<boolean> {
-        pendingResolve?.(false)
+        return ask(prompt, false)
+    }
+
+    // Asks `prompt`; `replaced` is the answer when a newer question takes the dialog over.
+    function ask(prompt: DiscardPrompt, replaced: boolean): Promise<boolean> {
+        settleOpen?.()
         return new Promise((resolve) => {
+            const settle = () => answer(replaced)
             const answer = (discard: boolean) => {
-                if (pendingResolve === answer) pendingResolve = null
+                if (settleOpen === settle) settleOpen = null
                 resolve(discard)
             }
-            pendingResolve = answer
+            settleOpen = settle
             confirm.require({
                 header: prompt.header,
                 message: prompt.message,
@@ -65,7 +75,7 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
         })
     }
 
-    const guard = () => !dirty() || confirmDiscard()
+    const guard = () => !dirty() || ask(options.prompt, true)
     onBeforeRouteLeave(guard)
     const onUpdate = options.onUpdate
     if (typeof onUpdate === 'function')
