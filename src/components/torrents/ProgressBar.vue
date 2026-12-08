@@ -87,7 +87,8 @@ const summary = computed(() =>
     line-height: 1;
 }
 
-// At the rows' text size wherever the bar is drawn, the detail dialog's header too.
+// At the rows' text size (lr.$text-size) in the rows and the detail header; the phone's stacked
+// rows step it down to lr.$text-size-compact (TorrentStackedCell).
 .torrent-progress-percent {
     @include lr.data;
     font-size: lr.$text-size;

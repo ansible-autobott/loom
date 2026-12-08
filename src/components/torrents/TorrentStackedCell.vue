@@ -37,6 +37,8 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
 </template>
 
 <style scoped lang="scss">
+@use '@/assets/list-row' as lr;
+
 .stacked {
     display: flex;
     flex-direction: column;
@@ -71,7 +73,7 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
 // would squeeze the bar on a narrow phone, and its status would be cut short.
 .stacked-figures,
 .stacked-progress :deep(.torrent-progress-percent) {
-    font-size: 0.8rem;
+    font-size: lr.$text-size-compact;
 }
 
 .stacked-figure {
