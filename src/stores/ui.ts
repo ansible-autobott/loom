@@ -143,8 +143,7 @@ function windowWidth() {
 }
 
 // The rail: collapsed (hidden) or not and its width, both kept per device, and the phone's bottom
-// sheet.
-// It is drawn no wider than half the window (railWidthCap).
+// sheet. It is drawn no wider than half the window (railWidthCap).
 function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
     const railWidth = ref(loadWidth(RAIL_WIDTH_KEY, RAIL_LIMITS))
@@ -192,9 +191,9 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail, none of it while hidden: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
-// panel's least width: a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The
-// stored width (already within the limits) is not cut.
+// rail, none of it while hidden: detailWidthCap), so the list always keeps at least half of it.
+// That cap wins over the panel's least width: a narrow main column draws the panel narrower than
+// DETAIL_WIDTH_MIN. The stored width (already within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
