@@ -185,7 +185,9 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail), so the list always keeps at least half of it.
+// rail), so the list always keeps at least half of it. That cap wins over the panel's least width:
+// a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The stored width (already
+// within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
@@ -193,7 +195,7 @@ function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railSta
         const railDrawn = rail.railCollapsed.value
             ? RAIL_COLLAPSED_WIDTH
             : rail.drawnRailWidth.value
-        return drawnWidth(detailWidth.value, (viewportWidth.value - railDrawn) / 2, DETAIL_LIMITS)
+        return Math.min(detailWidth.value, Math.floor((viewportWidth.value - railDrawn) / 2))
     })
 
     function setDetailWidth(px: number) {
