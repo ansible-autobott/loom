@@ -481,6 +481,24 @@ describe('settings discard guard', () => {
         expect(pageTitle(wrapper)).toBe('Peers')
     })
 
+    // LOOM-81: the section the switch waits to open shows it is on its way.
+    it('marks the row a switch waits on as busy until the Save settles', async () => {
+        const settle = holdSave()
+        const { wrapper } = await dirtySpeed()
+        const row = () => wrapper.get('[data-test="nav-peers"]')
+        await saveButton(wrapper).trigger('click')
+        await row().trigger('click')
+        await flushPromises()
+        expect(row().attributes('aria-busy')).toBe('true')
+        expect(row().find('.pi-spinner').exists()).toBe(true)
+        expect(wrapper.get('[data-test="nav-network"]').attributes('aria-busy')).toBeUndefined()
+
+        settle().resolve()
+        await flushPromises()
+        expect(row().attributes('aria-busy')).toBeUndefined()
+        expect(row().find('.pi-spinner').exists()).toBe(false)
+    })
+
     it('asks before a switch made while a Save ran, once the Save has failed', async () => {
         const settle = holdSave()
         const { wrapper, router } = await dirtySpeed()
@@ -495,6 +513,7 @@ describe('settings discard guard', () => {
             'Your changes to these settings are not saved. Discard them?'
         )
         expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(wrapper.get('[data-test="nav-peers"]').attributes('aria-busy')).toBeUndefined()
 
         confirmButton('Keep editing').click()
         await gone()

@@ -2,6 +2,7 @@
 import { useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { SETTINGS_GROUPS, type SettingsSection } from '@/lib/settings'
+import { useUiStore } from '@/stores/ui'
 
 // The settings sidebar, adapted from codex's: a way back to the torrents, then every section in
 // its group (lib/settings.ts). It works out its state from the route alone and takes no props from
@@ -15,6 +16,14 @@ const route = useRoute()
 const isOpen = (key: SettingsSection) => route.params.section === key
 const current = (open: boolean) => (open ? 'page' : undefined)
 
+// A click on a row waits while a Save runs (useSessionForm): that row shows a spinner in place of
+// its icon until the Save settles (LOOM-81).
+const ui = useUiStore()
+const waiting = (path: string) => ui.navAwaitingSave === path
+const busy = (path: string) => (waiting(path) ? 'true' : undefined)
+const icon = (path: string, fallback: string) =>
+    waiting(path) ? 'pi pi-spinner pi-spin' : fallback
+
 // The groups' names, by id: unique, in case the sidebar is mounted twice.
 const uid = useId()
 const groupId = (group: string) => `${uid}-${group}`
@@ -26,8 +35,8 @@ const groupId = (group: string) => `${uid}-${group}`
         :class="`settings-sidebar-${props.variant}`"
         aria-label="Settings"
     >
-        <RouterLink to="/" class="nav-item nav-back" data-test="nav-back">
-            <i class="pi pi-arrow-left" aria-hidden="true" /><span class="nav-label"
+        <RouterLink to="/" class="nav-item nav-back" :aria-busy="busy('/')" data-test="nav-back">
+            <i :class="icon('/', 'pi pi-arrow-left')" aria-hidden="true" /><span class="nav-label"
                 >Back to torrents</span
             >
         </RouterLink>
@@ -47,9 +56,13 @@ const groupId = (group: string) => `${uid}-${group}`
                 :class="{ active: isOpen(e.key) }"
                 :to="`/settings/${e.key}`"
                 :aria-current="current(isOpen(e.key))"
+                :aria-busy="busy(`/settings/${e.key}`)"
                 :data-test="`nav-${e.key}`"
             >
-                <i :class="e.icon" aria-hidden="true" /><span class="nav-label">{{ e.label }}</span>
+                <i :class="icon(`/settings/${e.key}`, e.icon)" aria-hidden="true" /><span
+                    class="nav-label"
+                    >{{ e.label }}</span
+                >
             </RouterLink>
         </div>
     </nav>

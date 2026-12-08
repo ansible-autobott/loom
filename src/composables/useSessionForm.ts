@@ -1,8 +1,9 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { diffSession } from '@/lib/sessionForm'
 import type { Session } from '@/lib/types'
+import { useUiStore } from '@/stores/ui'
 import { useDiscardGuard } from './useDiscardGuard'
 import { useSession, useSetSession } from './useSession'
 
@@ -47,9 +48,18 @@ export function useSessionForm(keys: (keyof Session)[]) {
     // the draft stays dirty until the refetch after the Save, so asking then would offer to drop
     // what is being saved. These guards run before the discard guard's, as vue-router runs a
     // component's guards in the order they were added.
+    // While one waits, the ui store holds where it goes, so the settings sidebar can mark that row
+    // as busy (LOOM-81). A later navigation takes the mark over; the last to finish clears it.
     let pendingSave: Promise<void> | null = null
-    const awaitSave = async () => {
-        await pendingSave
+    const ui = useUiStore()
+    const awaitSave = async (to: RouteLocationNormalized) => {
+        if (!pendingSave) return
+        ui.setNavAwaitingSave(to.path)
+        try {
+            await pendingSave
+        } finally {
+            if (ui.navAwaitingSave === to.path) ui.setNavAwaitingSave(null)
+        }
     }
     onBeforeRouteLeave(awaitSave)
     onBeforeRouteUpdate(awaitSave)

@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue'
+import { useUiStore } from '@/stores/ui'
 
 const Blank = defineComponent({ render: () => null })
 
@@ -15,7 +17,9 @@ async function mountSidebar(path: string, props: { variant?: 'aside' | 'drawer' 
         ]
     })
     await router.push(path)
-    return mount(SettingsSidebar, { props, global: { plugins: [router] } })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    return mount(SettingsSidebar, { props, global: { plugins: [router, pinia] } })
 }
 
 const SECTIONS = ['speed', 'peers', 'network', 'torrents', 'ui', 'about']
@@ -56,6 +60,24 @@ describe('SettingsSidebar', () => {
         expect(back.textContent).toBe('Back to torrents')
         expect(back.getAttribute('href')).toBe('/')
         expect(back.getAttribute('aria-current')).toBeNull()
+    })
+
+    // LOOM-81: a navigation waiting for a Save marks the row that leads where it goes.
+    it('marks the row a navigation waits on as busy, the way back too', async () => {
+        const w = await mountSidebar('/settings/speed')
+        const back = w.get('[data-test="nav-back"]')
+        expect(back.attributes('aria-busy')).toBeUndefined()
+
+        useUiStore().setNavAwaitingSave('/')
+        await w.vm.$nextTick()
+        expect(back.attributes('aria-busy')).toBe('true')
+        expect(back.get('i').classes()).toEqual(['pi', 'pi-spinner', 'pi-spin'])
+        expect(w.findAll('[aria-busy]')).toHaveLength(1)
+
+        useUiStore().setNavAwaitingSave(null)
+        await w.vm.$nextTick()
+        expect(back.attributes('aria-busy')).toBeUndefined()
+        expect(back.get('i').classes()).toEqual(['pi', 'pi-arrow-left'])
     })
 
     it('takes its variant as a class, aside by default', async () => {

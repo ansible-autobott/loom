@@ -231,6 +231,18 @@ function dragState() {
     return { resizing, setResizing }
 }
 
+// The path a navigation waits to open while a settings Save runs (useSessionForm), or null. The
+// settings sidebar marks the row that leads there as busy, so a click on it is seen to be taken.
+function pendingNavState() {
+    const navAwaitingSave = ref<string | null>(null)
+
+    function setNavAwaitingSave(path: string | null) {
+        navAwaitingSave.value = path
+    }
+
+    return { navAwaitingSave, setNavAwaitingSave }
+}
+
 export const useUiStore = defineStore('ui', () => {
     const viewportWidth = windowWidth()
     const rail = railState(viewportWidth)
@@ -238,6 +250,7 @@ export const useUiStore = defineStore('ui', () => {
         ...themeState(),
         ...rail,
         ...detailState(viewportWidth, rail),
-        ...dragState()
+        ...dragState(),
+        ...pendingNavState()
     }
 })
