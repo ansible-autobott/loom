@@ -110,11 +110,12 @@ spell: $(TYPOS) ## check docs and code for typos (allowed words and exclusions i
 	@$(TYPOS)
 	@echo "✅ typos found no typos"
 
-# gitleaks (https://github.com/gitleaks/gitleaks), rules and allowlist in .gitleaks.toml. `gitleaks dir` scans the files
-# of the working tree, untracked ones included, so a new file is caught before it is committed. --redact keeps a found
-# secret out of the output, which a CI log would publish.
-secrets: $(GITLEAKS) ## scan the working tree, untracked files included, for secrets with gitleaks (.gitleaks.toml)
-	@$(GITLEAKS) dir . --config=.gitleaks.toml --no-banner --redact --verbose
+# gitleaks (https://github.com/gitleaks/gitleaks). `gitleaks dir` scans the files of the working tree, untracked ones
+# included, so a new file is caught before it is committed. Its config, .gitleaks-worktree.toml, is the rules of
+# .gitleaks.toml plus an allowlist of the gitignored paths. --redact keeps a found secret out of the output, which a CI
+# log would publish.
+secrets: $(GITLEAKS) ## scan the working tree, untracked files included, for secrets with gitleaks (.gitleaks-worktree.toml)
+	@$(GITLEAKS) dir . --config=.gitleaks-worktree.toml --no-banner --redact --verbose
 	@echo "✅ gitleaks found no secrets in the working tree"
 
 # The commits BASE..HEAD, so a secret added and removed again inside a branch fails too: `make secrets` no longer sees
@@ -122,7 +123,8 @@ secrets: $(GITLEAKS) ## scan the working tree, untracked files included, for sec
 # parent is the tip of the base branch, so the range is the PR's own commits plus that merge commit. It needs the
 # history of the range (CI checks out with fetch-depth: 0): a BASE that is not a local commit fails instead of scanning
 # nothing. --remerge-diff (git 2.36+) shows a merge commit as its change against git's own automatic merge, so a
-# secret added while resolving a conflict is scanned too.
+# secret added while resolving a conflict is scanned too. Its config, .gitleaks.toml, has no path allowlist: a gitignored
+# file a PR force-adds (.env, say) is scanned like any other.
 secrets-range: $(GITLEAKS) ## scan the commits BASE..HEAD for secrets (BASE=<commit>; CI: HEAD^1 of the PR merge commit)
 	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: make secrets-range BASE=<commit>"; exit 1; fi
 	@git rev-parse --quiet --verify "$(BASE)^{commit}" >/dev/null || { echo "❌ BASE $(BASE) is not a local commit"; exit 1; }
@@ -220,7 +222,8 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 	fi
 
 # Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
-# check-branch, check-git-clean, a tag of that name locally or on origin, the whole verify, then audit, before it
+# check-branch, check-git-clean, HEAD being the main of origin (so neither a stale main nor an unpushed commit that
+# skipped the PR gate gets released), a tag of that name locally or on origin, the whole verify, then audit, before it
 # creates any tag. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA is HEAD when
 # make reads the Makefile, before verify starts, and the tag points at it, so a commit made during a long verify is
 # never tagged unverified. An existing tag fails the target: it never deletes or moves a tag, because a published
@@ -231,6 +234,8 @@ tag: ## run verify and audit on HEAD, then create and push the tag that publishe
 	@[ -n "$(TAG_SHA)" ] || { echo "❌ could not read the HEAD commit"; exit 1; }
 	@$(MAKE) --no-print-directory check-branch
 	@$(MAKE) --no-print-directory check-git-clean
+	@git fetch --quiet origin main || { echo "❌ could not fetch main from origin"; exit 1; }
+	@[ "$(TAG_SHA)" = "$$(git rev-parse FETCH_HEAD)" ] || { echo "❌ HEAD is not the main of origin: pull it, or land your commits through a PR, so the tag points at the commit that passed ci / verify"; exit 1; }
 	@if git rev-parse --quiet --verify "refs/tags/$(version)" >/dev/null; then echo "❌ tag $(version) already exists locally"; exit 1; fi
 	@remote=$$(git ls-remote --tags origin "refs/tags/$(version)") || { echo "❌ could not list the tags of origin"; exit 1; }; \
 	if [ -n "$$remote" ]; then echo "❌ tag $(version) already exists on origin"; exit 1; fi

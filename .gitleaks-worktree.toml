@@ -1,0 +1,23 @@
+# gitleaks config of `make secrets`, which scans the working tree (gitleaks dir), untracked files included, so a new
+# file is caught before it is committed. The rules of .gitleaks.toml plus one allowlist: the gitignored paths that hold
+# dependencies, build output, tool binaries, coverage reports, release zips and local files, which a working tree scan
+# would read but git never gets. It mirrors .gitignore: add a path to both. It is not used for the commits of a PR
+# (`make secrets-range`), so a gitignored file that a PR force-adds is still scanned there.
+[extend]
+path = ".gitleaks.toml"
+
+[[allowlists]]
+description = "gitignored dependencies, build output, tool binaries, coverage reports and release zips"
+paths = [
+  '''^node_modules/''',
+  '''^dist/''',
+  '''^dev-dist/''',
+  '''^bin/''',
+  '''^coverage/''',
+  '''^loom-.*\.zip(\.sha256)?$''',
+  '''\.tsbuildinfo$''',
+  '''^\.vite/''',
+  '''^\.env$''',
+  '''^\.galdr\.yaml$''',
+  '''^\.superpowers/''',
+]

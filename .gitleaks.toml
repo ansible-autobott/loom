@@ -1,26 +1,9 @@
-# gitleaks (https://github.com/gitleaks/gitleaks) config of `make secrets`, which scans the working tree (gitleaks dir),
-# and `make secrets-range`, which scans the commits of a pull request (gitleaks git).
+# gitleaks (https://github.com/gitleaks/gitleaks) rules of `make secrets-range`, which scans the commits of a pull
+# request (gitleaks git), and the base of .gitleaks-worktree.toml, which `make secrets` uses on the working tree.
 #
-# The default rules and allowlist of the pinned version, plus one allowlist: the gitignored paths that hold
-# dependencies, build output, tool binaries and coverage reports, which a working tree scan would read but git never
-# gets. It mirrors .gitignore: add a path to both. Every other file is scanned, tracked or not, so a new file is caught
-# before it is committed. Test files get no allowlist: make a test key at runtime, and mark a literal that cannot be
-# avoided with a `gitleaks:allow` comment on its line.
+# The default rules and allowlist of the pinned version, and no path allowlist: a committed file is scanned wherever it
+# lives, so a PR that force-adds a gitignored file (.env, say) with a secret in it fails. Test files get no allowlist
+# either: make a test key at runtime, and mark a literal that cannot be avoided with a `gitleaks:allow` comment on its
+# line.
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "gitignored dependencies, build output, tool binaries, coverage reports and release zips"
-paths = [
-  '''^node_modules/''',
-  '''^dist/''',
-  '''^dev-dist/''',
-  '''^bin/''',
-  '''^coverage/''',
-  '''^loom-.*\.zip(\.sha256)?$''',
-  '''\.tsbuildinfo$''',
-  '''^\.vite/''',
-  '''^\.env$''',
-  '''^\.galdr\.yaml$''',
-  '''^\.superpowers/''',
-]

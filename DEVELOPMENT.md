@@ -91,9 +91,14 @@ says where the sums come from.
 `make hooks` installs the pre-commit hook of `lefthook.yml`, which runs `make check`.
 
 lefthook refuses to install when git's `core.hooksPath` is set, for example to a global hooks
-folder. `make hooks` does not override that, since it would change your git setup. Either unset
-`core.hooksPath` for this repo (`git config --local core.hooksPath .git/hooks`) and run
-`make hooks` again, or call `make check` from your own pre-commit hook.
+folder. `make hooks` does not override that, since it would change your git setup. You have two
+options:
+
+1. Use this repo's own hooks folder. Run `git config --local core.hooksPath .git/hooks`, then
+   `npx lefthook install --force`. The local setting wins over the global one for this repo only,
+   and `--force` installs into `.git/hooks`; your global hooks folder stays as it is, and its
+   hooks no longer run in this repo.
+2. Keep your global hooks, and call `make check` from your own pre-commit hook.
 
 ## Releasing
 
