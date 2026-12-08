@@ -733,7 +733,7 @@ describe('TorrentTable', () => {
             getComputedStyle(rowOf(wrapper, name).get(selector).element).opacity
 
         // The pale stopped colour the user chose (#c2cbd2 light, #6e7887 dark), pinned so a
-        // revert to the darker dim text fails.
+        // revert to the dim text tokens (#69727d light, #929aa5 dark) fails.
         it('greys its name out in the pale stopped colour', async () => {
             const wrapper = await mountTable()
             expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(194, 203, 210)')

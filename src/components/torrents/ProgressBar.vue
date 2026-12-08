@@ -43,7 +43,8 @@ const summary = computed(() =>
 
 // Each tone has a bar colour (--tone) and a text colour (--tone-text) for the status, which is
 // small and needs 4.5:1 on the row (the --app-*-text tokens in assets/main.scss). A stopped,
-// unselected table row overrides it to its pale stopped colour on purpose (_torrent-table.scss).
+// unselected table row overrides the status label's colour (.torrent-progress-status), not
+// --tone-text or the bar's --tone, to its pale stopped colour on purpose (_torrent-table.scss).
 .torrent-progress {
     --tone: var(--app-accent);
     --tone-text: var(--app-accent-text);
