@@ -41,8 +41,11 @@ const summary = computed(() =>
 <style scoped lang="scss">
 @use '@/assets/list-row' as lr;
 
+// Each tone has a bar colour (--tone) and a text colour (--tone-text) for the status, which is
+// small and needs 4.5:1 on the row (the --app-*-text tokens in assets/main.scss).
 .torrent-progress {
     --tone: var(--app-accent);
+    --tone-text: var(--app-accent-text);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -59,18 +62,22 @@ const summary = computed(() =>
 
 .tone-seeding {
     --tone: var(--app-success);
+    --tone-text: var(--app-success);
 }
 
 .tone-stopped {
     --tone: var(--app-text-dim);
+    --tone-text: var(--app-dim-text);
 }
 
 .tone-checking {
     --tone: var(--app-fav);
+    --tone-text: var(--app-fav-text);
 }
 
 .tone-error {
     --tone: var(--app-danger);
+    --tone-text: var(--app-danger-text);
 }
 
 .torrent-progress-text {
@@ -90,7 +97,7 @@ const summary = computed(() =>
 .torrent-progress-status {
     @include lr.clip;
     font-size: 0.7rem;
-    color: var(--tone);
+    color: var(--tone-text);
 }
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
