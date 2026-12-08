@@ -218,7 +218,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 <style scoped lang="scss">
 @use '@/assets/rail';
 
-// What a phone's bar has no room for. It sits under the pinned stats panel and scrolls with the
+// What a phone's bar has no room for. It sits under the stats panel and scrolls with the
 // filters; the sheet runs edge to edge, so it keeps the rail rows' inset.
 .rail-phone-controls {
     display: flex;
