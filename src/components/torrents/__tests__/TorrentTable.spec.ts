@@ -589,6 +589,41 @@ describe('TorrentTable', () => {
         }
         const PHONE_PIECES = '.torrent-progress-status, .stacked-figure .pi'
 
+        // Every row carries a label chip.
+        const mountLabels = () => {
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'labels', width: 120, enabled: true }
+            ] as ColumnPref[])
+            return mountTable(fresh().map((t) => ({ ...t, labels: ['linux'] })))
+        }
+
+        const opacityOf = (wrapper: Wrapper, name: string, selector: string) =>
+            getComputedStyle(rowOf(wrapper, name).get(selector).element).opacity
+
+        // The pale stopped colour the user chose (#c2cbd2 light, #6e7887 dark), pinned so a
+        // revert to the darker dim text fails.
+        it('greys its name out in the pale stopped colour', async () => {
+            const wrapper = await mountTable()
+            expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(194, 203, 210)')
+        })
+
+        it('greys its name out in the pale stopped colour of dark mode', async () => {
+            document.documentElement.classList.add('dark-mode')
+            try {
+                const wrapper = await mountTable()
+                expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(110, 120, 135)')
+            } finally {
+                document.documentElement.classList.remove('dark-mode')
+            }
+        })
+
+        it('fades its label chips, and an active row keeps them whole', async () => {
+            const wrapper = await mountLabels()
+            expect(opacityOf(wrapper, 'charlie', '.cell-chip')).toBe('0.6')
+            expect(opacityOf(wrapper, 'alpha', '.cell-chip')).toBe('1')
+        })
+
         it('greys its private icon out as pale as its name', async () => {
             const wrapper = await mountDesktop()
             const pale = colorOf(wrapper, 'charlie', '.cell-name')
