@@ -429,6 +429,23 @@ describe('TorrentsView', () => {
             expect(panelId(wrapper)).toBeNull()
             expect(listView.selection.size).toBe(0)
 
+            // From a row of the list, whose DataTable prevents the keys it does not use.
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+            const row = document.createElement('tr')
+            row.dataset.pIndex = '0'
+            wrapper.findComponent(TorrentTable).element.appendChild(row)
+            const prevented = new KeyboardEvent('keydown', {
+                key: 'Escape',
+                bubbles: true,
+                cancelable: true
+            })
+            prevented.preventDefault()
+            row.dispatchEvent(prevented)
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(listView.selection.size).toBe(0)
+
             // With the panel closed, Escape still clears a selection.
             listView.select([1, 3])
             window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
