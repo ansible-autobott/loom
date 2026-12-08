@@ -118,11 +118,15 @@ describe('App', () => {
         vi.restoreAllMocks()
     })
 
+    // The rail runs the window's full height, beside the main column that holds the top bar.
     it('renders the top bar, the rail and the routed view', async () => {
         const { wrapper } = await mountApp()
-        expect(wrapper.find('.topbar').exists()).toBe(true)
-        expect(wrapper.find('.topbar-brand').text()).toContain('loom')
-        expect(wrapper.find('.sidebar').exists()).toBe(true)
+        const container = wrapper.find('.app-container').element
+        const sidebar = wrapper.find('.sidebar').element
+        expect(sidebar.parentElement).toBe(container)
+        expect(sidebar.nextElementSibling?.classList.contains('main-column')).toBe(true)
+        expect(wrapper.find('.main-column > .topbar').exists()).toBe(true)
+        expect(wrapper.find('.topbar').text()).not.toContain('loom')
         expect(wrapper.findComponent(RouterView).exists()).toBe(true)
         expect(wrapper.find('h1').text()).toBe('Torrents')
     })
@@ -144,12 +148,13 @@ describe('App', () => {
         expect(style.getPropertyValue('--app-sidebar-collapsed-width')).toBe('60px')
     })
 
-    it('toggles the rail from the brand block', async () => {
+    it('toggles the rail from the top bar', async () => {
         const { wrapper } = await mountApp()
         expect(wrapper.find('.sidebar').classes()).not.toContain('collapsed')
-        await wrapper.find('.rail-toggle').trigger('click')
+        await wrapper.find('.topbar-left .rail-toggle').trigger('click')
         expect(wrapper.find('.sidebar').classes()).toContain('collapsed')
-        expect(wrapper.find('.topbar-brand').classes()).toContain('collapsed')
+        await wrapper.find('.rail-toggle').trigger('click')
+        expect(wrapper.find('.sidebar').classes()).not.toContain('collapsed')
     })
 
     it('shows UnsupportedVersion and no router view when the daemon is too old', async () => {
@@ -301,7 +306,7 @@ describe('App', () => {
         expect(wrapper.find('.sidebar').isVisible()).toBe(true)
     })
 
-    it('hides the rail on a railless route, keeping #rail, and keeps the brand link', async () => {
+    it('hides the rail on a railless route, keeping #rail, with no rail toggle', async () => {
         const { wrapper, router } = await mountApp('/railless')
         const ui = useUiStore()
         ui.toggleRail()
@@ -311,17 +316,13 @@ describe('App', () => {
         const sidebar = wrapper.find('.sidebar')
         expect(sidebar.isVisible()).toBe(false)
         expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
-        // A collapsed rail does not shrink the brand: there is no rail to collapse.
-        expect(wrapper.find('.topbar-brand').classes()).not.toContain('collapsed')
-        expect(wrapper.find('.topbar-brand-link').exists()).toBe(true)
+        // There is no rail to show or hide.
         expect(wrapper.find('.rail-toggle').exists()).toBe(false)
 
         await router.push('/probe')
         await flushPromises()
         expect(sidebar.isVisible()).toBe(true)
         expect(sidebar.find('#rail .in-rail').exists()).toBe(true)
-        expect(wrapper.find('.topbar-brand').classes()).toContain('collapsed')
-        expect(wrapper.find('.topbar-brand-link').exists()).toBe(false)
         expect(wrapper.find('.rail-toggle').exists()).toBe(true)
     })
 
@@ -412,7 +413,7 @@ describe('App', () => {
         expect(wrapper.find('.sidebar #rail .in-rail').exists()).toBe(true)
     })
 
-    it('draws Settings with no rail, the brand link and no rail toggle', async () => {
+    it('draws Settings with no rail and no rail toggle', async () => {
         const { wrapper } = await mountApp('/settings/speed')
         await vi.waitFor(() => expect(wrapper.find('.settings-view').exists()).toBe(true))
         useUiStore().toggleRail()
@@ -421,7 +422,6 @@ describe('App', () => {
         const sidebar = wrapper.find('.sidebar')
         expect(sidebar.isVisible()).toBe(false)
         expect(sidebar.find('#rail').exists()).toBe(true)
-        expect(wrapper.find('.topbar-brand-link').exists()).toBe(true)
         expect(wrapper.find('.rail-toggle').exists()).toBe(false)
         expect(wrapper.find('.settings-sidebar-aside').exists()).toBe(true)
     })

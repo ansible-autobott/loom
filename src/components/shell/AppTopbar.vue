@@ -1,53 +1,37 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
-
-// The top bar: the brand block, as wide as the rail under it, then the view's controls in three
-// slots. The centre slot is centred on the room right of the brand: left and right share what it
-// leaves. On a phone the brand block is a button that opens the rail's sheet. On a railless route
-// (a desktop with no rail under the brand) there is nothing to collapse: the brand shows its link,
-// at full width, and no toggle.
-const props = defineProps<{ collapsed: boolean; mobile: boolean; railless?: boolean }>()
+// The top bar over the main column, beside the full-height rail: the view's controls in three
+// slots. The centre slot is centred on the bar: left and right share what it leaves. The left slot
+// starts with the rail's toggle, which hides the rail and shows it again; on a phone it is a
+// hamburger that opens the rail's sheet. A railless route (a desktop with no rail) has no toggle.
+defineProps<{ collapsed: boolean; mobile: boolean; railless?: boolean }>()
 defineEmits<{ 'toggle-rail': [] }>()
-
-const brandCollapsed = computed(() => props.collapsed && !props.railless)
 </script>
 
 <template>
     <header class="topbar">
-        <div class="topbar-brand" :class="{ collapsed: brandCollapsed && !mobile }">
-            <button
-                v-if="mobile"
-                type="button"
-                class="mobile-nav-toggle"
-                aria-label="Open sidebar"
-                aria-haspopup="dialog"
-                @click="$emit('toggle-rail')"
-            >
-                <i class="pi pi-bars" />
-            </button>
-            <template v-else>
-                <RouterLink
-                    v-if="!brandCollapsed"
-                    to="/"
-                    class="topbar-brand-link"
-                    aria-label="loom — home"
-                >
-                    <span class="topbar-title">loom</span>
-                </RouterLink>
+        <div class="topbar-main">
+            <div class="topbar-left">
                 <button
-                    v-if="!railless"
+                    v-if="mobile"
+                    type="button"
+                    class="mobile-nav-toggle"
+                    aria-label="Open sidebar"
+                    aria-haspopup="dialog"
+                    @click="$emit('toggle-rail')"
+                >
+                    <i class="pi pi-bars" />
+                </button>
+                <button
+                    v-else-if="!railless"
                     type="button"
                     class="rail-toggle"
-                    :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+                    :aria-label="collapsed ? 'Show sidebar' : 'Hide sidebar'"
                     @click="$emit('toggle-rail')"
                 >
                     <i :class="collapsed ? 'pi pi-angle-right' : 'pi pi-angle-left'" />
                 </button>
-            </template>
-        </div>
-        <div class="topbar-main">
-            <div class="topbar-left"><slot name="left" /></div>
+                <slot name="left" />
+            </div>
             <div class="topbar-center"><slot name="center" /></div>
             <div class="topbar-right"><slot name="right" /></div>
         </div>
@@ -66,50 +50,6 @@ const brandCollapsed = computed(() => props.collapsed && !props.railless)
     background: var(--app-background);
     border-bottom: 1px solid var(--app-chrome-seam);
     z-index: 200;
-}
-
-.topbar-brand {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.625rem;
-    width: var(--app-sidebar-width);
-    height: 100%;
-    padding: 0 0.75rem 0 1.25rem;
-    transition: width 0.3s ease;
-
-    &.collapsed {
-        width: var(--app-sidebar-collapsed-width);
-        justify-content: center;
-        padding: 0;
-    }
-}
-
-.topbar-brand-link {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.15rem 0.25rem;
-    margin: -0.15rem -0.25rem;
-    border-radius: var(--app-radius);
-    text-decoration: none;
-    transition: opacity 0.15s;
-
-    &:hover {
-        opacity: 0.8;
-    }
-
-    &:focus-visible {
-        outline: 2px solid var(--app-focus-ring);
-        outline-offset: 2px;
-    }
-}
-
-.topbar-title {
-    font-family: var(--app-font-display);
-    font-size: 1.15rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--app-text-primary);
 }
 
 .rail-toggle,
@@ -141,11 +81,6 @@ const brandCollapsed = computed(() => props.collapsed && !props.railless)
 .rail-toggle {
     width: 2rem;
     height: 2rem;
-    margin-left: auto;
-
-    .topbar-brand.collapsed & {
-        margin-left: 0;
-    }
 }
 
 .mobile-nav-toggle {
@@ -176,6 +111,11 @@ const brandCollapsed = computed(() => props.collapsed && !props.railless)
     flex: 1 1 0;
 }
 
+/* The toggle, then what the view puts there (Add). */
+.topbar-left {
+    gap: 0.75rem;
+}
+
 .topbar-center {
     flex: 0 1 480px;
     justify-content: center;
@@ -185,16 +125,15 @@ const brandCollapsed = computed(() => props.collapsed && !props.railless)
     justify-content: flex-end;
 }
 
-/* A phone's bar is compact: the brand block is its button alone. */
+/* A phone's bar is compact. */
 @media (max-width: bp.$mobile-max) {
-    .topbar-brand {
-        width: auto;
-        padding: 0 0.25rem 0 0.5rem;
-    }
-
     .topbar-main {
         gap: 0.5rem;
-        padding: 0 0.5rem 0 0;
+        padding: 0 0.5rem;
+    }
+
+    .topbar-left {
+        gap: 0.5rem;
     }
 
     /* The centre slot takes the room between, so a search that opens there can fill it. */
