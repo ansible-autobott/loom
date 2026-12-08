@@ -64,7 +64,9 @@ const notices = license({
 // PrimeVue alone is over 800 kB minified, so its heaviest components and the Aura theme preset get chunks of their
 // own. The chunks only import downwards (tables → inputs → the rest of PrimeVue), since the paginator uses the select
 // and number inputs, and the select and autocomplete use the virtual scroller; a group that breaks this order makes
-// the build report a circular chunk. The first pattern that matches a module decides its chunk.
+// the build report a circular chunk. The first pattern that matches a module decides its chunk. SortableJS (bundled
+// inside vue-draggable-plus) gets a chunk of its own so only the lazy settings page loads it, not the shared vendor
+// chunk every page loads.
 const vendorGroups: [RegExp, string][] = [
     [/\/node_modules\/@primeuix\/themes\//, 'primevue-theme'],
     [/\/node_modules\/primevue\/treetable\//, 'primevue-treetable'],
@@ -75,6 +77,7 @@ const vendorGroups: [RegExp, string][] = [
     ],
     [/\/node_modules\/(primevue|@primevue|@primeuix)\//, 'primevue'],
     [/\/node_modules\/(@vue|vue|vue-router|pinia)\//, 'vue'],
+    [/\/node_modules\/(sortablejs|vue-draggable-plus)\//, 'sortable'],
     [/\/node_modules\//, 'vendor']
 ]
 

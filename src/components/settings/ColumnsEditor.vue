@@ -2,14 +2,16 @@
 import { computed, nextTick, ref } from 'vue'
 import Checkbox from 'primevue/checkbox'
 import ToggleSwitch from 'primevue/toggleswitch'
+import { useDraggable, type DraggableEvent } from 'vue-draggable-plus'
 import { moveItem } from '@/lib/arrays'
 import { COLUMNS } from '@/lib/columns'
 import type { ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
 
 // The table's columns in display order. Every change writes the whole array, so the prefs store
-// validates and saves it as one value. A row moves by its handle: the arrow keys move it one place.
-// Widths are not set here: the table sets them when a column edge is dragged.
+// validates and saves it as one value. A row moves by its handle: dragged with a pointer or a
+// finger, or one place per up or down arrow key. Widths are not set here: the table sets them when
+// a column edge is dragged.
 const prefsStore = usePrefsStore()
 const columns = computed(() => prefsStore.prefs.columns)
 const labelOf = (id: string) => COLUMNS.find((c) => c.id === id)?.label ?? id
@@ -61,6 +63,25 @@ async function onHandleKey(event: KeyboardEvent, index: number) {
     await nextTick()
     handles.get(id)?.focus()
 }
+
+// SortableJS drags a row by its handle only, so a swipe elsewhere on the row still scrolls the
+// page. On a drop it has already moved the row's node; without a list to update, vue-draggable-plus
+// leaves that node where it was dropped. It goes back where Vue put it, before the node that
+// followed it when picked (a row, or the end marker of Vue's list), so Vue, which owns the rows,
+// draws the new order from the saved prefs. A drop in place fires no update.
+const tbody = ref<HTMLElement>()
+let followerOfDragged: Node | null = null
+useDraggable(tbody, {
+    handle: '.grip',
+    ghostClass: 'dragging',
+    onChoose: (event: DraggableEvent) => {
+        followerOfDragged = event.item.nextSibling
+    },
+    onUpdate: (event: DraggableEvent) => {
+        event.from.insertBefore(event.item, followerOfDragged)
+        move(event.oldIndex ?? -1, event.newIndex ?? -1)
+    }
+})
 </script>
 
 <template>
@@ -73,7 +94,7 @@ async function onHandleKey(event: KeyboardEvent, index: number) {
                     <th>Column</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody ref="tbody">
                 <tr v-for="(c, i) in columns" :key="c.id" class="columns-row">
                     <td class="grip-cell">
                         <button
@@ -138,9 +159,11 @@ async function onHandleKey(event: KeyboardEvent, index: number) {
     @include table.grip-cell;
 }
 
+/* The handle takes a touch drag as a drag, not as a scroll of the page. */
 .grip {
     @include table.row-act;
     cursor: grab;
+    touch-action: none;
 }
 
 .name-cell {
