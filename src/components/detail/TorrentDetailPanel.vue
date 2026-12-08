@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 import { useBackButtonClose } from '@/composables/useBackButtonClose'
@@ -31,9 +31,14 @@ const { startResize, onKey } = useResizableEdge({
     onResizing: ui.setResizing
 })
 
-// The sheet slides out before the panel reports its close (after-hide).
+// The sheet slides out before the panel reports its close (after-hide). Across the phone size the
+// panel stays open and changes form, and Back follows (useBackButtonClose takes or gives back its
+// entry). A sheet closing then never reports it, as it is gone at once: report it here.
 const sheetOpen = ref(true)
 useBackButtonClose(sheetOpen, () => (sheetOpen.value = false), isMobile)
+watch(isMobile, () => {
+    if (!sheetOpen.value) emit('close')
+})
 
 const detail = ref<InstanceType<typeof TorrentDetail> | null>(null)
 

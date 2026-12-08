@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
+import { nextTick } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
@@ -10,15 +11,19 @@ import { DETAIL_WIDTH_DEFAULT, useUiStore } from '@/stores/ui'
 import TorrentDetailPanel from '../TorrentDetailPanel.vue'
 
 const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
-const viewport = vi.hoisted(() => ({ mobile: false }))
+// One phone flag for the whole test, which it can flip while the panel is open.
+const viewport = await vi.hoisted(async () => {
+    const { ref } = await import('vue')
+    return { mobile: ref(false) }
+})
 
 vi.mock('@/composables/useBreakpoints', async () => {
-    const { ref } = await import('vue')
+    const { computed, ref } = await import('vue')
     return {
         useBreakpoints: () => ({
-            isMobile: ref(viewport.mobile),
+            isMobile: viewport.mobile,
             isTablet: ref(false),
-            isDesktop: ref(!viewport.mobile)
+            isDesktop: computed(() => !viewport.mobile.value)
         })
     }
 })
@@ -34,10 +39,12 @@ function pointer(type: string, clientX: number, buttons = 1) {
     return new PointerEvent(type, { pointerId: 1, button: 0, buttons, clientX })
 }
 
+const mounted: VueWrapper[] = []
+
 function mountPanel() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     queryClient.setQueryData(queryKeys.torrents, [ROW])
-    return mount(TorrentDetailPanel, {
+    const wrapper = mount(TorrentDetailPanel, {
         props: { id: 3 },
         attachTo: document.body,
         global: {
@@ -46,16 +53,30 @@ function mountPanel() {
             plugins: [createPinia(), PrimeVue, ToastService, [VueQueryPlugin, { queryClient }]]
         }
     })
+    mounted.push(wrapper)
+    return wrapper
 }
 
 describe('TorrentDetailPanel', () => {
+    // The sheet's history entry, counted rather than kept: a Back is a popstate the test sends.
+    let pushState: MockInstance<History['pushState']>
+    let back: MockInstance<History['back']>
+
     beforeEach(() => {
         localStorage.clear()
-        viewport.mobile = false
+        viewport.mobile.value = false
         window.innerWidth = 1920
         window.dispatchEvent(new Event('resize'))
         mocks.getTorrents.mockReset()
         mocks.getTorrents.mockResolvedValue({ torrents: [ROW] })
+        pushState = vi.spyOn(history, 'pushState').mockImplementation(() => {})
+        back = vi.spyOn(history, 'back').mockImplementation(() => {})
+    })
+    // The phone flag is shared: no panel may outlive its test.
+    afterEach(() => {
+        mounted.splice(0).forEach((w) => w.unmount())
+        pushState.mockRestore()
+        back.mockRestore()
     })
 
     it('docks beside the list at the width the ui store draws', async () => {
@@ -111,7 +132,7 @@ describe('TorrentDetailPanel', () => {
 
     describe('on a phone', () => {
         beforeEach(() => {
-            viewport.mobile = true
+            viewport.mobile.value = true
         })
 
         it('is a modal sheet from the right, with no edge', async () => {
@@ -138,6 +159,65 @@ describe('TorrentDetailPanel', () => {
             await flushPromises()
             document.querySelector<HTMLElement>('.p-drawer .p-drawer-close-button')!.click()
             await vi.waitFor(() => expect(wrapper.emitted('close')).toHaveLength(1))
+        })
+    })
+
+    // A window resized, or a phone turned, across the phone size while the panel is open: it
+    // stays open and changes its form, and Back is the sheet's only while the sheet is drawn.
+    describe('across the phone size', () => {
+        const sheet = () => document.querySelector('.p-drawer[aria-label="Torrent details"]')
+
+        it('becomes a sheet that Back closes when the window narrows to a phone', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            expect(pushState).not.toHaveBeenCalled()
+
+            viewport.mobile.value = true
+            await flushPromises()
+            expect(wrapper.find('aside').exists()).toBe(false)
+            expect(sheet()?.querySelector('h2')?.textContent).toBe('Debian')
+            expect(pushState).toHaveBeenCalledTimes(1)
+
+            window.dispatchEvent(new PopStateEvent('popstate'))
+            await vi.waitFor(() => expect(wrapper.emitted('close')).toHaveLength(1))
+        })
+
+        it('docks and leaves Back to the page when the window widens, and is a sheet again on narrowing', async () => {
+            viewport.mobile.value = true
+            const wrapper = mountPanel()
+            await flushPromises()
+            expect(pushState).toHaveBeenCalledTimes(1)
+
+            viewport.mobile.value = false
+            await flushPromises()
+            expect(wrapper.find('aside[aria-label="Torrent details"]').exists()).toBe(true)
+            // The sheet's history entry goes; the popstate that brings is its own.
+            expect(back).toHaveBeenCalledTimes(1)
+            window.dispatchEvent(new PopStateEvent('popstate'))
+            // Back on the desktop is the page's, not the panel's.
+            window.dispatchEvent(new PopStateEvent('popstate'))
+            await flushPromises()
+            expect(wrapper.emitted('close')).toBeUndefined()
+
+            viewport.mobile.value = true
+            await flushPromises()
+            expect(pushState).toHaveBeenCalledTimes(2)
+            expect(sheet()?.querySelector('h2')?.textContent).toBe('Debian')
+        })
+
+        it('finishes a close under way when the window widens', async () => {
+            viewport.mobile.value = true
+            const wrapper = mountPanel()
+            await flushPromises()
+            document.querySelector<HTMLElement>('.p-drawer .p-drawer-close-button')!.click()
+            await nextTick()
+
+            viewport.mobile.value = false
+            await flushPromises()
+            expect(wrapper.emitted('close')).toHaveLength(1)
+            // Once: the sheet, gone mid-slide, reports nothing later.
+            await new Promise((resolve) => setTimeout(resolve, 50))
+            expect(wrapper.emitted('close')).toHaveLength(1)
         })
     })
 })
