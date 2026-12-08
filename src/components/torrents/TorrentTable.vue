@@ -54,12 +54,17 @@ const tableStyle = computed(() => ({
 const columnStyle = (col: { id: ColumnId; width: number }) =>
     col.id === 'name' ? undefined : { width: `${col.width}px` }
 
-// A new order, new widths or a new layout mount a new table. After a drag the DataTable keeps a
-// column order of its own, which would outrank a later change of the prefs order. After a resize
-// it keeps the widths it drew during the drag (inline on the table, and in a style element of its
-// own), which would outrank the stored ones; both go with the old table.
+// A new order, new widths, a new layout or a resize mount a new table. After a drag the DataTable
+// keeps a column order of its own, which would outrank a later change of the prefs order. After a
+// resize it keeps the widths it drew during the drag (inline on the table, and in a style element
+// of its own), which would outrank the stored ones; both go with the old table. A resize may store
+// no new width (a narrowed stretched Name, a column at its limit, a drag back to where it began),
+// so each one counts in the key.
+const resizes = ref(0)
 const tableKey = computed(() =>
-    isMobile.value ? 'stacked' : columns.value.map((c) => `${c.id}:${c.width}`).join(',')
+    isMobile.value
+        ? 'stacked'
+        : `${resizes.value}|${columns.value.map((c) => `${c.id}:${c.width}`).join(',')}`
 )
 
 const root = ref<HTMLElement>()
@@ -146,6 +151,7 @@ function onReorder(e: DataTableColumnReorderEvent) {
 // stored width plus the drag, which for every column but a stretched Name is its drawn width.
 // Narrowed, it stores what is drawn, unless a stretched Name is still drawn wider than stored.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
+    resizes.value++
     const id = e.element.dataset.column
     const stored = prefs.value.columns.find((c) => c.id === id)
     if (!stored) return

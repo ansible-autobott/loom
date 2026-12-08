@@ -202,6 +202,35 @@ describe('TorrentTable', () => {
             expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
         })
 
+        // Before it reports a resize, PrimeVue fixes the table at the width it drew during the drag
+        // (and every column, in a style element of its own). Only a new table drops that, so one
+        // comes even when no stored width changes.
+        it.each([
+            ['a narrowed Name still drawn wider', 'name', -100, 800, 300],
+            ['a drag back to where it started', 'eta', 0, 100, 100],
+            ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN]
+        ] as const)('mounts a new table after %s', async (_, id, delta, drawn, stored) => {
+            const prefs = usePrefsStore()
+            prefs.set(
+                'columns',
+                STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
+            )
+            const wrapper = await mountTable()
+            const before = wrapper.findComponent(DataTable).vm
+            wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width = '1234px'
+            const th = wrapper.get(`thead th[data-column="${id}"]`).element
+            Object.defineProperty(th, 'offsetWidth', { value: drawn })
+
+            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
+            await flushPromises()
+
+            expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
+            expect(wrapper.findComponent(DataTable).vm).not.toBe(before)
+            expect(
+                wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
+            ).toBe('100%')
+        })
+
         it('leaves the columns not dragged alone over repeated resizes', async () => {
             await resize('eta', 50, 150)
             await resize('ratio', -20, 60)
@@ -228,6 +257,15 @@ describe('TorrentTable', () => {
                 .vm.$emit('column-resize-end', { element: th, delta: 50 })
         }
 
+        // A drag back to where it started stores no new width.
+        function resizeEtaInPlace(wrapper: Wrapper) {
+            const th = wrapper.get('thead th[data-column="eta"]').element
+            Object.defineProperty(th, 'offsetWidth', { value: 1000 })
+            wrapper
+                .findComponent(DataTable)
+                .vm.$emit('column-resize-end', { element: th, delta: 0 })
+        }
+
         function moveName(wrapper: Wrapper) {
             wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
                 originalEvent: new Event('drop'),
@@ -250,6 +288,7 @@ describe('TorrentTable', () => {
 
         it.each([
             ['resize', resizeEta],
+            ['resize that stores no new width', resizeEtaInPlace],
             ['reorder', moveName]
         ])('keeps the scroll position over a %s', async (_, change) => {
             const wrapper = await mountTable(many)
