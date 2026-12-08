@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import PrimeVue from 'primevue/config'
+import ToastService from 'primevue/toastservice'
+import { queryKeys } from '@/composables/queryKeys'
+import { TorrentStatus, type Torrent } from '@/lib/types'
+import { DETAIL_WIDTH_DEFAULT, useUiStore } from '@/stores/ui'
+import TorrentDetailPanel from '../TorrentDetailPanel.vue'
+
+const mocks = vi.hoisted(() => ({ getTorrents: vi.fn() }))
+const viewport = vi.hoisted(() => ({ mobile: false }))
+
+vi.mock('@/composables/useBreakpoints', async () => {
+    const { ref } = await import('vue')
+    return {
+        useBreakpoints: () => ({
+            isMobile: ref(viewport.mobile),
+            isTablet: ref(false),
+            isDesktop: ref(!viewport.mobile)
+        })
+    }
+})
+
+vi.mock('@/lib/api', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/lib/api')>()),
+    getTorrents: mocks.getTorrents
+}))
+
+const ROW: Torrent = { id: 3, name: 'Debian', status: TorrentStatus.Download, percent_done: 0.5 }
+
+function pointer(type: string, clientX: number, buttons = 1) {
+    return new PointerEvent(type, { pointerId: 1, button: 0, buttons, clientX })
+}
+
+function mountPanel() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(queryKeys.torrents, [ROW])
+    return mount(TorrentDetailPanel, {
+        props: { id: 3 },
+        attachTo: document.body,
+        global: {
+            // The phone's Drawer reports its close once its leave transition is over.
+            stubs: { transition: false },
+            plugins: [createPinia(), PrimeVue, ToastService, [VueQueryPlugin, { queryClient }]]
+        }
+    })
+}
+
+describe('TorrentDetailPanel', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        viewport.mobile = false
+        window.innerWidth = 1920
+        window.dispatchEvent(new Event('resize'))
+        mocks.getTorrents.mockReset()
+        mocks.getTorrents.mockResolvedValue({ torrents: [ROW] })
+    })
+
+    it('docks beside the list at the width the ui store draws', async () => {
+        const wrapper = mountPanel()
+        await flushPromises()
+        const aside = wrapper.find('aside[aria-label="Torrent details"]')
+        expect(aside.exists()).toBe(true)
+        expect(aside.attributes('style')).toContain(`width: ${DETAIL_WIDTH_DEFAULT}px`)
+        expect(aside.find('h2').text()).toBe('Debian')
+    })
+
+    it('closes from its close button', async () => {
+        const wrapper = mountPanel()
+        await wrapper.find('button[aria-label="Close details"]').trigger('click')
+        expect(wrapper.emitted('close')).toHaveLength(1)
+    })
+
+    it('widens with ArrowLeft on its edge and keeps the width', async () => {
+        const wrapper = mountPanel()
+        const ui = useUiStore()
+        const handle = wrapper.find('[role="separator"]')
+        expect(handle.attributes('aria-label')).toBe('Resize details')
+        expect(handle.attributes('aria-valuenow')).toBe(String(DETAIL_WIDTH_DEFAULT))
+
+        await handle.trigger('keydown', { key: 'ArrowLeft' })
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT + 16)
+        expect(localStorage.getItem('loom-detail-width')).toBe(String(DETAIL_WIDTH_DEFAULT + 16))
+        expect(handle.attributes('aria-valuenow')).toBe(String(DETAIL_WIDTH_DEFAULT + 16))
+        expect(wrapper.find('aside').attributes('style')).toContain(
+            `width: ${DETAIL_WIDTH_DEFAULT + 16}px`
+        )
+    })
+
+    it('widens on a drag of its edge to the left, the page in resize mode meanwhile', () => {
+        const wrapper = mountPanel()
+        const ui = useUiStore()
+        wrapper.find('[role="separator"]').element.dispatchEvent(pointer('pointerdown', 1400))
+        expect(ui.resizing).toBe(true)
+        window.dispatchEvent(pointer('pointermove', 1300))
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT + 100)
+        window.dispatchEvent(pointer('pointerup', 1300, 0))
+        expect(ui.resizing).toBe(false)
+        expect(localStorage.getItem('loom-detail-width')).toBe(String(DETAIL_WIDTH_DEFAULT + 100))
+    })
+
+    it('focuses its heading on request', async () => {
+        const wrapper = mountPanel()
+        await flushPromises()
+        wrapper.vm.focusHeading()
+        expect(document.activeElement?.tagName).toBe('H2')
+        expect(document.activeElement?.textContent).toBe('Debian')
+    })
+
+    describe('on a phone', () => {
+        beforeEach(() => {
+            viewport.mobile = true
+        })
+
+        it('is a modal sheet from the right, with no edge', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            expect(wrapper.find('aside').exists()).toBe(false)
+            const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
+            expect(sheet.getAttribute('role')).toBe('dialog')
+            expect(sheet.getAttribute('aria-modal')).toBe('true')
+            expect(sheet.closest('.p-drawer-right')).not.toBeNull()
+            expect(sheet.querySelector('h2')?.textContent).toBe('Debian')
+            expect(sheet.querySelector('[role="separator"]')).toBeNull()
+        })
+
+        it('closes on Back', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            window.dispatchEvent(new PopStateEvent('popstate'))
+            await vi.waitFor(() => expect(wrapper.emitted('close')).toHaveLength(1))
+        })
+
+        it('closes from the sheet close button', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            document.querySelector<HTMLElement>('.p-drawer .p-drawer-close-button')!.click()
+            await vi.waitFor(() => expect(wrapper.emitted('close')).toHaveLength(1))
+        })
+    })
+})
