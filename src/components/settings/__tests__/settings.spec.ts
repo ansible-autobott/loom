@@ -102,6 +102,12 @@ describe('settings', () => {
             component: NetworkSettings,
             subtitle: 'How peers reach this daemon.',
             sections: ['Listening port', 'Transports']
+        },
+        {
+            page: 'Torrents',
+            component: TorrentsSettings,
+            subtitle: 'Folders, queues and scripts for new torrents.',
+            sections: ['Adding', 'Queues and limits', 'Scripts']
         }
     ])(
         'heads the $page page and titles its sections',
@@ -113,13 +119,23 @@ describe('settings', () => {
         }
     )
 
-    it.each([{ page: 'Peers', component: PeersSettings, ids: ['blocklist-url'] }])(
-        'gives the text fields of the $page page the settings text look',
-        ({ component, ids }) => {
-            const w = mountSection(component)
-            for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
+    it.each([
+        { page: 'Peers', component: PeersSettings, ids: ['blocklist-url'] },
+        {
+            page: 'Torrents',
+            component: TorrentsSettings,
+            ids: [
+                'download-dir',
+                'incomplete-dir',
+                'script_torrent_added-file',
+                'script_torrent_done-file',
+                'script_torrent_done_seeding-file'
+            ]
         }
-    )
+    ])('gives the text fields of the $page page the settings text look', ({ component, ids }) => {
+        const w = mountSection(component)
+        for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
+    })
 
     it('saves the Speed section through session_set', async () => {
         const w = mountSection(SpeedSettings)
