@@ -5,7 +5,7 @@ import PrimeVue from 'primevue/config'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import type { ColumnPref } from '@/lib/config'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
@@ -141,41 +141,95 @@ describe('TorrentTable', () => {
         expect(headerTitles(wrapper)).toEqual(['Progress', 'ETA', 'Name', 'Ratio'])
     })
 
-    it('writes the width after a resize', async () => {
-        const prefs = usePrefsStore()
-        prefs.set('columns', [
+    describe('after a resize', () => {
+        const STORED: ColumnPref[] = [
             { id: 'name', width: 300, enabled: true },
             { id: 'hash', width: 100, enabled: false },
             { id: 'eta', width: 100, enabled: true },
             { id: 'ratio', width: 80, enabled: true }
-        ] as ColumnPref[])
-        const wrapper = await mountTable()
-        // The DataTable has drawn the new width when it reports the resize. The table was
-        // narrower than its box, so the others are drawn wider than stored, and are stored so.
-        const drawn: Record<string, number> = { name: 420, eta: 180, ratio: 110 }
-        for (const [id, width] of Object.entries(drawn)) {
+        ]
+        const widths = () =>
+            usePrefsStore()
+                .prefs.columns.slice(0, 4)
+                .map((c) => [c.id, c.width])
+
+        // The DataTable has drawn the dragged column at its new width when it reports the resize.
+        // The other headers report 1000 px (beforeEach), as a stretched column would.
+        async function resize(id: ColumnId, delta: number, drawn: number) {
+            const wrapper = await mountTable()
             const th = wrapper.find(`thead th[data-column="${id}"]`).element
-            Object.defineProperty(th, 'offsetWidth', { value: width })
+            Object.defineProperty(th, 'offsetWidth', { value: drawn })
+            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
+            return wrapper
         }
 
-        wrapper.findComponent(DataTable).vm.$emit('column-resize-end', {
-            element: wrapper.find('thead th[data-column="eta"]').element,
-            delta: 80
+        beforeEach(() => {
+            usePrefsStore().set('columns', STORED)
         })
 
-        expect(prefs.prefs.columns.map((c) => [c.id, c.width]).slice(0, 4)).toEqual([
-            ['name', 420],
-            ['hash', 100],
-            ['eta', 180],
-            ['ratio', 110]
-        ])
+        it('stores a widened column at its stored width plus the drag', async () => {
+            await resize('eta', 80, 180)
+            expect(widths()).toEqual([
+                ['name', 300],
+                ['hash', 100],
+                ['eta', 180],
+                ['ratio', 80]
+            ])
+        })
+
+        // Name is drawn with the spare width in it: storing what is drawn would raise its
+        // narrowest width by that spare on every drag.
+        it('stores a widened stretched Name at its stored width plus the drag', async () => {
+            await resize('name', 20, 920)
+            expect(widths()[0]).toEqual(['name', 320])
+        })
+
+        it('stores a narrowed column as drawn', async () => {
+            await resize('eta', -30, 70)
+            expect(widths()[2]).toEqual(['eta', 70])
+        })
+
+        // Narrowed, a stretched Name may still be drawn wider than its narrowest width.
+        it('keeps the stored width of a narrowed Name still drawn wider', async () => {
+            await resize('name', -100, 800)
+            expect(widths()[0]).toEqual(['name', 300])
+        })
+
+        it('keeps a stored width within its limits', async () => {
+            await resize('eta', -70, 30)
+            expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
+            await resize('name', 900, 1900)
+            expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
+        })
+
+        it('leaves the columns not dragged alone over repeated resizes', async () => {
+            await resize('eta', 50, 150)
+            await resize('ratio', -20, 60)
+            expect(widths()).toEqual([
+                ['name', 300],
+                ['hash', 100],
+                ['eta', 150],
+                ['ratio', 60]
+            ])
+        })
     })
 
-    it('sizes each column from prefs', async () => {
+    // The stored widths are the narrowest each column is drawn; Name takes the spare width.
+    it('fills its box, scrolling sideways below the stored widths', async () => {
         const wrapper = await mountTable()
-        expect(wrapper.find('thead th[data-column="name"]').attributes('style')).toContain(
-            'width: 600px'
-        )
+        const columns = usePrefsStore().prefs.columns.filter((c) => c.enabled)
+        const sum = columns.reduce((total, c) => total + c.width, 0)
+        const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
+        expect(table.style.tableLayout).toBe('fixed')
+        expect(table.style.width).toBe('100%')
+        expect(table.style.minWidth).toBe(`${sum}px`)
+
+        const header = (id: string) =>
+            wrapper.get<HTMLElement>(`thead th[data-column="${id}"]`).element
+        expect(header('name').style.width).toBe('')
+        for (const c of columns.filter((c) => c.id !== 'name')) {
+            expect(header(c.id).style.width).toBe(`${c.width}px`)
+        }
     })
 
     it('orders the rows by the sort prefs', async () => {
@@ -348,6 +402,13 @@ describe('TorrentTable', () => {
             expect(wrapper.findComponent(DataTable).props('virtualScrollerOptions')).toEqual({
                 itemSize: 64
             })
+        })
+
+        it('fits the table to its box', async () => {
+            const wrapper = await mountTable()
+            const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
+            expect(table.style.width).toBe('100%')
+            expect(table.style.minWidth).toBe('')
         })
 
         it('opens a torrent on tap', async () => {

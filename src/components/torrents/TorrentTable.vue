@@ -13,7 +13,7 @@ import TorrentStackedCell from './TorrentStackedCell.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useLongPress } from '@/composables/useLongPress'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import type { ColumnPref } from '@/lib/config'
+import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { sortTorrents } from '@/lib/filters'
 import { matchesStatus } from '@/lib/torrentStatus'
 import type { Torrent, TorrentId } from '@/lib/types'
@@ -41,12 +41,18 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
-// Exactly the stored widths: a table stretched to fill its box would draw every column wider than
-// stored, and undo part of each shrink.
+// The table fills its box. The stored widths are minimums: every column but Name is drawn at its
+// own, and Name (always enabled) takes the spare width. A box narrower than their sum scrolls
+// sideways.
 const tableStyle = computed(() => ({
     tableLayout: 'fixed',
-    width: isMobile.value ? '100%' : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
+    width: '100%',
+    minWidth: isMobile.value ? undefined : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
 }))
+
+// With no width of its own, Name is the column a fixed-layout table stretches.
+const columnStyle = (col: { id: ColumnId; width: number }) =>
+    col.id === 'name' ? undefined : { width: `${col.width}px` }
 
 // After a drag the DataTable keeps a column order of its own, which would outrank a later change
 // of the prefs order: a new order (or layout) mounts a new table.
@@ -108,18 +114,22 @@ function onReorder(e: DataTableColumnReorderEvent) {
     )
 }
 
-// By now the DataTable has drawn the column at its new width. Every column is stored as drawn, in
-// one update, so no stored width can drift from what is on screen.
+// Only the dragged column is stored. The others may be drawn wider than stored (Name with the
+// spare width in it), and storing that would raise their minimums. Widened, a column stores its
+// stored width plus the drag, which for every column but a stretched Name is its drawn width.
+// Narrowed, it stores what is drawn, unless a stretched Name is still drawn wider than stored.
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
-    const drawn = new Map<string, number>()
-    e.element.parentElement?.querySelectorAll<HTMLElement>('th[data-column]').forEach((th) => {
-        const width = Math.round(th.offsetWidth)
-        if (th.dataset.column && width > 0) drawn.set(th.dataset.column, width)
-    })
-    if (drawn.size === 0) return
+    const id = e.element.dataset.column
+    const stored = prefs.value.columns.find((c) => c.id === id)
+    if (!stored) return
+    const width =
+        e.delta > 0
+            ? stored.width + Math.round(e.delta)
+            : Math.min(stored.width, Math.round(e.element.offsetWidth))
+    const next = Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width))
     prefsStore.set(
         'columns',
-        prefs.value.columns.map((c) => (drawn.has(c.id) ? { ...c, width: drawn.get(c.id)! } : c))
+        prefs.value.columns.map((c) => (c === stored ? { ...c, width: next } : c))
     )
 }
 
@@ -219,7 +229,7 @@ function onKeydown(e: KeyboardEvent) {
                     :sort-field="col.id"
                     sortable
                     :header="col.label"
-                    :style="{ width: `${col.width}px` }"
+                    :style="columnStyle(col)"
                     :class="{ 'align-right': col.align === 'right' }"
                     :pt="{ headerCell: { 'data-column': col.id } }"
                 >
