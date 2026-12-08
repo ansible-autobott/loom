@@ -308,6 +308,24 @@ describe('TorrentTable', () => {
             expect(now).not.toBe(old)
             expect([now.scrollTop, now.scrollLeft]).toEqual([320, 150])
         })
+
+        // The drag's mousedown focuses the header cell, which goes with the old table.
+        it.each([
+            ['resize', resizeEta],
+            ['reorder', moveName]
+        ])('keeps focus on the same column header over a %s', async (_, change) => {
+            const wrapper = await mountTable()
+            const header = () => wrapper.get<HTMLElement>('thead th[data-column="eta"]').element
+            const old = header()
+            old.focus()
+            expect(document.activeElement).toBe(old)
+
+            change(wrapper)
+            await flushPromises()
+
+            expect(header()).not.toBe(old)
+            expect(document.activeElement).toBe(header())
+        })
     })
 
     // The stored widths are the narrowest each column is drawn; Name takes the spare width.

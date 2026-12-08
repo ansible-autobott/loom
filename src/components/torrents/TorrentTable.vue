@@ -69,24 +69,36 @@ const tableKey = computed(() =>
 
 const root = ref<HTMLElement>()
 const scroller = () => root.value?.querySelector<HTMLElement>('.p-virtualscroller')
+const headerCell = (column: string) =>
+    root.value?.querySelector<HTMLElement>(`thead th[data-column="${column}"]`)
 
-// A new table starts at the top left. The old one's scroll position is read before it goes (a
-// `pre` watcher runs before the render), and set on the new one once it has drawn and sized its
-// scroller, a frame later. Between the layouts the rows differ in height, so there is no position
-// to keep.
+// The column whose header cell has focus: a resize or reorder starts with a mousedown on it.
+function focusedColumn() {
+    const active = document.activeElement
+    if (!active || !root.value?.contains(active)) return undefined
+    return active.closest<HTMLElement>('thead th[data-column]')?.dataset.column
+}
+
+// A new table starts at the top left, with focus on the page. What the old one had is read before
+// it goes (a `pre` watcher runs before the render). The same column header gets focus once the new
+// table has rendered, without scrolling to it; the scroll position is set once the new table has
+// drawn and sized its scroller, a frame later. Between the layouts the rows differ in height, so
+// there is no position to keep, and the phone layout has no headers.
 watch(
     tableKey,
     async (key, old) => {
         if (key === 'stacked' || old === 'stacked') return
+        const column = focusedColumn()
         const before = scroller()
-        if (!before) return
-        const { scrollTop, scrollLeft } = before
+        const scroll = before && { top: before.scrollTop, left: before.scrollLeft }
         await nextTick()
+        if (column) headerCell(column)?.focus({ preventScroll: true })
+        if (!scroll) return
         requestAnimationFrame(() => {
             const after = scroller()
             if (!after) return
-            after.scrollTop = scrollTop
-            after.scrollLeft = scrollLeft
+            after.scrollTop = scroll.top
+            after.scrollLeft = scroll.left
         })
     },
     { flush: 'pre' }
