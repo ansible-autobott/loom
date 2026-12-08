@@ -44,18 +44,20 @@ function onToggleRail() {
     else ui.toggleRail()
 }
 
-// Escape closes the sheet, but not while a confirm dialog over it (a settings section's discard
-// guard) takes the key: that answers the dialog alone. PrimeVue's Drawer and Dialog both listen on
-// document, the Drawer's first, and it would close under the dialog, so the Drawer leaves Escape to
-// this listener. It runs in the capture phase, while the dialog is still in the page. The code is
-// the key PrimeVue's overlays read.
+// Escape closes the sheet, but not while something over or in it takes the key. PrimeVue's Drawer
+// and Dialog both listen on document, the Drawer's first, and it would close under a dialog, so
+// the Drawer leaves Escape to this listener. It listens in the bubble phase, so an open list in the
+// sheet (the sort Select) closes first and stops the key there. A dialog (.p-dialog: a confirm such
+// as a settings section's discard guard, or a plain one such as RemoveDialog) adds its document
+// listener when shown, after this one: this one runs first, finds it in the page and leaves the key
+// to it. The code is the key PrimeVue's overlays read.
 function closeSheetOnEscape(event: KeyboardEvent) {
     if (event.code !== 'Escape' || !ui.mobileNavOpen) return
-    if (document.querySelector('[role="alertdialog"]')) return
+    if (document.querySelector('.p-dialog')) return
     ui.closeMobileNav()
 }
-onMounted(() => document.addEventListener('keydown', closeSheetOnEscape, true))
-onUnmounted(() => document.removeEventListener('keydown', closeSheetOnEscape, true))
+onMounted(() => document.addEventListener('keydown', closeSheetOnEscape))
+onUnmounted(() => document.removeEventListener('keydown', closeSheetOnEscape))
 
 // The sheet's title names what it holds: the route's own (Settings' sidebar) or the rail's filters.
 const sheetTitle = computed(() => route.meta.sheetTitle ?? 'Filters')

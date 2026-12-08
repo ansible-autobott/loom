@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, h, nextTick, Teleport } from 'vue'
+import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
+import Dialog from 'primevue/dialog'
 import ToastService from 'primevue/toastservice'
 import { RouterView } from 'vue-router'
 import { createAppRouter } from '@/router'
@@ -35,6 +36,24 @@ const TeleportingView = defineComponent({
     ]
 })
 
+// A view with a plain dialog (role="dialog", as RemoveDialog), shown while dialogOpen is set.
+const dialogOpen = ref(false)
+const DialogView = defineComponent({
+    setup: () => () => [
+        h(Teleport, { to: '#rail', defer: true }, h('p', { class: 'in-rail' }, 'filters')),
+        h(
+            Dialog,
+            {
+                visible: dialogOpen.value,
+                'onUpdate:visible': (v: boolean) => (dialogOpen.value = v),
+                modal: true,
+                header: 'Probe'
+            },
+            () => 'probe'
+        )
+    ]
+})
+
 // Every app is attached to the document (teleports resolve there), so each test unmounts its own
 // and starts from an empty body: a leftover #rail would answer another test's query.
 const mounted: VueWrapper[] = []
@@ -42,6 +61,7 @@ const mounted: VueWrapper[] = []
 async function mountApp(path = '/') {
     const router = createAppRouter()
     router.addRoute({ path: '/probe', component: TeleportingView })
+    router.addRoute({ path: '/dialog', component: DialogView })
     // A view as Settings is: no rail beside it, and its own title on the phone's sheet.
     router.addRoute({
         path: '/railless',
@@ -86,6 +106,7 @@ describe('App', () => {
     beforeEach(() => {
         expect(document.body.innerHTML).toBe('')
         localStorage.clear()
+        dialogOpen.value = false
         vi.clearAllMocks()
         mocks.getTorrents.mockResolvedValue({ torrents: [] })
         mocks.getSession.mockResolvedValue({ alt_speed_enabled: false })
@@ -504,6 +525,43 @@ describe('App', () => {
         expect(document.querySelector('.p-drawer #rail .settings-sidebar-drawer')).not.toBeNull()
         expect(router.currentRoute.value.path).toBe('/settings/speed')
         expect(wrapper.get<HTMLInputElement>('#speed-down').element.value).toBe('250')
+    })
+
+    // An open list in the sheet takes Escape for itself (LOOM-83).
+    it('closes only the sort list on Escape in the Filters sheet', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        document.querySelector<HTMLElement>('.p-drawer .sort-column')!.click()
+        await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).not.toBeNull())
+
+        pressEscape(document.querySelector('.p-drawer .sort-column [role="combobox"]')!)
+        await vi.waitFor(() => expect(document.querySelector('.p-select-overlay')).toBeNull())
+        await flushPromises()
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer-mask')).not.toBeNull()
+    })
+
+    // A plain dialog over the sheet (as RemoveDialog is) answers Escape alone (LOOM-83).
+    it('closes only a dialog over the sheet on Escape', async () => {
+        emulateMobile()
+        const { wrapper } = await mountApp('/dialog')
+        const ui = useUiStore()
+        await wrapper.find('.mobile-nav-toggle').trigger('click')
+        await flushPromises()
+        dialogOpen.value = true
+        // The sheet is a role="dialog" too: the dialog is found by PrimeVue's class.
+        const dialog = () => document.querySelector('.p-dialog')
+        await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+        pressEscape(dialog()!)
+        await vi.waitFor(() => expect(dialog()).toBeNull())
+        await flushPromises()
+        expect(dialogOpen.value).toBe(false)
+        expect(ui.mobileNavOpen).toBe(true)
+        expect(document.querySelector('.p-drawer-mask')).not.toBeNull()
     })
 
     it('leaves the scrolling to the settings view on a railless route', async () => {
