@@ -265,13 +265,13 @@ describe('TorrentTable', () => {
     it('emits open on double click', async () => {
         const wrapper = await mountTable()
         await rowOf(wrapper, 'bravo').trigger('dblclick')
-        expect(wrapper.emitted('open')).toEqual([[2]])
+        expect(wrapper.emitted('open')).toEqual([[2, 'pointer']])
     })
 
     it('emits open on Enter in a focused row', async () => {
         const wrapper = await mountTable()
         await rowOf(wrapper, 'charlie').trigger('keydown', { code: 'Enter', key: 'Enter' })
-        expect(wrapper.emitted('open')).toEqual([[3]])
+        expect(wrapper.emitted('open')).toEqual([[3, 'keyboard']])
     })
 
     it('does not open on a plain click', async () => {
@@ -353,7 +353,7 @@ describe('TorrentTable', () => {
         it('opens a torrent on tap', async () => {
             const wrapper = await mountTable()
             await rowOf(wrapper, 'alpha').trigger('click')
-            expect(wrapper.emitted('open')).toEqual([[1]])
+            expect(wrapper.emitted('open')).toEqual([[1, 'pointer']])
         })
 
         it('selects the row and emits context on a long press', async () => {
