@@ -204,6 +204,41 @@ package: ## build and zip the release into loom-<version>.zip and its .sha256 (v
 	if printf '%s\n' "$$entries" | grep -q '^dist/'; then echo "❌ $(RELEASE_ZIP) nests a dist/ folder"; exit 1; fi
 	@echo "✅ $(RELEASE_ZIP) and $(RELEASE_ZIP).sha256"
 
+check-branch: # check the current branch is main
+	@current_branch=$$(git symbolic-ref --short HEAD) && \
+	if [ "$$current_branch" != "main" ]; then \
+		echo "❌ you are on branch '$$current_branch': switch to main to tag a release"; \
+		exit 1; \
+	fi
+
+check-git-clean: # check the git tree is clean: no staged, unstaged or untracked changes
+	@dirty=$$(git status --porcelain) && \
+	if [ -n "$$dirty" ]; then \
+		echo "❌ git tree is not clean:"; \
+		echo "$$dirty"; \
+		exit 1; \
+	fi
+
+# Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
+# check-branch, check-git-clean, a tag of that name locally or on origin, the whole verify, then audit, before it
+# creates any tag. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA is HEAD when
+# make reads the Makefile, before verify starts, and the tag points at it, so a commit made during a long verify is
+# never tagged unverified. An existing tag fails the target: it never deletes or moves a tag, because a published
+# release's zip must stay what users already downloaded. Release a fix under a new version instead.
+tag: TAG_SHA := $(shell git rev-parse --verify HEAD 2>/dev/null)
+tag: ## run verify and audit on HEAD, then create and push the tag that publishes a release (version=v1.2.3; main, clean tree)
+	@echo "$(version)" | grep -Eq '$(TAG_REGEX)' || { echo "❌ version \"$(version)\" must look like v1.2.3 or v1.2.3-rc1: make tag version=v1.2.3"; exit 1; }
+	@[ -n "$(TAG_SHA)" ] || { echo "❌ could not read the HEAD commit"; exit 1; }
+	@$(MAKE) --no-print-directory check-branch
+	@$(MAKE) --no-print-directory check-git-clean
+	@if git rev-parse --quiet --verify "refs/tags/$(version)" >/dev/null; then echo "❌ tag $(version) already exists locally"; exit 1; fi
+	@remote=$$(git ls-remote --tags origin "refs/tags/$(version)") || { echo "❌ could not list the tags of origin"; exit 1; }; \
+	if [ -n "$$remote" ]; then echo "❌ tag $(version) already exists on origin"; exit 1; fi
+	@$(MAKE) --no-print-directory verify
+	@$(MAKE) --no-print-directory audit
+	@git tag -a $(version) $(TAG_SHA) -m "Release version: $(version)"
+	@git push origin $(version)
+
 #==========================================================================================
 ##@ Tools
 #==========================================================================================
@@ -269,6 +304,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions audit test-watch check verify package tools hooks help
+.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions audit test-watch check verify package check-branch check-git-clean tag tools hooks help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
