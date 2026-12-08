@@ -221,6 +221,22 @@ describe('TorrentDetailPanel', () => {
             expect(sheet()?.querySelector('h2')?.textContent).toBe('Debian')
         })
 
+        // The old form goes with its focus: focus that was in the panel goes on to the new heading.
+        it('keeps focus in the panel as it changes form, either way', async () => {
+            const wrapper = mountPanel()
+            await flushPromises()
+            wrapper.vm.focusHeading()
+            expect(document.activeElement?.closest('aside')).not.toBeNull()
+
+            viewport.mobile.value = true
+            await flushPromises()
+            expect(document.activeElement).toBe(sheet()?.querySelector('h2'))
+
+            viewport.mobile.value = false
+            await flushPromises()
+            expect(document.activeElement).toBe(wrapper.find('aside h2').element)
+        })
+
         it('finishes a close under way when the window widens', async () => {
             viewport.mobile.value = true
             const wrapper = mountPanel()

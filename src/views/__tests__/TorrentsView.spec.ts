@@ -544,6 +544,30 @@ describe('TorrentsView', () => {
             expect(document.activeElement).toBe(row)
         })
 
+        // The virtual scroller can drop the row focus came from: focus goes to the table's focus
+        // row instead of the page.
+        it("gives focus back to the table's focus row once the row it came from is gone", async () => {
+            const wrapper = await mountView()
+            const table = wrapper.findComponent(TorrentTable).element
+            const gone = document.createElement('tr')
+            gone.tabIndex = 0
+            table.appendChild(gone)
+            gone.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const heading = wrapper.find('aside h2').element
+            expect(document.activeElement).toBe(heading)
+            gone.remove()
+            const row = document.createElement('tr')
+            row.tabIndex = 0
+            table.appendChild(row)
+
+            keydown(heading, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(document.activeElement).toBe(row)
+        })
+
         it('leaves focus in the table when opened by a click', async () => {
             const wrapper = await mountView()
             const row = wrapper.findComponent(TorrentTable).element as HTMLElement

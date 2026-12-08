@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Drawer from 'primevue/drawer'
 import { useBackButtonClose } from '@/composables/useBackButtonClose'
@@ -31,16 +31,24 @@ const { startResize, onKey } = useResizableEdge({
     onResizing: ui.setResizing
 })
 
+const detail = ref<InstanceType<typeof TorrentDetail> | null>(null)
+
 // The sheet slides out before the panel reports its close (after-hide). Across the phone size the
 // panel stays open and changes form, and Back follows (useBackButtonClose takes or gives back its
-// entry). A sheet closing then never reports it, as it is gone at once: report it here.
+// entry). A sheet closing then never reports it, as it is gone at once: report it here. Focus in
+// the panel would go with the old form: it goes on to the new one's heading. The watcher runs
+// before the render, while the old form still holds the focus.
 const sheetOpen = ref(true)
 useBackButtonClose(sheetOpen, () => (sheetOpen.value = false), isMobile)
-watch(isMobile, () => {
-    if (!sheetOpen.value) emit('close')
+watch(isMobile, async () => {
+    if (!sheetOpen.value) {
+        emit('close')
+        return
+    }
+    if (document.activeElement?.closest('.detail-panel') == null) return
+    await nextTick()
+    detail.value?.focusHeading()
 })
-
-const detail = ref<InstanceType<typeof TorrentDetail> | null>(null)
 
 defineExpose({ focusHeading: () => detail.value?.focusHeading() })
 </script>

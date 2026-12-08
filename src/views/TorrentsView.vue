@@ -73,11 +73,21 @@ function closeDialog() {
 // Location open over it.
 const detailId = ref<TorrentId | null>(null)
 const panel = ref<InstanceType<typeof TorrentDetailPanel> | null>(null)
-// The last element focused in the list, which focus goes back to when the panel closes.
-let listFocus: EventTarget | null = null
+// The last element focused in the list, which focus goes back to when the panel closes, and the
+// list it is in.
+let listFocus: HTMLElement | null = null
+let list: HTMLElement | null = null
 
 function onListFocus(e: FocusEvent) {
-    listFocus = e.target
+    listFocus = e.target instanceof HTMLElement ? e.target : null
+    list = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+}
+
+// Where focus goes back to: the element it came from, or, once the virtual scroller has dropped
+// that row, the row the table's keys are on.
+function listReturn(): HTMLElement | null {
+    if (listFocus === null || listFocus.isConnected) return listFocus
+    return list?.querySelector<HTMLElement>('tr[tabindex="0"]') ?? null
 }
 
 // Opened by keyboard or the menu (whose focus goes as it closes), focus moves to the panel's
@@ -97,9 +107,7 @@ function closeDetail() {
     const active = document.activeElement
     const inPanel = active?.closest('.detail-panel') != null
     const lost = active === null || active === document.body
-    if ((inPanel || lost) && listFocus instanceof HTMLElement && listFocus.isConnected) {
-        listFocus.focus()
-    }
+    if (inPanel || lost) listReturn()?.focus()
     detailId.value = null
 }
 
