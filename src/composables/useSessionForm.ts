@@ -114,11 +114,18 @@ export function useSessionForm(keys: (keyof Session)[]) {
         toast.add({ severity: 'success', summary: 'Settings saved', life: 3000 })
     }
 
+    // Drops the draft's changes. Not while a Save runs (SettingsActions disables Reset then): the
+    // Save would end with the old values left as an unsaved edit (LOOM-84).
+    function reset() {
+        if (pendingSave) return
+        copyFromSession()
+    }
+
     return {
         draft,
         dirty,
         save,
-        reset: copyFromSession,
+        reset,
         saving: computed(() => setSession.isPending.value)
     }
 }

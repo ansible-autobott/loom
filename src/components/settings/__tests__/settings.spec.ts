@@ -14,6 +14,7 @@ import SettingsView from '@/views/SettingsView.vue'
 import AboutSettings from '../AboutSettings.vue'
 import NetworkSettings from '../NetworkSettings.vue'
 import PeersSettings from '../PeersSettings.vue'
+import SettingsActions from '../SettingsActions.vue'
 import SpeedSettings from '../SpeedSettings.vue'
 import TorrentsSettings from '../TorrentsSettings.vue'
 
@@ -530,6 +531,45 @@ describe('settings discard guard', () => {
         await flushPromises()
         expect(confirmBox()).toBeNull()
         expect(router.currentRoute.value.path).toBe('/')
+    })
+
+    // LOOM-84: Reset has no clear meaning while a Save runs, so it waits for the Save to end.
+    it('disables Reset while a Save runs and ends clean once it succeeds', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        const reset = () => wrapper.findAll('button').find((b) => b.text() === 'Reset')!
+        expect(reset().attributes('disabled')).toBeUndefined()
+        await saveButton(wrapper).trigger('click')
+        expect(reset().attributes('disabled')).toBeDefined()
+
+        settle().resolve()
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+        expect(reset().attributes('disabled')).toBeDefined()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
+    })
+
+    // LOOM-84: a reset that still reaches the form while a Save runs leaves the draft alone.
+    it('ignores a reset asked for while a Save runs', async () => {
+        const settle = holdSave()
+        const { wrapper, router } = await dirtySpeed()
+        await saveButton(wrapper).trigger('click')
+        wrapper.findComponent(SettingsActions).vm.$emit('reset')
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+
+        settle().resolve()
+        await flushPromises()
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
+        await wrapper.get('[data-test="nav-peers"]').trigger('click')
+        await flushPromises()
+        expect(confirmBox()).toBeNull()
+        expect(router.currentRoute.value.path).toBe('/settings/peers')
     })
 
     // LOOM-81: the section the switch waits to open shows it is on its way.
