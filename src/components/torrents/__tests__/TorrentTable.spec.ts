@@ -539,6 +539,13 @@ describe('TorrentTable', () => {
         expect(cell('upload-speed').find('.speed-down').exists()).toBe(true)
     })
 
+    it('marks a stopped torrent row as stopped, and an active one not', async () => {
+        const wrapper = await mountTable()
+        expect(rowOf(wrapper, 'charlie').classes()).toContain('row-stopped')
+        expect(rowOf(wrapper, 'alpha').classes()).not.toContain('row-stopped')
+        expect(rowOf(wrapper, 'bravo').classes()).not.toContain('row-stopped')
+    })
+
     it('wraps the header text when the prefs say so', async () => {
         const wrapper = await mountTable()
         expect(wrapper.find('.torrent-table').classes()).not.toContain('wrap-header')

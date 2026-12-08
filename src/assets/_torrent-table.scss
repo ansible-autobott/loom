@@ -5,11 +5,13 @@
 
 .torrent-table {
     // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
-    // the figures of a row. A stopped torrent's is the dim text, which follows the mode itself:
-    // 4.88 / 5.43:1 on a row, 4.62 / 4.67:1 on a hovered row, light / dark.
+    // the figures of a row. A stopped torrent's is a pale grey, as Transmission's web UI greys out
+    // a paused one, so the active rows stand out. It falls below 4.5:1 on purpose, that contrast
+    // traded for the difference: 1.64 / 3.46:1 on a row, 1.56 / 2.97:1 on a hovered row,
+    // light / dark.
     --row-name: #4c677e;
     --row-text: #4c677e;
-    --row-text-stopped: var(--app-dim-text);
+    --row-text-stopped: #c2cbd2;
 
     // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
     display: flex;
@@ -22,6 +24,7 @@
     .dark-mode & {
         --row-name: var(--app-text-primary);
         --row-text: var(--app-text-secondary);
+        --row-text-stopped: var(--app-text-dim);
     }
 
     .p-datatable {
@@ -138,9 +141,10 @@
             }
         }
 
-        // A stopped torrent is greyed out: every piece of text in the dim colour. Its label chips
-        // keep their full colour, which a fade would take under 4.5:1. Its bar is already grey
-        // (ProgressBar's stopped tone). A selected row keeps the on-accent colours above.
+        // A stopped torrent is greyed out: every piece of text in the pale stopped colour, and the
+        // label chips faded. Both fall below 4.5:1 on purpose, so a stopped row reads as inactive
+        // at a glance. Its bar is already grey (ProgressBar's stopped tone). A selected row keeps
+        // the on-accent colours above.
         &.row-stopped:not(.p-datatable-row-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
@@ -149,6 +153,10 @@
 
             .torrent-progress-percent {
                 color: var(--row-text-stopped);
+            }
+
+            .cell-chip {
+                opacity: 0.6;
             }
         }
 
