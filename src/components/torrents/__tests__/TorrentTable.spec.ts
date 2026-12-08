@@ -154,16 +154,20 @@ describe('TorrentTable', () => {
                 .map((c) => [c.id, c.width])
 
         // The DataTable has drawn the dragged column at its new width when it reports the resize.
-        // The other headers report 1000 px (beforeEach), as a stretched column would.
+        // The other headers report 1000 px (beforeEach), as a stretched column would. One table
+        // per test: each resize looks the table up again, so a second one goes through the table
+        // the first one rebuilt.
+        let table: Wrapper | undefined
         async function resize(id: ColumnId, delta: number, drawn: number) {
-            const wrapper = await mountTable()
-            const th = wrapper.find(`thead th[data-column="${id}"]`).element
+            table ??= await mountTable()
+            const th = table.get(`thead th[data-column="${id}"]`).element
             Object.defineProperty(th, 'offsetWidth', { value: drawn })
-            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
-            return wrapper
+            table.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
+            await flushPromises()
         }
 
         beforeEach(() => {
+            table = undefined
             usePrefsStore().set('columns', STORED)
         })
 
