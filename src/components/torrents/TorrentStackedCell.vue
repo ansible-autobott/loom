@@ -20,15 +20,15 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
             <ProgressBar class="stacked-progress" :torrent="torrent" />
             <span class="stacked-figures">
                 <span class="stacked-figure">
-                    <i class="pi pi-arrow-down" aria-label="Download speed" />
+                    <i class="pi pi-arrow-down" role="img" aria-label="Download speed" />
                     <TorrentCell :torrent="torrent" column="download-speed" />
                 </span>
                 <span class="stacked-figure">
-                    <i class="pi pi-arrow-up" aria-label="Upload speed" />
+                    <i class="pi pi-arrow-up" role="img" aria-label="Upload speed" />
                     <TorrentCell :torrent="torrent" column="upload-speed" />
                 </span>
                 <span v-if="hasEta(torrent)" class="stacked-figure">
-                    <i class="pi pi-clock" aria-label="ETA" />
+                    <i class="pi pi-clock" role="img" aria-label="ETA" />
                     <TorrentCell :torrent="torrent" column="eta" />
                 </span>
             </span>

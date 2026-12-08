@@ -47,11 +47,11 @@ defineExpose({ focusHeading: () => heading.value?.focus() })
                 <ProgressBar class="progress" :torrent="row" />
                 <span class="figures">
                     <span class="figure">
-                        <i class="pi pi-arrow-down" aria-label="Download speed" />
+                        <i class="pi pi-arrow-down" role="img" aria-label="Download speed" />
                         <TorrentCell :torrent="row" column="download-speed" />
                     </span>
                     <span class="figure">
-                        <i class="pi pi-arrow-up" aria-label="Upload speed" />
+                        <i class="pi pi-arrow-up" role="img" aria-label="Upload speed" />
                         <TorrentCell :torrent="row" column="upload-speed" />
                     </span>
                 </span>

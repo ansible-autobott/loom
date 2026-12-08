@@ -103,6 +103,9 @@ describe('TorrentDetail', () => {
         expect(down().classes()).toContain('speed-down')
         expect(up().text()).toBe('250 kB/s')
         expect(up().classes()).toContain('speed-up')
+        // A bare <i> with a label is not read reliably: each is an image.
+        expect(wrapper.get('[aria-label="Download speed"]').attributes('role')).toBe('img')
+        expect(wrapper.get('[aria-label="Upload speed"]').attributes('role')).toBe('img')
 
         await wrapper.setProps({ id: 4 })
         expect(down().text()).toBe('0 kB/s')
