@@ -5,7 +5,10 @@ import DataTable from 'primevue/datatable'
 // event 'document' instead of mousemove and mouseup, so they stay on the document after the drag
 // ends or the table unmounts, and keep the table and its DOM alive. This one removes them by their
 // real names. It relies on PrimeVue's internal names: TorrentTable.spec fails if they change.
-// Named 'DataTable', as PrimeVue's is: a lookup by name, such as findComponent(DataTable), finds it.
+// Named 'DataTable', as PrimeVue's is, for PrimeVue reads the name: it sets
+// data-pc-name="datatable", which the style a column resize writes targets (resizeTableCells in
+// primevue/datatable), and it keys the pass-through options and hooks
+// (@primevue/core/basecomponent). A lookup by name, such as findComponent(DataTable), finds it too.
 
 interface ResizeListeners {
     documentColumnResizeListener: EventListener | null
