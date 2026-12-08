@@ -170,7 +170,9 @@ function onReorder(e: DataTableColumnReorderEvent) {
 // A drag of the filling Name (LOOM-97) stores the width it is drawn at, either way, and turns
 // nameFills off, so Name stays where it was dropped and the last column takes the spare width. A
 // click on the resizer reports a drag of 0 and changes nothing, so it cannot lock the spare width
-// into Name. A filling Name moved last has no column to hand the spare width to: it is the
+// into Name. Nor does a widening drag of a Name drawn wider than COLUMN_WIDTH_MAX (LOOM-104): it
+// would store that widest width and shrink Name, so Name keeps filling. Narrowed there, it stores
+// COLUMN_WIDTH_MAX. A filling Name moved last has no column to hand the spare width to: it is the
 // stretched last column, and keeps filling.
 // Any other column, widened, stores its stored width plus the drag, which is its drawn width. A
 // stretched last column is not widened (LOOM-77): its stored width plus the drag would draw it no
@@ -189,6 +191,7 @@ function onResizeEnd(e: DataTableColumnResizeEndEvent) {
     let width: number
     if (id === 'name' && prefs.value.nameFills && last !== 'name') {
         if (e.delta === 0) return
+        if (e.delta > 0 && drawn > COLUMN_WIDTH_MAX) return
         prefsStore.set('nameFills', false)
         width = drawn
     } else {

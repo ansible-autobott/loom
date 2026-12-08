@@ -221,6 +221,22 @@ describe('TorrentTable', () => {
             expect(usePrefsStore().prefs.nameFills).toBe(false)
         })
 
+        // LOOM-104: in a wide window the stretched Name is drawn wider than the widest width.
+        // Storing that widest width would shrink Name on a widening drag, so the drag is ignored
+        // and Name keeps filling.
+        it('ignores a widening drag of a stretched Name drawn wider than the widest width', async () => {
+            await resize('name', 50, COLUMN_WIDTH_MAX + 250)
+            expect(widths()[0]).toEqual(['name', 300])
+            expect(usePrefsStore().prefs.nameFills).toBe(true)
+        })
+
+        // Narrowed there, it stores the widest width, so a drag on a wide window still sizes Name.
+        it('stores the widest width of a narrowed stretched Name drawn wider', async () => {
+            await resize('name', -50, COLUMN_WIDTH_MAX + 150)
+            expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
+            expect(usePrefsStore().prefs.nameFills).toBe(false)
+        })
+
         it('draws Name at its stored width and stretches the last column after a Name drag', async () => {
             await resize('name', -100, 800)
             expect(headerWidths(table!)).toEqual({ name: '800px', eta: '100px', ratio: '' })
@@ -299,6 +315,7 @@ describe('TorrentTable', () => {
         // comes even when no stored width changes.
         it.each([
             ['a click on the resizer of a stretched Name', 'name', 0, 920, 300, true],
+            ['a widened Name stretched past the widest width', 'name', 50, 1250, 300, true],
             ['a narrowed last column still drawn wider', 'ratio', -100, 800, 80, false],
             ['a widened last column still stretched', 'ratio', 50, 550, 80, false],
             ['a drag back to where it started', 'eta', 0, 100, 100, true],
