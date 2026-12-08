@@ -78,6 +78,14 @@ const rowOf = (wrapper: Wrapper, name: string) => {
     return row
 }
 
+// Each header's inline width, keyed by column id, in display order.
+const headerWidths = (wrapper: Wrapper) =>
+    Object.fromEntries(
+        wrapper
+            .findAll<HTMLElement>('thead th[data-column]')
+            .map((th) => [th.attributes('data-column'), th.element.style.width])
+    )
+
 const enabledIds = (columns: ColumnPref[]) => columns.filter((c) => c.enabled).map((c) => c.id)
 
 const labelOf = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!.label
@@ -380,22 +388,75 @@ describe('TorrentTable', () => {
         })
     })
 
-    // The stored widths are the narrowest each column is drawn; Name takes the spare width.
-    it('fills its box, scrolling sideways below the stored widths', async () => {
-        const wrapper = await mountTable()
-        const columns = usePrefsStore().prefs.columns.filter((c) => c.enabled)
-        const sum = columns.reduce((total, c) => total + c.width, 0)
-        const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
-        expect(table.style.tableLayout).toBe('fixed')
-        expect(table.style.width).toBe('100%')
-        expect(table.style.minWidth).toBe(`${sum}px`)
+    // The stored widths are the narrowest each column is drawn. One column, drawn without a width,
+    // takes the spare width: Name, or the last enabled column once a Name drag turned that off.
+    it.each([
+        ['Name', true, 'name'],
+        ['the last column when Name does not fill', false, 'seeding-to']
+    ] as const)(
+        'fills its box, stretching %s, scrolling sideways below the stored widths',
+        async (_, nameFills, filler) => {
+            usePrefsStore().set('nameFills', nameFills)
+            const wrapper = await mountTable()
+            const columns = usePrefsStore().prefs.columns.filter((c) => c.enabled)
+            const sum = columns.reduce((total, c) => total + c.width, 0)
+            const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
+            expect(table.style.tableLayout).toBe('fixed')
+            expect(table.style.width).toBe('100%')
+            expect(table.style.minWidth).toBe(`${sum}px`)
 
-        const header = (id: string) =>
-            wrapper.get<HTMLElement>(`thead th[data-column="${id}"]`).element
-        expect(header('name').style.width).toBe('')
-        for (const c of columns.filter((c) => c.id !== 'name')) {
-            expect(header(c.id).style.width).toBe(`${c.width}px`)
+            expect(headerWidths(wrapper)).toEqual(
+                Object.fromEntries(
+                    columns.map((c) => [c.id, c.id === filler ? '' : `${c.width}px`])
+                )
+            )
         }
+    )
+
+    describe('the stretched last column', () => {
+        beforeEach(() => {
+            const prefs = usePrefsStore()
+            prefs.set('nameFills', false)
+            prefs.set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'hash', width: 100, enabled: false },
+                { id: 'eta', width: 100, enabled: true },
+                { id: 'ratio', width: 80, enabled: true }
+            ] as ColumnPref[])
+        })
+
+        it('follows a reorder', async () => {
+            const wrapper = await mountTable()
+            // Ratio dropped before ETA.
+            wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
+                originalEvent: new Event('drop'),
+                dragIndex: 2,
+                dropIndex: 1
+            })
+            await flushPromises()
+            expect(headerWidths(wrapper)).toEqual({ name: '300px', ratio: '80px', eta: '' })
+        })
+
+        it('moves to the column before a hidden last column', async () => {
+            const wrapper = await mountTable()
+            const prefs = usePrefsStore()
+            prefs.set(
+                'columns',
+                prefs.prefs.columns.map((c) => (c.id === 'ratio' ? { ...c, enabled: false } : c))
+            )
+            await flushPromises()
+            expect(headerWidths(wrapper)).toEqual({ name: '300px', eta: '' })
+        })
+
+        it('is Name when Name is the last column', async () => {
+            usePrefsStore().set('columns', [
+                { id: 'eta', width: 100, enabled: true },
+                { id: 'ratio', width: 80, enabled: true },
+                { id: 'name', width: 300, enabled: true }
+            ] as ColumnPref[])
+            const wrapper = await mountTable()
+            expect(headerWidths(wrapper)).toEqual({ eta: '100px', ratio: '80px', name: '' })
+        })
     })
 
     it('orders the rows by the sort prefs', async () => {

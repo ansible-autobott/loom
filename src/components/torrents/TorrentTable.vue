@@ -43,30 +43,35 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
-// The table fills its box. The stored widths are minimums: every column but Name is drawn at its
-// own, and Name (always enabled) takes the spare width. A box narrower than their sum scrolls
-// sideways.
+// The table fills its box. The stored widths are minimums: every column but one is drawn at its
+// own, and that one takes the spare width. It is Name (always enabled) until a Name drag turns
+// nameFills off; then it is the last enabled column, whichever that is now. A box narrower than
+// their sum scrolls sideways.
+const filler = computed<ColumnId>(() =>
+    prefs.value.nameFills ? 'name' : columns.value[columns.value.length - 1].id
+)
+
 const tableStyle = computed(() => ({
     tableLayout: 'fixed',
     width: '100%',
     minWidth: isMobile.value ? undefined : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
 }))
 
-// With no width of its own, Name is the column a fixed-layout table stretches.
+// With no width of its own, the filler is the column a fixed-layout table stretches.
 const columnStyle = (col: { id: ColumnId; width: number }) =>
-    col.id === 'name' ? undefined : { width: `${col.width}px` }
+    col.id === filler.value ? undefined : { width: `${col.width}px` }
 
-// A new order, new widths, a new layout or a resize mount a new table. After a drag the DataTable
-// keeps a column order of its own, which would outrank a later change of the prefs order. After a
-// resize it keeps the widths it drew during the drag (inline on the table, and in a style element
-// of its own), which would outrank the stored ones; both go with the old table. A resize may store
-// no new width (a stretched Name, a column at its limit, a drag back to where it began),
-// so each one counts in the key.
+// A new order, new widths, a new filler, a new layout or a resize mount a new table. After a drag
+// the DataTable keeps a column order of its own, which would outrank a later change of the prefs
+// order. After a resize it keeps the widths it drew during the drag (inline on the table, and in a
+// style element of its own), which would outrank the stored ones; both go with the old table. A
+// resize may store no new width (a stretched column, a column at its limit, a drag back to where
+// it began), so each one counts in the key.
 const resizes = ref(0)
 const tableKey = computed(() =>
     isMobile.value
         ? 'stacked'
-        : `${resizes.value}|${columns.value.map((c) => `${c.id}:${c.width}`).join(',')}`
+        : `${resizes.value}|${filler.value}|${columns.value.map((c) => `${c.id}:${c.width}`).join(',')}`
 )
 
 const root = ref<HTMLElement>()
