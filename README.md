@@ -8,33 +8,43 @@ peers and trackers, and change the daemon's settings, on desktop or phone.
 
 ## Install
 
-Transmission serves any web UI from the folder in `TRANSMISSION_WEB_HOME`. Build loom
-(`make prepare && make build`, see below) and point that variable at the resulting `dist/` folder.
+Transmission serves any web UI from the folder in `TRANSMISSION_WEB_HOME`.
+
+1. Download `loom-vX.Y.Z.zip` from the
+   [latest release](https://github.com/ansible-autobott/loom/releases/latest). The `.sha256` file
+   next to it lets you check the download (`sha256sum -c loom-vX.Y.Z.zip.sha256`).
+2. Unzip it into an empty folder, for example `/opt/loom`. `index.html` sits at the top of the zip.
+3. Point `TRANSMISSION_WEB_HOME` at that folder, as below for your system.
+
+To build loom from source instead, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 **Linux (systemd)**
 
 1. Run `sudo systemctl edit transmission-daemon`.
-2. Add these lines, using the absolute path of your `dist/` folder:
+2. Add these lines, using the absolute path of your loom folder:
    ```ini
    [Service]
-   Environment=TRANSMISSION_WEB_HOME=/path/to/loom/dist
+   Environment=TRANSMISSION_WEB_HOME=/opt/loom
    ```
 3. Run `sudo systemctl restart transmission-daemon`.
 
 **Windows**
 
 1. Open "Edit the system environment variables" and add a system variable
-   `TRANSMISSION_WEB_HOME` set to the full path of `dist`.
+   `TRANSMISSION_WEB_HOME` set to the full path of your loom folder.
 2. Restart the Transmission service (or the app, then sign out and in if it does not pick it up).
 
 **macOS**
 
 1. Quit Transmission.
-2. Run `launchctl setenv TRANSMISSION_WEB_HOME /path/to/loom/dist`.
+2. Run `launchctl setenv TRANSMISSION_WEB_HOME /path/to/loom`.
 3. Start Transmission again.
 
 Loom is then served at `http://host:9091/transmission/web/`. Transmission's own Basic auth
 applies; loom stores no credentials.
+
+To upgrade, empty the folder and unzip the new release into it. Keep your `config.json` (below)
+and copy it back.
 
 ## config.json
 
@@ -42,8 +52,8 @@ Copy `config.json.defaults` in the web root to `config.json` to change the defau
 who opens loom. Keys: `NOTATION_24H`, `SWITCH_COLORS`, `WRAP_HEADER`, `COMMON_PATH` (download
 folders offered in dialogs), `COLUMNS` (label, width, enabled), `SORT_COLUMN`, `SORT_DIRECTION`,
 `SHOW_DISK_USAGE`, `POLL_INTERVAL_MS`, `PEER_COUNTRY_LOOKUP`. A user's own choices in Settings
-override the file. A rebuild wipes `dist/`, so keep `config.json` outside it and copy it in after
-each build, or deploy `dist/` to a separate web root.
+override the file. An upgrade replaces the folder's content, so keep a copy of `config.json`
+outside it and copy it back after each upgrade.
 
 ## Mobile and PWA
 
@@ -53,12 +63,10 @@ never `/rpc`.
 
 ## Development
 
-1. `make prepare` installs the dependencies.
-2. `make run` starts the dev server at `/transmission/web/`. It proxies the RPC to
-   `TRANSMISSION_URL` (default `http://localhost:9091`) and adds Basic auth from
-   `TRANSMISSION_USER` and `TRANSMISSION_PASSWORD`. Use `HOST=0.0.0.0` to reach it from a phone.
+See [DEVELOPMENT.md](DEVELOPMENT.md) to run, test, build and release loom.
 
-   For a daemon behind a reverse proxy or an SSO login, open a tunnel yourself
-   (`ssh -L 9091:127.0.0.1:9091 myserver`), then run `make run` as usual.
-3. `make test` type-checks and runs the tests.
-4. `make build` writes `dist/`.
+## License
+
+Loom is licensed under the [GNU General Public License v3.0 or later](LICENSE)
+(GPL-3.0-or-later). The release zip lists the licenses of the third-party code it bundles in
+`THIRD_PARTY_LICENSES.txt`.
