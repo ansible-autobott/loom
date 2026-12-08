@@ -11,6 +11,8 @@ import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
 import TorrentTable from '../TorrentTable.vue'
 import TorrentStackedCell from '../TorrentStackedCell.vue'
+import ProgressBar from '../ProgressBar.vue'
+import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
 
@@ -544,6 +546,78 @@ describe('TorrentTable', () => {
         expect(rowOf(wrapper, 'charlie').classes()).toContain('row-stopped')
         expect(rowOf(wrapper, 'alpha').classes()).not.toContain('row-stopped')
         expect(rowOf(wrapper, 'bravo').classes()).not.toContain('row-stopped')
+    })
+
+    describe('a stopped row, in the real styles', () => {
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectStyles(
+                compileSheet('assets/main.scss'),
+                compileSheet('assets/_torrent-table.scss'),
+                compileComponentStyles('components/torrents/ProgressBar.vue', ProgressBar),
+                compileComponentStyles(
+                    'components/torrents/TorrentStackedCell.vue',
+                    TorrentStackedCell
+                )
+            )
+        })
+        afterEach(() => removeStyles())
+
+        const colorOf = (wrapper: Wrapper, name: string, selector: string) =>
+            getComputedStyle(rowOf(wrapper, name).get(selector).element).color
+
+        // The colours of the pieces of charlie's (stopped) row, in the order given.
+        const colorsOf = (wrapper: Wrapper, selector: string) =>
+            rowOf(wrapper, 'charlie')
+                .findAll(selector)
+                .map((el) => getComputedStyle(el.element).color)
+
+        // A desktop row's progress is the bar alone (compact), its status in the tooltip.
+        const mountDesktop = () => {
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'private', width: 60, enabled: true }
+            ] as ColumnPref[])
+            return mountTable(fresh().map((t) => ({ ...t, is_private: true })))
+        }
+
+        // A phone's card: its status label under the bar, and the download and upload arrows (a
+        // stopped torrent shows no ETA).
+        const mountPhone = () => {
+            viewport.mobile = true
+            return mountTable()
+        }
+        const PHONE_PIECES = '.torrent-progress-status, .stacked-figure .pi'
+
+        it('greys its private icon out as pale as its name', async () => {
+            const wrapper = await mountDesktop()
+            const pale = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(pale).not.toBe(colorOf(wrapper, 'alpha', '.cell-name'))
+            expect(colorOf(wrapper, 'charlie', '.cell-private .pi')).toBe(pale)
+        })
+
+        it('keeps its private icon on-accent once selected', async () => {
+            const wrapper = await mountDesktop()
+            useListViewStore().select([3])
+            await flushPromises()
+            const onAccent = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(colorOf(wrapper, 'charlie', '.cell-private .pi')).toBe(onAccent)
+        })
+
+        it('greys its status label and figure icons out as pale as its name on a phone', async () => {
+            const wrapper = await mountPhone()
+            const pale = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(pale).not.toBe(colorOf(wrapper, 'alpha', '.cell-name'))
+            expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([pale, pale, pale])
+        })
+
+        it('keeps its status label and figure icons on-accent once selected on a phone', async () => {
+            const wrapper = await mountPhone()
+            useListViewStore().select([3])
+            await flushPromises()
+            const onAccent = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([onAccent, onAccent, onAccent])
+        })
     })
 
     it('wraps the header text when the prefs say so', async () => {

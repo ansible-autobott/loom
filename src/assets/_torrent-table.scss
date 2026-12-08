@@ -141,17 +141,22 @@
             }
         }
 
-        // A stopped torrent is greyed out: every piece of text in the pale stopped colour, and the
-        // label chips faded. Both fall below 4.5:1 on purpose, so a stopped row reads as inactive
-        // at a glance. Its bar is already grey (ProgressBar's stopped tone). A selected row keeps
-        // the on-accent colours above.
+        // A stopped torrent is greyed out: every piece of text and every icon in the pale stopped
+        // colour, the status under a phone's bar (ProgressBar's stopped tone) too, and the label
+        // chips faded. Both fall below 4.5:1 on purpose, so a stopped row reads as inactive at a
+        // glance. Its bar keeps ProgressBar's grey. A selected row keeps the on-accent colours
+        // above. The rules outrank the cells' own and the scoped styles of ProgressBar and
+        // TorrentStackedCell.
         &.row-stopped:not(.p-datatable-row-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
             --speed-up: var(--row-text-stopped);
             color: var(--row-text-stopped);
 
-            .torrent-progress-percent {
+            .cell-private .pi,
+            .stacked-figure .pi,
+            .torrent-progress-percent,
+            .torrent-progress-status {
                 color: var(--row-text-stopped);
             }
 
