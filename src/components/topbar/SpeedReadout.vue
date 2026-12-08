@@ -94,14 +94,6 @@ function toggle() {
     white-space: nowrap;
 }
 
-.speed-down {
-    color: var(--app-success);
-}
-
-.speed-up {
-    color: var(--app-accent);
-}
-
 .turtle {
     @include bar.button;
 

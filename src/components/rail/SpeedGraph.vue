@@ -152,12 +152,4 @@ svg {
     font-size: 0.72rem;
     font-variant-numeric: tabular-nums;
 }
-
-.speed-down {
-    color: var(--app-success);
-}
-
-.speed-up {
-    color: var(--app-accent);
-}
 </style>

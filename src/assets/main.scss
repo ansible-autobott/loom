@@ -59,6 +59,12 @@
     // text is 5.41:1 on white, 5.13:1 on the raised surface, 4.69:1 on the background; the dim text
     // is 4.88:1 on white, 4.62:1 on the raised surface. Seeding's text keeps --app-success.
     --app-accent-text: var(--app-accent-hover);
+    // A moving transfer's speed (.speed-down / .speed-up below): the table's, the detail's, the
+    // top bar's and the rail's. Aliases resolved on <html>, so every theme and mode follows; the
+    // chrome re-declares them on its own palette. switchSpeedColors swaps which class a figure
+    // takes, not these; a scope may override them (the table's selected and stopped rows).
+    --speed-down: var(--app-success);
+    --speed-up: var(--app-accent-text);
     --app-danger-text: #b8423a;
     --app-fav-text: #9d6328;
     --app-dim-text: #69727d;
@@ -165,6 +171,10 @@
     // The canvas green is made for white; the dark frame needs its own (like danger).
     --app-success: #8ee09c;
     --app-success-soft: rgba(142, 224, 156, 0.16);
+    // The speeds on the chrome's own green and accent (each theme's chrome block re-tints them):
+    // the canvas's, resolved on <html>, are made for the canvas.
+    --speed-down: var(--app-success);
+    --speed-up: var(--app-accent);
     --app-focus-ring: rgba(127, 214, 226, 0.45);
     --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
     // Hairline where the petrol frame meets the canvas. On the light canvas a
@@ -486,6 +496,15 @@ code {
     padding: 0.1em 0.35em;
     border-radius: 4px;
     font-size: 0.88em;
+}
+
+// A moving transfer's speed, in the colours of the scope it sits in (the tokens above).
+.speed-down {
+    color: var(--speed-down);
+}
+
+.speed-up {
+    color: var(--speed-up);
 }
 
 // Toasts default to a fixed 25rem width — wider than a phone, so the "Saved"

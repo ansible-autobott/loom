@@ -6,6 +6,7 @@ import TabPanel from 'primevue/tabpanel'
 import TabPanels from 'primevue/tabpanels'
 import Tabs from 'primevue/tabs'
 import ProgressBar from '@/components/torrents/ProgressBar.vue'
+import TorrentCell from '@/components/torrents/TorrentCell.vue'
 import { useTorrentDetail } from '@/composables/useTorrentDetail'
 import { useTorrentList } from '@/composables/useTorrentList'
 import { errorMessage } from '@/lib/errors'
@@ -15,8 +16,8 @@ import GeneralTab from './GeneralTab.vue'
 import PeersTab from './PeersTab.vue'
 import TrackersTab from './TrackersTab.vue'
 
-// One torrent's detail: a header and the tabs. The header (name, progress, status) is the list
-// row's, which the list poll always carries (BASE_LIST_FIELDS), so it is there at once and follows
+// One torrent's detail: a header and the tabs. The header (name, progress, status, speeds) is the
+// list row's, which the list poll always carries (BASE_LIST_FIELDS), so it is there at once and follows
 // a change of id at once; the tabs read the detail query.
 const props = defineProps<{ id: TorrentId }>()
 
@@ -41,7 +42,20 @@ defineExpose({ focusHeading: () => heading.value?.focus() })
                 <h2 ref="heading" class="name" tabindex="-1">{{ row?.name ?? 'Torrent' }}</h2>
                 <slot name="actions" />
             </div>
-            <ProgressBar v-if="row" :torrent="row" />
+            <!-- The bar beside the speeds, as a phone's card has them, in the table's colours. -->
+            <div v-if="row" class="line">
+                <ProgressBar class="progress" :torrent="row" />
+                <span class="figures">
+                    <span class="figure">
+                        <i class="pi pi-arrow-down" aria-label="Download speed" />
+                        <TorrentCell :torrent="row" column="download-speed" />
+                    </span>
+                    <span class="figure">
+                        <i class="pi pi-arrow-up" aria-label="Upload speed" />
+                        <TorrentCell :torrent="row" column="upload-speed" />
+                    </span>
+                </span>
+            </div>
         </header>
 
         <div class="body">
@@ -107,6 +121,37 @@ defineExpose({ focusHeading: () => heading.value?.focus() })
     /* The heading takes focus when the panel opens by keyboard or the menu: the app's focus ring. */
     &:focus-visible {
         box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
+}
+
+.line {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.progress {
+    flex: 1;
+}
+
+.figures {
+    display: flex;
+    gap: 0.6rem;
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.figure {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+
+    .pi {
+        font-size: 0.6rem;
+        color: var(--app-dim-text);
     }
 }
 

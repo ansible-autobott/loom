@@ -19,8 +19,22 @@ vi.mock('@/lib/api', async (importOriginal) => ({
 
 // The list rows the header reads, as the list poll has cached them.
 const ROWS: Torrent[] = [
-    { id: 3, name: 'Debian', status: TorrentStatus.Download, percent_done: 0.5 },
-    { id: 4, name: 'Ubuntu', status: TorrentStatus.Seed, percent_done: 1 }
+    {
+        id: 3,
+        name: 'Debian',
+        status: TorrentStatus.Download,
+        percent_done: 0.5,
+        rate_download: 1_200_000,
+        rate_upload: 250_000
+    },
+    {
+        id: 4,
+        name: 'Ubuntu',
+        status: TorrentStatus.Seed,
+        percent_done: 1,
+        rate_download: 0,
+        rate_upload: 500
+    }
 ]
 
 const detail = (id: TorrentId, extra: Partial<Torrent> = {}): Torrent => ({
@@ -77,6 +91,23 @@ describe('TorrentDetail', () => {
         await wrapper.setProps({ id: 4 })
         expect(wrapper.find('h2').text()).toBe('Ubuntu')
         expect(wrapper.text()).toContain('Seeding')
+    })
+
+    // The speeds the list row carries, in the table's colours; they follow a change of id too.
+    it("heads with the row's down and up speeds", async () => {
+        const wrapper = mountDetail()
+        await flushPromises()
+        const down = () => wrapper.find('[aria-label="Download speed"] + .cell-text')
+        const up = () => wrapper.find('[aria-label="Upload speed"] + .cell-text')
+        expect(down().text()).toBe('1.2 MB/s')
+        expect(down().classes()).toContain('speed-down')
+        expect(up().text()).toBe('250 kB/s')
+        expect(up().classes()).toContain('speed-up')
+
+        await wrapper.setProps({ id: 4 })
+        expect(down().text()).toBe('0 kB/s')
+        expect(down().classes()).not.toContain('speed-down')
+        expect(up().text()).toBe('0.5 kB/s')
     })
 
     it('says so when the torrent no longer exists', async () => {

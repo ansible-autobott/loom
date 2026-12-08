@@ -3,9 +3,6 @@
 @use 'list-row' as lr;
 
 .torrent-table {
-    // switchSpeedColors swaps which class a cell takes, not these.
-    --speed-down: var(--app-success);
-    --speed-up: var(--app-accent);
     // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
     // the figures of a row. A stopped torrent's is the dim text, which follows the mode itself:
     // 4.88 / 5.43:1 on a row, 4.62 / 4.67:1 on a hovered row, light / dark.
@@ -180,14 +177,6 @@
 
     .cell-data {
         @include lr.data;
-    }
-
-    .speed-down {
-        color: var(--speed-down);
-    }
-
-    .speed-up {
-        color: var(--speed-up);
     }
 
     .cell-labels {
