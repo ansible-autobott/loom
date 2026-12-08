@@ -96,6 +96,12 @@ describe('settings', () => {
             component: PeersSettings,
             subtitle: 'Who Transmission connects to.',
             sections: ['Connections', 'Discovery and encryption', 'Blocklist']
+        },
+        {
+            page: 'Network',
+            component: NetworkSettings,
+            subtitle: 'How peers reach this daemon.',
+            sections: ['Listening port', 'Transports']
         }
     ])(
         'heads the $page page and titles its sections',
@@ -183,6 +189,13 @@ describe('settings', () => {
         await saveButton(w).trigger('click')
         await flushPromises()
         expect(mocks.setSession).toHaveBeenCalledWith({ preferred_transports: ['tcp'] })
+    })
+
+    it('tests the port in the Listening port section, beside the port', () => {
+        const w = mountSection(NetworkSettings)
+        const portSection = w.findAll('section.settings-section')[0]!
+        expect(portSection.find('#peer-port').exists()).toBe(true)
+        expect(portSection.findAll('button').map((b) => b.text())).toContain('Test port')
     })
 
     it('shows the port test result per protocol', async () => {
