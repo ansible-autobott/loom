@@ -57,10 +57,13 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
     >
         <TorrentDetail :id="id" ref="detail" />
     </Drawer>
+    <!-- Focusable, not tabbable: a click on its text focuses the panel, not the page, so its keys
+         (Delete) stay its own. -->
     <aside
         v-else
         class="detail-panel detail-dock"
         aria-label="Torrent details"
+        tabindex="-1"
         :style="{ width: `${ui.drawnDetailWidth}px` }"
     >
         <!-- A narrow window draws the panel under its least width: the range still holds it. -->

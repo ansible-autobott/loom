@@ -512,6 +512,21 @@ describe('TorrentsView', () => {
             expect(panelId(wrapper)).toBe(2)
         })
 
+        // A click on the panel's text focuses the panel itself, not the page: its keys stay its own.
+        it('takes focus on a click on its text, and leaves Delete to it', async () => {
+            const wrapper = await mountView()
+            useListViewStore().select([1, 2])
+            await openPanel(wrapper, 2, 'pointer')
+            const aside = wrapper.find<HTMLElement>('aside[aria-label="Torrent details"]')
+            expect(aside.attributes('tabindex')).toBe('-1')
+
+            aside.element.focus()
+            expect(document.activeElement).toBe(aside.element)
+            keydown(document.activeElement!, 'Delete')
+            await flushPromises()
+            expect(document.body.textContent).not.toContain('Remove torrents')
+        })
+
         // The table's own spec has the rows; its stub here stands in for the focused row.
         it('takes focus when opened by keyboard and gives it back on close', async () => {
             const wrapper = await mountView()
