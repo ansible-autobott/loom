@@ -72,10 +72,13 @@ export function useSessionForm(keys: (keyof Session)[]) {
         onUpdate: true
     })
 
+    // While a Save runs, persist() decides what the draft takes from the refetch after it: the
+    // user may have typed every sent value back meanwhile, which leaves the draft clean but is
+    // still their edit to keep (LOOM-84).
     watch(
         session,
         () => {
-            if (!dirty.value) copyFromSession()
+            if (!dirty.value && !pendingSave) copyFromSession()
         },
         { immediate: true }
     )
@@ -100,7 +103,10 @@ export function useSessionForm(keys: (keyof Session)[]) {
             // Resolves after the session was refetched (the mutation's onSettled awaits it).
             await setSession.mutateAsync(changes.value)
         } catch {
-            return // useSetSession already toasted; the draft keeps the user's values
+            // useSetSession already toasted; the draft keeps the user's values. A clean draft
+            // follows the daemon again, as the session watcher skipped the refetch.
+            if (!dirty.value) copyFromSession()
+            return
         }
         const typedMeanwhile = diffSession(sent, draft)
         copyFromSession()

@@ -248,6 +248,41 @@ describe('settings', () => {
         expect(mocks.setSession).toHaveBeenLastCalledWith({ speed_limit_down: 300 })
     })
 
+    // LOOM-84: typing the value from before the Save back makes the draft clean meanwhile; the
+    // refetch after the Save must not take that as leave to copy the saved value over it.
+    it('keeps a value typed back to the one from before the Save while it runs', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('100')
+
+        settle().resolve()
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenCalledWith({ speed_limit_down: 250 })
+        expect(input(w, 'speed-down').element.value).toBe('100')
+        expect(saveButton(w).attributes('disabled')).toBeUndefined()
+
+        await saveButton(w).trigger('click')
+        await flushPromises()
+        expect(mocks.setSession).toHaveBeenLastCalledWith({ speed_limit_down: 100 })
+    })
+
+    // A failed Save leaves the draft to the user; a clean one follows the daemon again.
+    it('follows the daemon after a failed Save when the draft was typed back clean', async () => {
+        const settle = holdSave()
+        const w = await mountSection(SpeedSettings)
+        await input(w, 'speed-down').setValue('250')
+        await saveButton(w).trigger('click')
+        await input(w, 'speed-down').setValue('100')
+
+        session = { ...session, speed_limit_down: 120 } // changed by another client meanwhile
+        settle().reject(new Error('boom'))
+        await flushPromises()
+        expect(input(w, 'speed-down').element.value).toBe('120')
+        expect(saveButton(w).attributes('disabled')).toBeDefined()
+    })
+
     it('keeps the draft over a refetch while dirty and follows it otherwise', async () => {
         const w = await mountSection(SpeedSettings)
         qc.setQueryData(queryKeys.session, { ...session, speed_limit_up: 60 })
