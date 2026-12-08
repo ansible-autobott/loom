@@ -41,6 +41,11 @@ test: ## run the unit tests
 coverage: ## run the unit tests and gate on the coverage thresholds of vitest.config.ts (report in coverage/)
 	@npm run -s test:coverage
 
+# The production dependency tree against licenses.json; the build applies the same rule to what it bundles and writes
+# dist/THIRD_PARTY_LICENSES.txt. Reads node_modules, so run make prepare first.
+license-check: ## fail if a production dependency's license is not allowed by licenses.json
+	@node scripts/license-check.mjs
+
 test-watch: ## run tests in watch mode
 	@npm run test:watch
 
@@ -48,7 +53,7 @@ test-watch: ## run tests in watch mode
 # CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice. coverage
 # runs the unit tests, so verify has no test of its own.
 CHECK_TARGETS := lint fmt-check type-check test
-VERIFY_TARGETS := lint fmt-check type-check coverage build
+VERIFY_TARGETS := lint fmt-check type-check coverage build license-check
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every
@@ -84,6 +89,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build lint fmt-check type-check test coverage test-watch check verify help
+.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check test-watch check verify help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
