@@ -20,9 +20,6 @@ const ui = useUiStore()
 const { isMobile } = useBreakpoints()
 const route = useRoute()
 
-// While the rail's edge is dragged: no transitions, and the resize cursor over the whole page.
-const resizing = ref(false)
-
 // On a phone the rail is a sheet that slides in from the left, full height, over a strip of the
 // list. #rail stays mounted in the (hidden) rail and moves into the sheet while it is open: a view's
 // teleport resolves its target once, at mount. It moves back once the sheet has slid out
@@ -56,7 +53,7 @@ watch(isMobile, (mobile) => {
     <div
         v-else
         class="app-container"
-        :class="{ resizing }"
+        :class="{ resizing: ui.resizing }"
         :style="{ '--app-sidebar-width': `${ui.drawnRailWidth}px` }"
     >
         <AppTopbar :collapsed="ui.railCollapsed" :mobile="isMobile" @toggle-rail="onToggleRail">
@@ -65,7 +62,7 @@ watch(isMobile, (mobile) => {
             <template #right><div id="topbar-right" class="teleport-target" /></template>
         </AppTopbar>
         <div class="body-row">
-            <AppRail v-show="!isMobile" :collapsed="ui.railCollapsed" @resizing="resizing = $event">
+            <AppRail v-show="!isMobile" :collapsed="ui.railCollapsed">
                 <Teleport :to="sheet" :disabled="!sheet">
                     <div id="rail" class="rail-target" />
                 </Teleport>
@@ -104,6 +101,7 @@ watch(isMobile, (mobile) => {
     background-color: var(--app-background);
 }
 
+/* While an edge is dragged (ui.resizing): no transitions, and the resize cursor over the page. */
 .app-container.resizing {
     cursor: col-resize;
     user-select: none;

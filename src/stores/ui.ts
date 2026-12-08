@@ -154,4 +154,20 @@ function railState() {
     }
 }
 
-export const useUiStore = defineStore('ui', () => ({ ...themeState(), ...railState() }))
+// A drag of an edge (the rail's, the detail panel's) is on: the shell turns transitions off and
+// shows the resize cursor over the whole page.
+function dragState() {
+    const resizing = ref(false)
+
+    function setResizing(active: boolean) {
+        resizing.value = active
+    }
+
+    return { resizing, setResizing }
+}
+
+export const useUiStore = defineStore('ui', () => ({
+    ...themeState(),
+    ...railState(),
+    ...dragState()
+}))
