@@ -6,7 +6,14 @@
 // keeps the changes, as "Keep editing" does.
 // It differs from codex's on purpose: a second question settles the first (LOOM-69).
 import { onBeforeUnmount, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, type RouteLocationNormalized } from 'vue-router'
+import {
+    isNavigationFailure,
+    NavigationFailureType,
+    onBeforeRouteLeave,
+    onBeforeRouteUpdate,
+    useRouter,
+    type RouteLocationNormalized
+} from 'vue-router'
 import { useConfirm } from 'primevue/useconfirm'
 
 // What the dialog says: its header and message, and the labels of the button that discards and
@@ -76,6 +83,50 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
     if (typeof onUpdate === 'function')
         onBeforeRouteUpdate((to, from) => !onUpdate(to, from) || guard())
     else if (onUpdate) onBeforeRouteUpdate(guard)
+
+    // Keeps the browser's history on this page when a Back or Forward is kept (LOOM-92). For an
+    // aborted one vue-router moves the history back by the last popstate's step only: after two
+    // Backs, it lands one entry short and the address no longer matches the page. So the page's
+    // history position is kept, and once vue-router's own move has landed (its popstate, which
+    // vue-router's listener, added first, has already read), the rest of the way is moved too,
+    // without a navigation. Two history.go calls in one task are not reliable in browsers, so this
+    // waits for vue-router's move instead of replacing it. A memory history has no positions.
+    const router = useRouter()
+    const history = router.options.history
+    const position = () => {
+        const at = history.state.position
+        return typeof at === 'number' ? at : null
+    }
+    let pagePosition = position()
+    let realigning = false
+    const realign = () => {
+        realigning = false
+        const at = position()
+        if (at !== null && pagePosition !== null && at !== pagePosition)
+            history.go(pagePosition - at, false)
+    }
+    const stopAfterEach = router.afterEach((_to, _from, failure) => {
+        if (!failure) {
+            pagePosition = position()
+            return
+        }
+        // An aborted navigation that left the history off the page came from Back or Forward,
+        // and vue-router has just started its move back.
+        const at = position()
+        if (
+            realigning ||
+            !isNavigationFailure(failure, NavigationFailureType.aborted) ||
+            at === null ||
+            at === pagePosition
+        )
+            return
+        realigning = true
+        window.addEventListener('popstate', realign, { once: true })
+    })
+    onBeforeUnmount(() => {
+        stopAfterEach()
+        window.removeEventListener('popstate', realign)
+    })
 
     // The browser's own question; it asks only for a listener that cancels the event (setting
     // returnValue is what older browsers look for). This form's own listener, so another form's

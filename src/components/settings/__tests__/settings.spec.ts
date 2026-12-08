@@ -532,31 +532,36 @@ describe('settings discard guard', () => {
         expect(pageTitle(wrapper)).toBe('Network')
     })
 
-    // LOOM-69 with the browser's Back, on jsdom's own history: the dialog blocks clicks, so Back
-    // and Forward are how a second navigation starts. Settling the first question must not move
-    // the browser's history (vue-router puts an aborted Back's entry back), or the address no
-    // longer matches the page.
-    it('keeps the address on the page when a second Back asks again', async () => {
+    // A Speed page with a changed field, reached through Network and Peers on jsdom's own history,
+    // so the browser's Back moves through them.
+    async function dirtySpeedOnWebHistory() {
         const history = createWebHistory()
         onTestFinished(() => {
             history.destroy()
             window.history.replaceState(null, '', '/')
         })
-        const { wrapper, router } = await mountView('/settings/network', {
-            attachTo: document.body,
-            history
-        })
-        await router.push('/settings/peers')
-        await router.push('/settings/speed')
-        await input(wrapper, 'speed-down').setValue('250')
-        // jsdom traverses its history in tasks of its own; a few rounds of them let every Back,
-        // and any move vue-router makes after it, land.
-        const traversed = async () => {
-            for (let i = 0; i < 5; i++) {
-                await new Promise((resolve) => setTimeout(resolve, 0))
-                await flushPromises()
-            }
+        const view = await mountView('/settings/network', { attachTo: document.body, history })
+        await view.router.push('/settings/peers')
+        await view.router.push('/settings/speed')
+        await input(view.wrapper, 'speed-down').setValue('250')
+        return view
+    }
+
+    // jsdom traverses its history in tasks of its own; a few rounds of them let every Back, and
+    // any move made after it, land.
+    async function traversed() {
+        for (let i = 0; i < 5; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            await flushPromises()
         }
+    }
+
+    // LOOM-69 with the browser's Back, on jsdom's own history: the dialog blocks clicks, so Back
+    // and Forward are how a second navigation starts. Settling the first question must not move
+    // the browser's history (vue-router puts an aborted Back's entry back), or the address no
+    // longer matches the page.
+    it('keeps the address on the page when a second Back asks again', async () => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
 
         window.history.back()
         await traversed()
@@ -575,6 +580,26 @@ describe('settings discard guard', () => {
         expect(router.currentRoute.value.path).toBe('/settings/network')
         expect(pageTitle(wrapper)).toBe('Network')
         expect(window.location.pathname).toBe('/settings/network')
+    })
+
+    // LOOM-92: Keep editing after the browser's Back has vue-router put back only the last step
+    // of the history it moved; after two Backs the address would stay on Peers under Speed.
+    it.each([1, 2])('keeps the address on the page on Keep editing after %i Back', async (n) => {
+        const { wrapper, router } = await dirtySpeedOnWebHistory()
+        for (let i = 0; i < n; i++) {
+            window.history.back()
+            await traversed()
+        }
+        expect(confirmBox()).not.toBeNull()
+
+        confirmButton('Keep editing').click()
+        await gone()
+        await traversed()
+        expect(window.location.pathname).toBe('/settings/speed')
+        expect(router.currentRoute.value.path).toBe('/settings/speed')
+        expect(pageTitle(wrapper)).toBe('Speed')
+        expect(input(wrapper, 'speed-down').element.value).toBe('250')
+        expect(confirmBox()).toBeNull()
     })
 
     // The change is being saved (LOOM-70): the switch waits for the Save instead of asking.
