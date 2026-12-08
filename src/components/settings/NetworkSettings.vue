@@ -5,10 +5,12 @@ import Checkbox from 'primevue/checkbox'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useSessionForm } from '@/composables/useSessionForm'
 import { testPort } from '@/lib/api'
-import { fieldErrors, transportsFromFlags } from '@/lib/sessionForm'
+import { SETTINGS_ICONS, fieldErrors, transportsFromFlags } from '@/lib/sessionForm'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
+import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsRow from './SettingsRow.vue'
+import SettingsSection from './SettingsSection.vue'
 
 const { draft, dirty, save, reset, saving } = useSessionForm([
     'peer_port',
@@ -58,61 +60,79 @@ async function runTest() {
 </script>
 
 <template>
-    <section class="settings-section">
-        <h2>Network</h2>
-        <SettingsCard>
-            <SettingsRow name="Listening port" label-for="peer-port" :error="errors.peer_port">
-                <input
-                    class="p-inputtext p-component"
-                    id="peer-port"
-                    v-model.number="draft.peer_port"
-                    type="number"
-                    min="1"
-                    max="65535"
-                    :aria-invalid="!!errors.peer_port"
-                />
-            </SettingsRow>
-            <SettingsRow name="Random port on launch" label-for="port-random">
-                <ToggleSwitch v-model="draft.peer_port_random_on_start" input-id="port-random" />
-            </SettingsRow>
-            <SettingsRow name="Port forwarding" label-for="port-fwd">
-                <ToggleSwitch v-model="draft.port_forwarding_enabled" input-id="port-fwd" />
-            </SettingsRow>
-            <SettingsRow name="Transports" desc="At least one stays on.">
-                <label class="check">
-                    <Checkbox
-                        :model-value="utp"
-                        binary
-                        input-id="transport-utp"
-                        :disabled="utp && !tcp"
-                        @update:model-value="setTransport('utp', $event)"
+    <div>
+        <SettingsPageHeader
+            title="Network"
+            subtitle="How peers reach this daemon."
+            :icon="SETTINGS_ICONS.network"
+        />
+        <SettingsSection
+            title="Listening port"
+            description="The port peers connect to, and whether it is open."
+        >
+            <SettingsCard>
+                <SettingsRow name="Listening port" label-for="peer-port" :error="errors.peer_port">
+                    <input
+                        class="p-inputtext p-component"
+                        id="peer-port"
+                        v-model.number="draft.peer_port"
+                        type="number"
+                        min="1"
+                        max="65535"
+                        :aria-invalid="!!errors.peer_port"
                     />
-                    µTP
-                </label>
-                <label class="check">
-                    <Checkbox
-                        :model-value="tcp"
-                        binary
-                        input-id="transport-tcp"
-                        :disabled="tcp && !utp"
-                        @update:model-value="setTransport('tcp', $event)"
+                </SettingsRow>
+                <SettingsRow name="Random port on launch" label-for="port-random">
+                    <ToggleSwitch
+                        v-model="draft.peer_port_random_on_start"
+                        input-id="port-random"
                     />
-                    TCP
-                </label>
-            </SettingsRow>
-            <SettingsRow name="Test port" desc="Tests the port the daemon is using now.">
-                <Button
-                    label="Test port"
-                    severity="secondary"
-                    :loading="testing"
-                    @click="runTest"
-                />
-                <span v-if="results" role="status" class="results">
-                    <span>IPv4: {{ RESULT_LABEL[results.ipv4] }}</span>
-                    <span>IPv6: {{ RESULT_LABEL[results.ipv6] }}</span>
-                </span>
-            </SettingsRow>
-        </SettingsCard>
+                </SettingsRow>
+                <SettingsRow name="Port forwarding" label-for="port-fwd">
+                    <ToggleSwitch v-model="draft.port_forwarding_enabled" input-id="port-fwd" />
+                </SettingsRow>
+                <SettingsRow name="Test port" desc="Tests the port the daemon is using now.">
+                    <Button
+                        label="Test port"
+                        severity="secondary"
+                        :loading="testing"
+                        @click="runTest"
+                    />
+                    <span v-if="results" role="status" class="results">
+                        <span>IPv4: {{ RESULT_LABEL[results.ipv4] }}</span>
+                        <span>IPv6: {{ RESULT_LABEL[results.ipv6] }}</span>
+                    </span>
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
+
+        <SettingsSection title="Transports" description="The protocols used to talk to peers.">
+            <SettingsCard>
+                <SettingsRow name="Transports" desc="At least one stays on.">
+                    <label class="check">
+                        <Checkbox
+                            :model-value="utp"
+                            binary
+                            input-id="transport-utp"
+                            :disabled="utp && !tcp"
+                            @update:model-value="setTransport('utp', $event)"
+                        />
+                        µTP
+                    </label>
+                    <label class="check">
+                        <Checkbox
+                            :model-value="tcp"
+                            binary
+                            input-id="transport-tcp"
+                            :disabled="tcp && !utp"
+                            @update:model-value="setTransport('tcp', $event)"
+                        />
+                        TCP
+                    </label>
+                </SettingsRow>
+            </SettingsCard>
+        </SettingsSection>
+
         <SettingsActions
             :dirty="dirty"
             :valid="valid"
@@ -120,7 +140,7 @@ async function runTest() {
             @save="save"
             @reset="reset"
         />
-    </section>
+    </div>
 </template>
 
 <style scoped lang="scss">

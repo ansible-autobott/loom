@@ -1,0 +1,112 @@
+// The tables of the settings (a library's saved filters and tag groups): on a white card as the
+// settings' rows are (SettingsCard), small capitals over the columns, a rule under each row but the
+// last, the row lit under the pointer, icon buttons at its end, and the line a dragged row would
+// land on. A component @use-s this and includes the mixins on its own classes, so the tables look
+// one, whoever draws them.
+
+// The card a table sits in. Its corners clip the rows' hover.
+@mixin card {
+    overflow: hidden;
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius-lg);
+    background: var(--app-surface);
+}
+
+@mixin table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+
+    th {
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--app-border);
+        // Loom's contrast-checked dim text (main.scss), not codex's --app-text-dim (about 3:1).
+        color: var(--app-dim-text);
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-align: left;
+        text-transform: uppercase;
+    }
+}
+
+// A row; a draggable one shows where a drop would put the dragged row, and fades the one dragged.
+@mixin row {
+    td {
+        padding: 0.55rem 0.75rem;
+        border-bottom: 1px solid var(--app-border);
+        transition: background 0.15s ease;
+        vertical-align: middle;
+    }
+
+    &:last-child td {
+        border-bottom: none;
+    }
+
+    &:hover td {
+        background: var(--app-hover);
+    }
+
+    &[draggable='true'] {
+        cursor: grab;
+    }
+
+    &.dragging td {
+        opacity: 0.5;
+    }
+
+    &.drop-before td {
+        box-shadow: inset 0 2px 0 var(--app-accent);
+    }
+    &.drop-after td {
+        box-shadow: inset 0 -2px 0 var(--app-accent);
+    }
+}
+
+// The cell of the drag handle, first in the row.
+@mixin grip-cell {
+    width: 2rem;
+    padding-right: 0;
+    color: var(--app-text-dim);
+    font-size: 0.8rem;
+}
+
+// An icon button at the row's end (rename, delete).
+@mixin row-act {
+    display: inline-grid;
+    place-items: center;
+    width: 1.8rem;
+    height: 1.8rem;
+    border: none;
+    border-radius: var(--app-radius);
+    background: transparent;
+    color: var(--app-text-secondary);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
+
+    &:hover {
+        background: var(--app-hover-strong, var(--app-hover));
+        color: var(--app-accent);
+    }
+    &.danger:hover {
+        background: var(--app-danger-soft);
+        color: var(--app-danger);
+    }
+    &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--app-focus-ring);
+    }
+}
+
+// Text for screen readers only (a column with no visible heading).
+@mixin sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

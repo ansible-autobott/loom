@@ -7,7 +7,8 @@ import { onBeforeUnmount, watch, type Ref } from 'vue'
 // The entry is pushed on opening only (never inside a popstate handler, where pushState is
 // unreliable). Back pops it and we call `close`. When the UI closes on its own (the X, Escape,
 // the mask), we pop the surplus entry with history.back() and swallow its popstate.
-// `enabled` gates it (mobile only; on desktop Back navigates normally).
+// `enabled` gates it (mobile only; on desktop Back navigates normally). The gate can move while the
+// modal is open (a window resized, a phone turned): the entry is taken or given back then too.
 export function useBackButtonClose(open: Ref<boolean>, close: () => void, enabled: Ref<boolean>) {
     let owned = false
     // A history.back() of our own, whose popstate must be ignored.
@@ -23,19 +24,20 @@ export function useBackButtonClose(open: Ref<boolean>, close: () => void, enable
         close()
     }
 
-    function reconcile(isOpen: boolean) {
-        if (!enabled.value) return
-        if (isOpen && !owned) {
+    // The entry is ours exactly while the modal is open and the gate is on.
+    function reconcile([isOpen, on]: [boolean, boolean]) {
+        const want = isOpen && on
+        if (want && !owned) {
             history.pushState({ __backClose: true }, '')
             owned = true
-        } else if (!isOpen && owned) {
+        } else if (!want && owned) {
             owned = false
             selfPops++
             history.back()
         }
     }
 
-    watch(open, reconcile, { immediate: true })
+    watch([open, enabled], reconcile, { immediate: true })
 
     window.addEventListener('popstate', onPopState)
     onBeforeUnmount(() => {

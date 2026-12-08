@@ -12,7 +12,8 @@ import { HttpError } from '@/lib/transmission'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
-import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
+import TorrentDetailPanel from '@/components/detail/TorrentDetailPanel.vue'
+import TorrentContextMenu from '@/components/torrents/TorrentContextMenu.vue'
 import TorrentTable from '@/components/torrents/TorrentTable.vue'
 import TorrentsView from '../TorrentsView.vue'
 
@@ -75,7 +76,9 @@ const Host = defineComponent({
 
 const mounted: VueWrapper[] = []
 
-async function mountView() {
+// The phone's sheet moves focus as it slides in and reports its close once it has slid out: a test
+// of that runs the transitions, which are stubbed otherwise.
+async function mountView({ transitions = false } = {}) {
     const router = createAppRouter()
     await router.push('/')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -83,7 +86,7 @@ async function mountView() {
         attachTo: document.body,
         global: {
             // The table needs a laid-out box; its own spec covers it. Here only its input matters.
-            stubs: { TorrentTable: true },
+            stubs: { TorrentTable: true, ...(transitions ? { transition: false } : {}) },
             plugins: [
                 createPinia(),
                 PrimeVue,
@@ -101,6 +104,22 @@ async function mountView() {
 const tableNames = (wrapper: VueWrapper) =>
     (wrapper.findComponent(TorrentTable).props('torrents') as Torrent[]).map((t) => t.name)
 
+// The torrent the detail panel shows, or null while it is closed.
+const panelId = (wrapper: VueWrapper) => {
+    const panel = wrapper.findComponent(TorrentDetailPanel)
+    return panel.exists() ? (panel.props('id') as number) : null
+}
+
+async function openPanel(wrapper: VueWrapper, id: number, via: 'keyboard' | 'pointer') {
+    wrapper.findComponent(TorrentTable).vm.$emit('open', id, via)
+    await flushPromises()
+}
+
+const keydown = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    )
+
 describe('TorrentsView', () => {
     beforeEach(() => {
         expect(document.body.innerHTML).toBe('')
@@ -113,8 +132,11 @@ describe('TorrentsView', () => {
         mocks.setSession.mockResolvedValue(undefined)
         mocks.sessionGeneration.mockReturnValue(0)
     })
-    afterEach(() => {
+    afterEach(async () => {
         mounted.splice(0).forEach((w) => w.unmount())
+        // An unmounted PrimeVue tooltip removes itself on a 0ms timer; run it while jsdom is
+        // still up, or it fires after the file's teardown and finds no document (LOOM-52).
+        await new Promise((resolve) => setTimeout(resolve, 0))
         document.body.innerHTML = ''
         vi.restoreAllMocks()
     })
@@ -274,9 +296,8 @@ describe('TorrentsView', () => {
         const wrapper = await mountView()
         const listView = useListViewStore()
         listView.select([1, 2])
-        wrapper.findComponent(TorrentTable).vm.$emit('open', 1)
-        await flushPromises()
-        expect(wrapper.findComponent(TorrentDetailDialog).exists()).toBe(true)
+        await openPanel(wrapper, 1, 'pointer')
+        expect(panelId(wrapper)).toBe(1)
 
         const renumbered: Torrent[] = [
             { id: 1, name: 'fedora-41.iso', status: TorrentStatus.Seed, percent_done: 1 },
@@ -289,6 +310,234 @@ describe('TorrentsView', () => {
 
         expect(tableNames(wrapper).sort()).toEqual(['fedora-41.iso', 'mint-22.iso'])
         expect(listView.selection.size).toBe(0)
-        expect(wrapper.findComponent(TorrentDetailDialog).exists()).toBe(false)
+        expect(panelId(wrapper)).toBeNull()
+    })
+
+    describe('the detail panel', () => {
+        it('opens beside the table, not over it', async () => {
+            const wrapper = await mountView()
+            expect(panelId(wrapper)).toBeNull()
+            await openPanel(wrapper, 2, 'pointer')
+
+            expect(panelId(wrapper)).toBe(2)
+            const aside = wrapper.find('aside[aria-label="Torrent details"]')
+            expect(aside.find('h2').text()).toBe('debian-13-netinst.iso')
+            // Beside the table, in the same row; no dialog.
+            const table = wrapper.findComponent(TorrentTable).element
+            expect(aside.element.parentElement).toBe(table.closest('.dropzone')!.parentElement)
+            expect(document.querySelector('.p-dialog')).toBeNull()
+        })
+
+        it('follows a selection of one row, and keeps its torrent for none or several', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            await openPanel(wrapper, 1, 'pointer')
+
+            listView.select([2])
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+
+            listView.select([1, 3])
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+            listView.clearSelection()
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+
+            listView.select([3])
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(3)
+        })
+
+        it('does not open on a selection', async () => {
+            const wrapper = await mountView()
+            useListViewStore().select([2])
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+        })
+
+        // A filter that hides the row leaves no row selected: the panel keeps its torrent.
+        it('stays open on a torrent the filters hide', async () => {
+            const wrapper = await mountView()
+            useListViewStore().select([1])
+            await openPanel(wrapper, 1, 'pointer')
+            await wrapper.find('#topbar-center input').setValue('arch')
+            await vi.waitFor(() => expect(tableNames(wrapper)).toEqual(['archlinux-2026.12.iso']))
+            expect(panelId(wrapper)).toBe(1)
+        })
+
+        it('closes when its torrent leaves the list', async () => {
+            const wrapper = await mountView()
+            await openPanel(wrapper, 2, 'pointer')
+
+            // A poll's delta: the daemon removed it.
+            mocks.getTorrents.mockResolvedValue({ torrents: [], removed: [2] })
+            await wrapper.queryClient.refetchQueries({ queryKey: queryKeys.torrents })
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+        })
+
+        it('closes from its close button', async () => {
+            const wrapper = await mountView()
+            await openPanel(wrapper, 2, 'pointer')
+            await wrapper.find('button[aria-label="Close details"]').trigger('click')
+            expect(panelId(wrapper)).toBeNull()
+        })
+
+        it('opens from the context menu', async () => {
+            const wrapper = await mountView()
+            wrapper.findComponent(TorrentContextMenu).vm.$emit('details', 3)
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(3)
+            expect(document.activeElement?.textContent).toBe('archlinux-2026.12.iso')
+        })
+
+        it('closes on Escape, but not from a field or for a handled key', async () => {
+            const wrapper = await mountView()
+            await openPanel(wrapper, 2, 'pointer')
+            const table = wrapper.findComponent(TorrentTable).element
+
+            const handled = new KeyboardEvent('keydown', {
+                key: 'Escape',
+                bubbles: true,
+                cancelable: true
+            })
+            handled.preventDefault()
+            table.dispatchEvent(handled)
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+
+            const field = document.createElement('input')
+            wrapper.find('aside').element.appendChild(field)
+            keydown(field, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBe(2)
+
+            keydown(table, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+        })
+
+        it('clears the selection and closes on Escape from anywhere in the page', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(listView.selection.size).toBe(0)
+
+            // From a row of the list, whose DataTable prevents the keys it does not use.
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+            const row = document.createElement('tr')
+            row.dataset.pIndex = '0'
+            wrapper.findComponent(TorrentTable).element.appendChild(row)
+            const prevented = new KeyboardEvent('keydown', {
+                key: 'Escape',
+                bubbles: true,
+                cancelable: true
+            })
+            prevented.preventDefault()
+            row.dispatchEvent(prevented)
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(listView.selection.size).toBe(0)
+
+            // With the panel closed, Escape still clears a selection.
+            listView.select([1, 3])
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(listView.selection.size).toBe(0)
+        })
+
+        it('leaves the selection to a dialog that takes Escape', async () => {
+            await mountView()
+            const listView = useListViewStore()
+            listView.select([1, 2])
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+            await flushPromises()
+            expect(document.body.textContent).toContain('Remove torrents')
+
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(listView.selection.size).toBe(2)
+        })
+
+        it('leaves Delete to the selection while open, but not from inside the panel', async () => {
+            const wrapper = await mountView()
+            useListViewStore().select([1, 2])
+            await openPanel(wrapper, 2, 'pointer')
+
+            keydown(wrapper.find('aside h2').element, 'Delete')
+            await flushPromises()
+            expect(document.body.textContent).not.toContain('Remove torrents')
+
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+            await flushPromises()
+            expect(document.body.textContent).toContain('Remove torrents')
+            // Remove opens over the panel, which stays.
+            expect(panelId(wrapper)).toBe(2)
+        })
+
+        // The table's own spec has the rows; its stub here stands in for the focused row.
+        it('takes focus when opened by keyboard and gives it back on close', async () => {
+            const wrapper = await mountView()
+            const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+            row.tabIndex = 0
+            row.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const heading = wrapper.find('aside h2').element
+            expect(document.activeElement).toBe(heading)
+
+            keydown(heading, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(document.activeElement).toBe(row)
+        })
+
+        it('leaves focus in the table when opened by a click', async () => {
+            const wrapper = await mountView()
+            const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+            row.tabIndex = 0
+            row.focus()
+
+            await openPanel(wrapper, 2, 'pointer')
+            expect(document.activeElement).toBe(row)
+
+            const close = wrapper.find<HTMLButtonElement>('button[aria-label="Close details"]')
+            close.element.focus()
+            await close.trigger('click')
+            expect(document.activeElement).toBe(row)
+        })
+
+        it('is a sheet on a phone', async () => {
+            viewport.mobile = true
+            const wrapper = await mountView()
+            await openPanel(wrapper, 2, 'pointer')
+            expect(wrapper.find('aside[aria-label="Torrent details"]').exists()).toBe(false)
+            expect(document.querySelector('.p-drawer[aria-label="Torrent details"]')).not.toBeNull()
+        })
+
+        // The sheet focuses its close button as it slides in, and is gone, focus with it, by the
+        // time it reports its close.
+        it('takes focus to the sheet heading on a phone and gives it back on close', async () => {
+            viewport.mobile = true
+            const wrapper = await mountView({ transitions: true })
+            const row = wrapper.findComponent(TorrentTable).element as HTMLElement
+            row.tabIndex = 0
+            row.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const sheet = document.querySelector('.p-drawer[aria-label="Torrent details"]')!
+            expect(document.activeElement).toBe(sheet.querySelector('h2'))
+
+            sheet.querySelector<HTMLElement>('.p-drawer-close-button')!.click()
+            await vi.waitFor(() => expect(panelId(wrapper)).toBeNull())
+            expect(document.activeElement).toBe(row)
+        })
     })
 })

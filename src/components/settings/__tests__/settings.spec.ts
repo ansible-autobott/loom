@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
@@ -8,6 +8,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { queryKeys } from '@/composables/queryKeys'
 import type { Session } from '@/lib/types'
 import SettingsView from '@/views/SettingsView.vue'
+import AboutSettings from '../AboutSettings.vue'
 import NetworkSettings from '../NetworkSettings.vue'
 import PeersSettings from '../PeersSettings.vue'
 import SpeedSettings from '../SpeedSettings.vue'
@@ -83,7 +84,81 @@ beforeEach(() => {
     })
 })
 
+afterEach(() => {
+    vi.unstubAllEnvs()
+})
+
 describe('settings', () => {
+    it.each([
+        {
+            page: 'Speed',
+            component: SpeedSettings,
+            subtitle: 'Bandwidth limits for the Transmission daemon.',
+            sections: ['Limits', 'Alternative speeds']
+        },
+        {
+            page: 'Peers',
+            component: PeersSettings,
+            subtitle: 'Who Transmission connects to.',
+            sections: ['Connections', 'Discovery and encryption', 'Blocklist']
+        },
+        {
+            page: 'Network',
+            component: NetworkSettings,
+            subtitle: 'How peers reach this daemon.',
+            sections: ['Listening port', 'Transports']
+        },
+        {
+            page: 'Torrents',
+            component: TorrentsSettings,
+            subtitle: 'Folders, queues and scripts for new torrents.',
+            sections: ['Adding', 'Queues and limits', 'Scripts']
+        }
+    ])(
+        'heads the $page page and titles its sections',
+        ({ page, component, subtitle, sections }) => {
+            const w = mountSection(component)
+            expect(w.get('.page-head h2').text()).toBe(page)
+            expect(w.get('.page-head-sub').text()).toBe(subtitle)
+            expect(w.findAll('.settings-section-title').map((t) => t.text())).toEqual(sections)
+        }
+    )
+
+    it.each([
+        { page: 'Peers', component: PeersSettings, ids: ['blocklist-url'] },
+        {
+            page: 'Torrents',
+            component: TorrentsSettings,
+            ids: [
+                'download-dir',
+                'incomplete-dir',
+                'script_torrent_added-file',
+                'script_torrent_done-file',
+                'script_torrent_done_seeding-file'
+            ]
+        }
+    ])('gives the text fields of the $page page the settings text look', ({ component, ids }) => {
+        const w = mountSection(component)
+        for (const id of ids) expect(input(w, id).classes()).toContain('settings-text')
+    })
+
+    it('shows About as label/value rows under a plain heading', () => {
+        vi.stubEnv('VITE_APP_VERSION', '1.2.3')
+        const w = mountSection(AboutSettings)
+        expect(w.get('h2.set-section-title').text()).toBe('About')
+        expect(w.find('.page-head').exists()).toBe(false)
+        expect(w.find('.settings-card').exists()).toBe(false)
+        const rows = w
+            .findAll('.set-row')
+            .map((r) => [r.get('.set-row-title').text(), r.get('.set-val').text()])
+        expect(rows).toEqual([
+            ['Loom version', '1.2.3'],
+            ['Transmission version', '4.1.0'],
+            ['RPC version', '6.0.0'],
+            ['Config folder', '/cfg']
+        ])
+    })
+
     it('saves the Speed section through session_set', async () => {
         const w = mountSection(SpeedSettings)
         expect(saveButton(w).attributes('disabled')).toBeDefined()
@@ -154,6 +229,13 @@ describe('settings', () => {
         expect(mocks.setSession).toHaveBeenCalledWith({ preferred_transports: ['tcp'] })
     })
 
+    it('tests the port in the Listening port section, beside the port', () => {
+        const w = mountSection(NetworkSettings)
+        const portSection = w.findAll('section.settings-section')[0]!
+        expect(portSection.find('#peer-port').exists()).toBe(true)
+        expect(portSection.findAll('button').map((b) => b.text())).toContain('Test port')
+    })
+
     it('shows the port test result per protocol', async () => {
         mocks.testPort.mockImplementation(async (p: string) => {
             if (p === 'ipv6') throw new Error('no ipv6')
@@ -199,26 +281,70 @@ describe('settings', () => {
     })
 
     it('redirects an unknown section to speed', async () => {
-        const router = createRouter({
-            history: createMemoryHistory(),
-            routes: [{ path: '/settings/:section', component: SettingsView }]
-        })
-        await router.push('/settings/nonsense')
-        qc = new QueryClient()
-        qc.setQueryData(queryKeys.session, session)
-        mount(SettingsView, {
-            global: {
-                plugins: [
-                    PrimeVue,
-                    ToastService,
-                    createPinia(),
-                    router,
-                    [VueQueryPlugin, { queryClient: qc }]
-                ],
-                stubs: { Teleport: true }
-            }
-        })
-        await flushPromises()
+        const { router } = await mountView('/settings/nonsense')
         expect(router.currentRoute.value.path).toBe('/settings/speed')
     })
+
+    it('titles the page and puts the sidebar beside it on a desktop', async () => {
+        const { wrapper } = await mountView('/settings/peers')
+        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
+        const aside = wrapper.get('.settings-layout > .settings-sidebar-aside')
+        expect(aside.get('[aria-current="page"]').text()).toBe('Peers')
+        expect(wrapper.get('.settings-panel .page-head h2').text()).toBe('Peers')
+        expect(wrapper.find('.settings-sidebar-drawer').exists()).toBe(false)
+    })
+
+    it("puts the sidebar in the phone's drawer (#rail) and none beside the page", async () => {
+        const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+            (query: string) =>
+                ({
+                    matches: query.includes('max-width'),
+                    media: query,
+                    addEventListener: () => {},
+                    removeEventListener: () => {}
+                }) as unknown as MediaQueryList
+        )
+        onTestFinished(() => matchMedia.mockRestore())
+        // The shell's teleport target, as App.vue draws it.
+        const rail = document.createElement('div')
+        rail.id = 'rail'
+        document.body.appendChild(rail)
+        onTestFinished(() => rail.remove())
+
+        const { wrapper } = await mountView('/settings/network', { attachTo: document.body })
+        onTestFinished(() => wrapper.unmount())
+        expect(wrapper.find('.settings-sidebar-aside').exists()).toBe(false)
+        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
+        const drawer = rail.querySelector('.settings-sidebar-drawer')
+        expect(drawer).not.toBeNull()
+        expect(drawer!.querySelector('[aria-current="page"]')?.textContent).toBe('Network')
+    })
 })
+
+// The whole view under a router: the sidebar links back to the torrents (/), so that route exists.
+async function mountView(path: string, options: { attachTo?: HTMLElement } = {}) {
+    const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+            { path: '/', component: { render: () => null } },
+            { path: '/settings/:section', component: SettingsView }
+        ]
+    })
+    await router.push(path)
+    qc = new QueryClient()
+    qc.setQueryData(queryKeys.session, session)
+    const wrapper = mount(SettingsView, {
+        ...options,
+        global: {
+            plugins: [
+                PrimeVue,
+                ToastService,
+                createPinia(),
+                router,
+                [VueQueryPlugin, { queryClient: qc }]
+            ]
+        }
+    })
+    await flushPromises()
+    return { wrapper, router }
+}

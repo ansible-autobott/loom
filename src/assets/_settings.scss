@@ -1,22 +1,15 @@
-// Shared by the settings sections: a bounded column with a heading per card.
-.settings-section {
-    display: flex;
-    flex-direction: column;
-    max-width: 44rem;
-    padding: 1rem 1.25rem 2rem;
-
-    h2 {
-        margin: 0 0 0.75rem;
-        font-size: 1.15rem;
-    }
-
-    h3 {
-        margin: 1.25rem 0 0.5rem;
-        font-size: 0.95rem;
-    }
+// The number fields are native inputs (PrimeVue's InputText is string-typed) in PrimeVue's look.
+// The class keeps this rule above PrimeVue's .p-inputtext:enabled:hover and :focus borders.
+input.p-inputtext[aria-invalid='true'] {
+    border-color: var(--app-danger);
 }
 
-// The number fields are native inputs (PrimeVue's InputText is string-typed).
-.settings-section input[aria-invalid='true'] {
-    border-color: var(--app-danger);
+// A text field of the settings (a folder, a URL, a script), as codex's SettingsTextInput: as wide
+// as the row allows up to 24rem; a text area takes the full width.
+.settings-text {
+    width: 100%;
+    max-width: 24rem;
+}
+textarea.settings-text {
+    max-width: none;
 }

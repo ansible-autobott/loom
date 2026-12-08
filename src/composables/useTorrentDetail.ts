@@ -51,7 +51,7 @@ export const DETAIL_FIELDS = [
 
 /**
  * One torrent's full detail. It polls itself, the one exception to "only the shell polls": the
- * list poll does not carry these fields, and it runs only while a dialog has an id open.
+ * list poll does not carry these fields, and it runs only while the detail panel has an id open.
  */
 export function useTorrentDetail(id: Ref<TorrentId | null>) {
     const store = usePrefsStore()
@@ -65,6 +65,9 @@ export function useTorrentDetail(id: Ref<TorrentId | null>) {
         },
         enabled: computed(() => id.value !== null),
         refetchInterval: computed(() => store.prefs.pollIntervalMs),
+        // The panel follows the selection, one query per torrent shown: one it has left soon goes,
+        // while one it comes back to shortly after still draws at once.
+        gcTime: 30_000,
         retry: 0
     })
     // The last settled error: a fetch with no data yet clears the query's own error while it runs,

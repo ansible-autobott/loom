@@ -60,11 +60,13 @@ function onDrop(e: DragEvent) {
 </template>
 
 <style scoped lang="scss">
+// min-width: beside the detail panel, the table narrows instead of pushing the panel out.
 .dropzone {
     position: relative;
     display: flex;
     flex: 1;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
 }
 

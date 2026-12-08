@@ -37,6 +37,8 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
 </template>
 
 <style scoped lang="scss">
+@use '@/assets/list-row' as lr;
+
 .stacked {
     display: flex;
     flex-direction: column;
@@ -67,6 +69,13 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
     flex-shrink: 0;
 }
 
+// The figures and the bar's percent a step under the name's size: at the full size the figures
+// would squeeze the bar on a narrow phone, and its status would be cut short.
+.stacked-figures,
+.stacked-progress :deep(.torrent-progress-percent) {
+    font-size: lr.$text-size-compact;
+}
+
 .stacked-figure {
     display: inline-flex;
     align-items: center;
@@ -74,7 +83,7 @@ const hasEta = (t: Torrent) => formatEta(t.eta ?? -1) !== ''
 
     .pi {
         font-size: 0.6rem;
-        color: var(--app-text-dim);
+        color: var(--app-dim-text);
     }
 }
 </style>

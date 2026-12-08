@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { updatePrimaryPalette } from '@primeuix/themes'
 import {
     THEMES,
@@ -14,6 +14,7 @@ const MODE_KEY = 'loom-mode'
 const THEME_KEY = 'loom-theme'
 const RAIL_WIDTH_KEY = 'loom-rail-width'
 const RAIL_COLLAPSED_KEY = 'loom-rail-collapsed'
+const DETAIL_WIDTH_KEY = 'loom-detail-width'
 
 // The rail's width in px is the user's, dragged by its edge (AppRail) and kept per device. The
 // limits keep the rail readable at the narrow end and the list roomy at the wide end; the step is
@@ -22,6 +23,32 @@ export const RAIL_WIDTH_DEFAULT = 264
 export const RAIL_WIDTH_MIN = 200
 export const RAIL_WIDTH_MAX = 480
 export const RAIL_WIDTH_STEP = 16
+// The collapsed rail's width: --app-sidebar-collapsed-width in assets/main.scss.
+const RAIL_COLLAPSED_WIDTH = 60
+
+// The torrent detail panel's width in px, dragged by its left edge (TorrentDetailPanel) and kept
+// per device, as the rail's is.
+export const DETAIL_WIDTH_DEFAULT = 480
+export const DETAIL_WIDTH_MIN = 360
+export const DETAIL_WIDTH_MAX = 800
+export const DETAIL_WIDTH_STEP = 16
+
+interface WidthLimits {
+    fallback: number
+    min: number
+    max: number
+}
+
+const RAIL_LIMITS: WidthLimits = {
+    fallback: RAIL_WIDTH_DEFAULT,
+    min: RAIL_WIDTH_MIN,
+    max: RAIL_WIDTH_MAX
+}
+const DETAIL_LIMITS: WidthLimits = {
+    fallback: DETAIL_WIDTH_DEFAULT,
+    min: DETAIL_WIDTH_MIN,
+    max: DETAIL_WIDTH_MAX
+}
 
 // Storage can be blocked or full (private mode); the in-memory value still applies.
 function read(key: string): string | null {
@@ -90,33 +117,36 @@ function themeState() {
 
 // What storage holds may not be a width: anything that is not a finite number (an empty string
 // would read as 0) is the default, and a number out of range is its nearest limit.
-const clampRailWidth = (px: number) =>
-    Number.isNaN(px)
-        ? RAIL_WIDTH_DEFAULT
-        : Math.min(RAIL_WIDTH_MAX, Math.max(RAIL_WIDTH_MIN, Math.round(px)))
+const clampWidth = (px: number, { fallback, min, max }: WidthLimits) =>
+    Number.isNaN(px) ? fallback : Math.min(max, Math.max(min, Math.round(px)))
 
-function loadRailWidth(): number {
-    const stored = read(RAIL_WIDTH_KEY)
-    if (stored === null || stored.trim() === '') return RAIL_WIDTH_DEFAULT
+function loadWidth(key: string, limits: WidthLimits): number {
+    const stored = read(key)
+    if (stored === null || stored.trim() === '') return limits.fallback
     const px = Number(stored)
-    return Number.isFinite(px) ? clampRailWidth(px) : RAIL_WIDTH_DEFAULT
+    return Number.isFinite(px) ? clampWidth(px, limits) : limits.fallback
+}
+
+// The width drawn: the stored one, but no more than `room`, so the list keeps its share. The
+// stored width is not cut, so a window made wider draws it again.
+const drawnWidth = (stored: number, room: number, { min, max }: WidthLimits) =>
+    Math.max(min, Math.min(stored, max, Math.floor(room)))
+
+function windowWidth() {
+    const width = ref(window.innerWidth)
+    window.addEventListener('resize', () => (width.value = window.innerWidth))
+    return width
 }
 
 // The rail: collapsed or not and its width, both kept per device, and the phone's bottom sheet.
-function railState() {
+// It is drawn no wider than half the window.
+function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
-    const railWidth = ref(loadRailWidth())
+    const railWidth = ref(loadWidth(RAIL_WIDTH_KEY, RAIL_LIMITS))
     const mobileNavOpen = ref(false)
 
-    // The width drawn: the stored one, but no more than half the window, so the list keeps its
-    // room. The stored width is not cut, so a window made wider draws it again.
-    const viewportWidth = ref(window.innerWidth)
-    window.addEventListener('resize', () => (viewportWidth.value = window.innerWidth))
     const drawnRailWidth = computed(() =>
-        Math.max(
-            RAIL_WIDTH_MIN,
-            Math.min(railWidth.value, RAIL_WIDTH_MAX, Math.floor(viewportWidth.value / 2))
-        )
+        drawnWidth(railWidth.value, viewportWidth.value / 2, RAIL_LIMITS)
     )
 
     function toggleRail() {
@@ -126,7 +156,7 @@ function railState() {
 
     // A drag sets the width a pixel at a time and saves once, at its end.
     function setRailWidth(px: number) {
-        railWidth.value = clampRailWidth(px)
+        railWidth.value = clampWidth(px, RAIL_LIMITS)
     }
 
     function saveRailWidth() {
@@ -154,4 +184,50 @@ function railState() {
     }
 }
 
-export const useUiStore = defineStore('ui', () => ({ ...themeState(), ...railState() }))
+// The detail panel beside the list, drawn no wider than half the main column (the window less the
+// rail), so the list always keeps at least half of it. That cap wins over the panel's least width:
+// a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The stored width (already
+// within the limits) is not cut.
+function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
+    const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
+
+    const drawnDetailWidth = computed(() => {
+        const railDrawn = rail.railCollapsed.value
+            ? RAIL_COLLAPSED_WIDTH
+            : rail.drawnRailWidth.value
+        return Math.min(detailWidth.value, Math.floor((viewportWidth.value - railDrawn) / 2))
+    })
+
+    function setDetailWidth(px: number) {
+        detailWidth.value = clampWidth(px, DETAIL_LIMITS)
+    }
+
+    function saveDetailWidth() {
+        write(DETAIL_WIDTH_KEY, String(detailWidth.value))
+    }
+
+    return { detailWidth, drawnDetailWidth, setDetailWidth, saveDetailWidth }
+}
+
+// A drag of an edge (the rail's, the detail panel's) is on: the shell turns transitions off and
+// shows the resize cursor over the whole page.
+function dragState() {
+    const resizing = ref(false)
+
+    function setResizing(active: boolean) {
+        resizing.value = active
+    }
+
+    return { resizing, setResizing }
+}
+
+export const useUiStore = defineStore('ui', () => {
+    const viewportWidth = windowWidth()
+    const rail = railState(viewportWidth)
+    return {
+        ...themeState(),
+        ...rail,
+        ...detailState(viewportWidth, rail),
+        ...dragState()
+    }
+})

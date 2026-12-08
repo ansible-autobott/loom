@@ -41,8 +41,11 @@ const summary = computed(() =>
 <style scoped lang="scss">
 @use '@/assets/list-row' as lr;
 
+// Each tone has a bar colour (--tone) and a text colour (--tone-text) for the status, which is
+// small and needs 4.5:1 on the row (the --app-*-text tokens in assets/main.scss).
 .torrent-progress {
     --tone: var(--app-accent);
+    --tone-text: var(--app-accent-text);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -59,18 +62,25 @@ const summary = computed(() =>
 
 .tone-seeding {
     --tone: var(--app-success);
+    --tone-text: var(--app-success);
 }
 
+// The bar is a graphic and needs 3:1 against what is next to it. In the dim text it is, light / dark:
+// 3.74 / 4.43 on its track, 4.88 / 5.43 on a row, 4.62 / 4.67 on a hovered row, and 4.88 / 6.15
+// on a selected row's track.
 .tone-stopped {
-    --tone: var(--app-text-dim);
+    --tone: var(--app-dim-text);
+    --tone-text: var(--app-dim-text);
 }
 
 .tone-checking {
     --tone: var(--app-fav);
+    --tone-text: var(--app-fav-text);
 }
 
 .tone-error {
     --tone: var(--app-danger);
+    --tone-text: var(--app-danger-text);
 }
 
 .torrent-progress-text {
@@ -80,15 +90,18 @@ const summary = computed(() =>
     line-height: 1;
 }
 
+// At the desktop rows' text size (lr.$text-size) in the rows and the detail header; the phone's
+// stacked rows set it to lr.$text-size-compact (TorrentStackedCell).
 .torrent-progress-percent {
     @include lr.data;
+    font-size: lr.$text-size;
     color: var(--app-text-primary);
 }
 
 .torrent-progress-status {
     @include lr.clip;
     font-size: 0.7rem;
-    color: var(--tone);
+    color: var(--tone-text);
 }
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's

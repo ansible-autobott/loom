@@ -78,7 +78,8 @@ describe('AppRail', () => {
         wrapper
             .find('[role="separator"]')
             .element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
-        expect(wrapper.emitted('resizing')).toEqual([[true]])
+        // The drag is the page's: the shell draws the resize cursor everywhere while it lasts.
+        expect(ui.resizing).toBe(true)
 
         window.dispatchEvent(pointer('pointermove', { clientX: 300 }))
         expect(ui.railWidth).toBe(300)
@@ -86,7 +87,7 @@ describe('AppRail', () => {
 
         window.dispatchEvent(pointer('pointerup', { clientX: 300, buttons: 0 }))
         expect(localStorage.getItem('loom-rail-width')).toBe('300')
-        expect(wrapper.emitted('resizing')).toEqual([[true], [false]])
+        expect(ui.resizing).toBe(false)
 
         // The drag is over: later moves do nothing.
         window.dispatchEvent(pointer('pointermove', { clientX: 400 }))

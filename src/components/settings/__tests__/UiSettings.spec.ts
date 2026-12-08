@@ -24,6 +24,56 @@ afterEach(() => {
 })
 
 describe('UiSettings', () => {
+    it('heads the page and titles its sections', () => {
+        const { w } = mountUi()
+        expect(w.get('.page-head h2').text()).toBe('User interface')
+        expect(w.get('.page-head-sub').text()).toBe(
+            'Stored in this browser. Changes apply at once.'
+        )
+        expect(w.findAll('.settings-section-title').map((t) => t.text())).toEqual([
+            'Appearance',
+            'Display',
+            'Table',
+            'Columns',
+            'Data',
+            'Reset'
+        ])
+    })
+
+    it('says the table description once, on its section', () => {
+        const { w } = mountUi()
+        expect(w.text().split('The order the torrent list opens with.')).toHaveLength(2)
+    })
+
+    it('shows the columns as a table in their own section', () => {
+        const { w } = mountUi()
+        const section = w
+            .findAll('section.settings-section')
+            .find((s) => s.find('.settings-section-title').text() === 'Columns')!
+        const table = section.get('table')
+        expect(table.findAll('th').map((th) => th.text())).toEqual([
+            'Show',
+            'Column',
+            'Width',
+            'Order'
+        ])
+        expect(table.get('th .sr-only').text()).toBe('Order')
+        expect(table.find('#col-enabled-ratio').exists()).toBe(true)
+    })
+
+    it('stacks the common paths row', () => {
+        const { w } = mountUi()
+        const row = w
+            .findAll('.settings-row')
+            .find((r) => r.get('.settings-row-name').text() === 'Common paths')!
+        expect(row.classes()).toContain('stacked')
+    })
+
+    it('puts Reset on the danger card', () => {
+        const { w } = mountUi()
+        expect(w.get('.settings-card.danger').find('[data-test="reset-prefs"]').exists()).toBe(true)
+    })
+
     it('applies a pref at once', async () => {
         const { w, prefs } = mountUi()
         expect(prefs.prefs.notation24h).toBe(true)

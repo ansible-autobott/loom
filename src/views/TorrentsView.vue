@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AddButton from '@/components/topbar/AddButton.vue'
 import SettingsLink from '@/components/topbar/SettingsLink.vue'
 import SpeedReadout from '@/components/topbar/SpeedReadout.vue'
@@ -9,7 +9,7 @@ import PriorityFilters from '@/components/rail/PriorityFilters.vue'
 import RailStats from '@/components/rail/RailStats.vue'
 import StatusFilters from '@/components/rail/StatusFilters.vue'
 import TrackerFilters from '@/components/rail/TrackerFilters.vue'
-import TorrentDetailDialog from '@/components/detail/TorrentDetailDialog.vue'
+import TorrentDetailPanel from '@/components/detail/TorrentDetailPanel.vue'
 import AddDialog from '@/components/dialogs/AddDialog.vue'
 import LabelsDialog from '@/components/dialogs/LabelsDialog.vue'
 import LocationDialog from '@/components/dialogs/LocationDialog.vue'
@@ -42,10 +42,9 @@ const shown = computed(() => filterTorrents(torrents.value, listView.filters))
 // Over the whole list, so each filter's count holds whatever else is filtered.
 const counts = computed(() => countBy(torrents.value))
 
-// Which dialog is open, and what it acts on. The dialogs come in later tasks.
-type DialogName = 'add' | 'remove' | 'labels' | 'location' | 'detail'
+// Which dialog is open, and what it acts on.
+type DialogName = 'add' | 'remove' | 'labels' | 'location'
 const openDialog = ref<DialogName | null>(null)
-const detailId = ref<TorrentId | null>(null)
 const addFiles = ref<File[]>([])
 
 function openAdd() {
@@ -56,11 +55,6 @@ function openAdd() {
 function openAddWith(files: File[]) {
     addFiles.value = files
     openDialog.value = 'add'
-}
-
-function openDetail(id: TorrentId) {
-    detailId.value = id
-    openDialog.value = 'detail'
 }
 
 const menu = ref<InstanceType<typeof TorrentContextMenu> | null>(null)
@@ -75,28 +69,96 @@ function closeDialog() {
     openDialog.value = null
 }
 
+// The detail panel's torrent, null while it is closed. It is no dialog: Remove, Labels and
+// Location open over it.
+const detailId = ref<TorrentId | null>(null)
+const panel = ref<InstanceType<typeof TorrentDetailPanel> | null>(null)
+// The last element focused in the list, which focus goes back to when the panel closes.
+let listFocus: EventTarget | null = null
+
+function onListFocus(e: FocusEvent) {
+    listFocus = e.target
+}
+
+// Opened by keyboard or the menu (whose focus goes as it closes), focus moves to the panel's
+// heading; opened by a click, it stays in the table.
+async function openDetail(id: TorrentId, via: 'keyboard' | 'pointer') {
+    detailId.value = id
+    if (via === 'pointer') return
+    await nextTick()
+    panel.value?.focusHeading()
+}
+
+// Focus in the panel goes back to the list on close, and so does focus the panel took with it: a
+// phone's sheet has slid out, its focused element gone, before it reports its close.
+function closeDetail() {
+    const active = document.activeElement
+    const inPanel = active?.closest('.detail-panel') != null
+    const lost = active === null || active === document.body
+    if ((inPanel || lost) && listFocus instanceof HTMLElement && listFocus.isConnected) {
+        listFocus.focus()
+    }
+    detailId.value = null
+}
+
+// The panel follows the selection: one selected row is the torrent to show; with none or several
+// it keeps its own. A filter that hides the row leaves none selected.
+const soleSelectedId = computed(() =>
+    selectedIds.value.length === 1 ? selectedIds.value[0] : null
+)
+watch(soleSelectedId, (id) => {
+    if (id !== null && detailId.value !== null) detailId.value = id
+})
+
+// A torrent the daemon no longer has closes its panel; one the filters hide does not.
+const detailGone = computed(
+    () => detailId.value !== null && !torrents.value.some((t) => t.id === detailId.value)
+)
+watch(detailGone, (gone) => {
+    if (gone) closeDetail()
+})
+
 // After a daemon restart the ids may name other torrents: nothing chosen by id may stay chosen.
 // Add acts on no torrent, so it stays open.
 watch(sessionGeneration, () => {
     listView.clearSelection()
+    closeDetail()
     if (openDialog.value !== 'add') openDialog.value = null
 })
 
-// Delete removes the selection, unless the key belongs to a field or a dialog.
+// A form field takes its own keys.
+const FIELD = 'input, textarea, select, [contenteditable]'
+
+// Delete removes the selection, unless the key belongs to a field, a dialog or the panel.
 function onDelete(e: KeyboardEvent) {
     if (e.key !== 'Delete' || openDialog.value !== null) return
     const target = e.target
-    if (
-        target instanceof Element &&
-        target.closest('input, textarea, select, [contenteditable], .p-dialog')
-    )
-        return
+    if (target instanceof Element && target.closest(`${FIELD}, .p-dialog, .detail-panel`)) return
     if (selectedIds.value.length === 0) return
     openDialog.value = 'remove'
 }
 
-onMounted(() => window.addEventListener('keydown', onDelete))
-onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
+// Escape clears the selection and closes the panel, unless a field, a dialog, the menu or a
+// component has handled it. It listens on the window, so it works wherever focus is. A
+// DataTable's row prevents every key it has no use for, Escape too: from a row it is still ours.
+function onEscape(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || openDialog.value !== null) return
+    const target = e.target instanceof Element ? e.target : null
+    const fromRow = target?.closest('tr[data-p-index]') != null
+    if (e.defaultPrevented && !fromRow) return
+    if (target?.closest(`${FIELD}, .p-dialog, .p-contextmenu`)) return
+    listView.clearSelection()
+    if (detailId.value !== null) closeDetail()
+}
+
+onMounted(() => {
+    window.addEventListener('keydown', onDelete)
+    window.addEventListener('keydown', onEscape)
+})
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onDelete)
+    window.removeEventListener('keydown', onEscape)
+})
 </script>
 
 <template>
@@ -131,18 +193,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
             <i class="pi pi-spin pi-spinner" aria-hidden="true" />
             <span>Loading torrents…</span>
         </div>
-        <TorrentDropzone v-else @drop="openAddWith">
-            <TorrentTable :torrents="shown" @open="openDetail" @context="(e) => menu?.show(e)" />
-        </TorrentDropzone>
+        <div v-else class="torrents-body">
+            <TorrentDropzone @drop="openAddWith" @focusin="onListFocus">
+                <TorrentTable
+                    :torrents="shown"
+                    @open="openDetail"
+                    @context="(e) => menu?.show(e)"
+                />
+            </TorrentDropzone>
+            <TorrentDetailPanel
+                v-if="detailId !== null"
+                :id="detailId"
+                ref="panel"
+                @close="closeDetail"
+            />
+        </div>
         <TorrentContextMenu
             ref="menu"
             :torrents="shown"
             @remove="openDialog = 'remove'"
             @labels="openDialog = 'labels'"
             @location="openDialog = 'location'"
-            @details="openDetail"
+            @details="(id) => openDetail(id, 'keyboard')"
         />
-        <TorrentDetailDialog v-if="openDialog === 'detail'" :id="detailId" @close="closeDialog" />
         <AddDialog v-if="openDialog === 'add'" :files="addFiles" @close="closeDialog" />
         <RemoveDialog v-if="openDialog === 'remove'" :ids="selectedIds" @close="closeDialog" />
         <LabelsDialog
@@ -163,7 +236,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
 <style scoped lang="scss">
 @use '@/assets/rail';
 
-// What a phone's bar has no room for. It sits under the pinned stats panel and scrolls with the
+// What a phone's bar has no room for. It sits under the stats panel and scrolls with the
 // filters; the sheet runs edge to edge, so it keeps the rail rows' inset.
 .rail-phone-controls {
     display: flex;
@@ -182,6 +255,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     min-height: 0;
 }
 
+// The table beside the detail panel, which narrows it.
+.torrents-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+// The loading and error text sit on the background (.main-content), not the surface: the secondary
+// text there is 6.39:1 light, 8.18:1 dark; the danger text 4.69:1 light, 6.11:1 dark.
 .torrents-state {
     display: flex;
     flex: 1;
@@ -189,13 +271,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
     justify-content: center;
     gap: 0.5rem;
     padding: 1rem;
-    color: var(--app-text-dim);
+    color: var(--app-text-secondary);
     text-align: center;
     font-size: 0.85rem;
 }
 
 .torrents-error {
-    color: var(--app-danger);
+    color: var(--app-danger-text);
 }
 
 .visually-hidden {

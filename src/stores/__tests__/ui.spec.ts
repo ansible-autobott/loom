@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { primaryPalettes } from '@/theme'
-import { RAIL_WIDTH_DEFAULT, RAIL_WIDTH_MAX, RAIL_WIDTH_MIN, useUiStore } from '../ui'
+import {
+    DETAIL_WIDTH_DEFAULT,
+    DETAIL_WIDTH_MAX,
+    DETAIL_WIDTH_MIN,
+    RAIL_WIDTH_DEFAULT,
+    RAIL_WIDTH_MAX,
+    RAIL_WIDTH_MIN,
+    useUiStore
+} from '../ui'
 
 const mocks = vi.hoisted(() => ({ updatePrimaryPalette: vi.fn() }))
 
@@ -73,6 +81,75 @@ describe('useUiStore', () => {
 
         resizeWindow(1920)
         expect(ui.drawnRailWidth).toBe(400)
+    })
+
+    it('clamps and persists the detail panel width', () => {
+        const ui = useUiStore()
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
+        expect(DETAIL_WIDTH_DEFAULT).toBe(480)
+
+        ui.setDetailWidth(9999)
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_MAX)
+        ui.setDetailWidth(10)
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_MIN)
+        ui.setDetailWidth(NaN)
+        expect(ui.detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
+
+        ui.setDetailWidth(9999)
+        expect(localStorage.getItem('loom-detail-width')).toBeNull()
+        ui.saveDetailWidth()
+        expect(localStorage.getItem('loom-detail-width')).toBe('800')
+        // The rail's width is its own.
+        expect(localStorage.getItem('loom-rail-width')).toBeNull()
+    })
+
+    it('reads a stored detail width, clamped, and the default for a corrupt one', () => {
+        localStorage.setItem('loom-detail-width', '500')
+        expect(useUiStore().detailWidth).toBe(500)
+
+        for (const stored of ['abc', '', '  ', 'Infinity']) {
+            localStorage.setItem('loom-detail-width', stored)
+            setActivePinia(createPinia())
+            expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_DEFAULT)
+        }
+
+        localStorage.setItem('loom-detail-width', '100')
+        setActivePinia(createPinia())
+        expect(useUiStore().detailWidth).toBe(DETAIL_WIDTH_MIN)
+    })
+
+    // The main column is the window less the rail, drawn or collapsed (60px). Half of it is a hard
+    // cap, below even the panel's least width.
+    it('draws the detail panel no wider than half the main column, keeping the stored width', () => {
+        const ui = useUiStore()
+        ui.setDetailWidth(700)
+        expect(ui.drawnDetailWidth).toBe(700)
+
+        // 1200 - 264 = 936 for the list and the panel.
+        resizeWindow(1200)
+        expect(ui.drawnDetailWidth).toBe(468)
+        expect(ui.detailWidth).toBe(700)
+
+        ui.setRailWidth(400)
+        expect(ui.drawnDetailWidth).toBe(400)
+        ui.toggleRail()
+        expect(ui.drawnDetailWidth).toBe(570)
+
+        // Half the main column wins over the panel's least width: the list keeps its half.
+        // 700 - 60 = 640, of which the panel draws 320.
+        resizeWindow(700)
+        expect(ui.drawnDetailWidth).toBe(320)
+        expect(ui.drawnDetailWidth).toBeLessThan(DETAIL_WIDTH_MIN)
+
+        // 768 - 264 = 504 with the rail drawn again, of which the panel draws 252.
+        ui.setRailWidth(264)
+        ui.toggleRail()
+        resizeWindow(768)
+        expect(ui.drawnDetailWidth).toBe(252)
+        expect(ui.detailWidth).toBe(700)
+
+        resizeWindow(1920)
+        expect(ui.drawnDetailWidth).toBe(700)
     })
 
     it('collapses the rail and keeps it collapsed on the device', () => {

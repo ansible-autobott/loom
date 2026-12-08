@@ -21,8 +21,10 @@ import { useListViewStore } from '@/stores/listView'
 import { usePrefsStore } from '@/stores/prefs'
 
 const props = defineProps<{ torrents: Torrent[] }>()
+// `via` tells the view what opened the torrent: Enter moves focus to its detail, a click leaves
+// focus in the table.
 const emit = defineEmits<{
-    open: [id: TorrentId]
+    open: [id: TorrentId, via: 'keyboard' | 'pointer']
     context: [event: MouseEvent | TouchEvent]
 }>()
 
@@ -125,7 +127,8 @@ function onRowClick(e: DataTableRowClickEvent) {
     const event = e.originalEvent
     // The DataTable reports Enter on a focused row as a click of it.
     const enter = event instanceof KeyboardEvent && event.key === 'Enter'
-    if (isMobile.value || enter) emit('open', (e.data as Torrent).id)
+    if (isMobile.value || enter)
+        emit('open', (e.data as Torrent).id, enter ? 'keyboard' : 'pointer')
 }
 
 // The menu acts on the selection: a row outside it becomes the selection first.
@@ -200,7 +203,7 @@ function onKeydown(e: KeyboardEvent) {
             @column-reorder="onReorder"
             @column-resize-end="onResizeEnd"
             @row-click="onRowClick"
-            @row-dblclick="emit('open', $event.data.id)"
+            @row-dblclick="emit('open', $event.data.id, 'pointer')"
             @row-contextmenu="onRowContext"
         >
             <Column v-if="isMobile" column-key="stacked">
