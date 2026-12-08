@@ -89,7 +89,10 @@ describe('TorrentCell', () => {
 
         const priv = (is_private: boolean) =>
             mount(TorrentCell, { props: { torrent: { ...T, is_private }, column: 'private' } })
-        expect(priv(true).find('.pi-lock').exists()).toBe(true)
+        // A named image to assistive tech: an aria-label alone is not read on a bare <i>.
+        const lock = priv(true).get('.pi-lock')
+        expect(lock.attributes('role')).toBe('img')
+        expect(lock.attributes('aria-label')).toBe('Private')
         expect(priv(false).find('.pi-lock').exists()).toBe(false)
     })
 
