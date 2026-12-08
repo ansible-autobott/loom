@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import Checkbox from 'primevue/checkbox'
+import Menu from 'primevue/menu'
+import type { MenuItem } from 'primevue/menuitem'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { useDraggable, type DraggableEvent } from 'vue-draggable-plus'
 import { moveItem } from '@/lib/arrays'
@@ -10,8 +12,8 @@ import { usePrefsStore } from '@/stores/prefs'
 
 // The table's columns in display order. Every change writes the whole array, so the prefs store
 // validates and saves it as one value. A row moves by its handle: dragged with a pointer or a
-// finger, or one place per up or down arrow key. Widths are not set here: the table sets them when
-// a column edge is dragged.
+// finger, one place per up or down arrow key, or one place from the handle's menu (Move up, Move
+// down). Widths are not set here: the table sets them when a column edge is dragged.
 const prefsStore = usePrefsStore()
 const columns = computed(() => prefsStore.prefs.columns)
 const labelOf = (id: string) => COLUMNS.find((c) => c.id === id)?.label ?? id
@@ -51,17 +53,65 @@ function move(from: number, to: number): string | undefined {
     return id
 }
 
+// Moves a column one place from its handle, by a key or the menu, and gives that handle the focus
+// back: Vue moves the row's node, which drops the focus.
+async function step(index: number, by: -1 | 1) {
+    const id = move(index, index + by)
+    if (id === undefined) return
+    await nextTick()
+    handles.get(id)?.focus()
+}
+
 const STEP: Partial<Record<string, -1 | 1>> = { ArrowUp: -1, ArrowDown: 1 }
 
-async function onHandleKey(event: KeyboardEvent, index: number) {
+function onHandleKey(event: KeyboardEvent, index: number) {
     const by = STEP[event.key]
     if (by === undefined) return
     event.preventDefault()
-    const id = move(index, index + by)
-    if (id === undefined) return
-    // Vue moves the row's node, which drops the focus.
-    await nextTick()
-    handles.get(id)?.focus()
+    void step(index, by)
+}
+
+// One popup menu serves every handle: a click on a handle (the button turns Enter and Space into
+// one) opens it for that column, with the moves of the arrow keys. menuFor is the column it acts
+// on; expandedFor the one whose handle shows it open, from the menu's show until its hide.
+const menu = ref<InstanceType<typeof Menu> | null>(null)
+const menuFor = ref<string>()
+const expandedFor = ref<string>()
+const menuItems = computed<MenuItem[]>(() => {
+    const index = columns.value.findIndex((c) => c.id === menuFor.value)
+    return [
+        {
+            label: 'Move up',
+            disabled: index <= 0,
+            command: () => void step(index, -1)
+        },
+        {
+            label: 'Move down',
+            disabled: index < 0 || index >= columns.value.length - 1,
+            command: () => void step(index, 1)
+        }
+    ]
+})
+
+// A drag can end in a click on its handle: where SortableJS emulates the drag with pointer events
+// (no native drag and drop, as on iOS), a release on the handle clicks it, and SortableJS's own
+// guard against that click is gone after the first dragover. That click is the drop's, not a
+// request for the menu: clicks are ignored from the drag's start until the drop's events are done.
+let dragging = false
+
+async function onHandleClick(event: MouseEvent, id: string) {
+    if (dragging) return
+    const target = event.currentTarget
+    if (expandedFor.value !== undefined) {
+        // A second click on the open handle closes the menu. A click on another handle has
+        // already closed it (an outside click), but it must be gone before it opens again, or it
+        // would stay where it was drawn.
+        menu.value?.hide()
+        if (expandedFor.value === id) return
+        await nextTick()
+    }
+    menuFor.value = id
+    menu.value?.show(event, target)
 }
 
 // SortableJS drags a row by its handle only, so a swipe elsewhere on the row still scrolls the
@@ -76,6 +126,15 @@ useDraggable(tbody, {
     ghostClass: 'dragging',
     onChoose: (event: DraggableEvent) => {
         followerOfDragged = event.item.nextSibling
+    },
+    onStart: () => {
+        dragging = true
+    },
+    // The click that ends a drag comes in the same task as the drop, before this timer.
+    onEnd: () => {
+        setTimeout(() => {
+            dragging = false
+        })
     },
     onUpdate: (event: DraggableEvent) => {
         event.from.insertBefore(event.item, followerOfDragged)
@@ -104,7 +163,10 @@ useDraggable(tbody, {
                             :data-test="`col-grip-${c.id}`"
                             :aria-label="`Move ${labelOf(c.id)}, position ${i + 1} of ${columns.length}`"
                             aria-describedby="col-order-help"
+                            aria-haspopup="menu"
+                            :aria-expanded="expandedFor === c.id"
                             @keydown="onHandleKey($event, i)"
+                            @click="onHandleClick($event, c.id)"
                         >
                             <i class="pi pi-bars" aria-hidden="true" />
                         </button>
@@ -132,6 +194,14 @@ useDraggable(tbody, {
             Drag a row by its handle, or focus the handle and press the up or down arrow key.
         </p>
         <p class="sr-only" aria-live="polite" data-test="col-order-live">{{ announcement }}</p>
+        <Menu
+            ref="menu"
+            :model="menuItems"
+            popup
+            :aria-label="menuFor && `Move ${labelOf(menuFor)}`"
+            @show="expandedFor = menuFor"
+            @hide="expandedFor = undefined"
+        />
     </div>
 </template>
 

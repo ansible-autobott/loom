@@ -4,6 +4,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import type { DraggableEvent, UseDraggableOptions } from 'vue-draggable-plus'
+import { COLUMNS } from '@/lib/columns'
 import { usePrefsStore } from '@/stores/prefs'
 import ColumnsEditor from '../ColumnsEditor.vue'
 
@@ -29,7 +30,11 @@ function mountEditor() {
     const prefs = usePrefsStore()
     prefs.init({})
     const w = mount(ColumnsEditor, {
-        global: { plugins: [PrimeVue, pinia] },
+        global: {
+            // The real transition, so the menu reports its show and hide as in the browser.
+            stubs: { transition: false },
+            plugins: [PrimeVue, pinia]
+        },
         attachTo: document.body
     })
     wrapper = w
@@ -42,6 +47,33 @@ function mountEditor() {
     return { w, prefs, ids, handle, live, drawn }
 }
 
+const labelOf = (id: string) => COLUMNS.find((c) => c.id === id)!.label
+
+// The grips' shared menu, drawn into the body while it is open.
+const menu = () => document.querySelector<HTMLElement>('.p-menu')
+const menuItem = (label: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('.p-menu-item')).find(
+        (li) => li.textContent?.trim() === label
+    )!
+const menuLabels = () =>
+    Array.from(document.querySelectorAll('.p-menu-item')).map((li) => li.textContent?.trim())
+
+// Opens the menu of a column's grip with a click and waits for it to show. The menu's portal
+// draws itself a tick after the mount; opened in that same tick, it would skip its enter
+// transition (and its show), which no user can do.
+async function openMenu(grip: ReturnType<ReturnType<typeof mountEditor>['handle']>) {
+    await nextTick()
+    await grip.trigger('click')
+    await vi.waitFor(() => expect(grip.attributes('aria-expanded')).toBe('true'))
+}
+
+// Picks an item of the open menu with a click and waits for the menu to close.
+async function pick(label: string) {
+    menuItem(label).querySelector<HTMLElement>('.p-menu-item-content')!.click()
+    await vi.waitFor(() => expect(menu()).toBeNull())
+    await nextTick()
+}
+
 // A pointer drag of the row at from to index to, as SortableJS performs it: it picks the row,
 // moves the row's node itself, then reports the indexes.
 async function drag(from: number, to: number) {
@@ -51,12 +83,14 @@ async function drag(from: number, to: number) {
     const event = (e: Partial<Omit<DraggableEvent, 'item'>> & { item: HTMLElement }) =>
         e as DraggableEvent
     sortable.options!.onChoose!(event({ item, from: tbody, oldIndex: from }))
+    sortable.options!.onStart!(event({ item, from: tbody, oldIndex: from }))
     if (from !== to) {
         tbody.insertBefore(item, rows().filter((r) => r !== item)[to] ?? null)
     }
     sortable.options!.onUpdate!(
         event({ item, from: tbody, to: tbody, oldIndex: from, newIndex: to })
     )
+    sortable.options!.onEnd!(event({ item, from: tbody, to: tbody, oldIndex: from, newIndex: to }))
     await nextTick()
 }
 
@@ -178,6 +212,112 @@ describe('ColumnsEditor', () => {
             // First in its row.
             expect(h.element.closest('td')).toBe(h.element.closest('tr')!.firstElementChild)
         }
+    })
+
+    it('opens a menu of moves from the grip', async () => {
+        const { ids, handle } = mountEditor()
+        const grip = handle(ids()[1])
+        expect(grip.attributes('aria-haspopup')).toBe('menu')
+        expect(grip.attributes('aria-expanded')).toBe('false')
+        expect(menu()).toBeNull()
+
+        await openMenu(grip)
+        expect(menuLabels()).toEqual(['Move up', 'Move down'])
+        expect(menu()!.querySelector('[role="menu"]')!.getAttribute('aria-label')).toBe(
+            `Move ${labelOf(ids()[1])}`
+        )
+        for (const id of ids().filter((id) => id !== ids()[1])) {
+            expect(handle(id).attributes('aria-expanded')).toBe('false')
+        }
+    })
+
+    it('moves a column down from the menu, announces it and focuses its grip again', async () => {
+        const { prefs, ids, handle, live } = mountEditor()
+        const set = vi.spyOn(prefs, 'set')
+        const n = ids().length
+        const [first, second] = ids()
+
+        await openMenu(handle(first))
+        await pick('Move down')
+        expect(ids().slice(0, 2)).toEqual([second, first])
+        expect(set).toHaveBeenCalledTimes(1)
+        expect(live()).toBe(`Name moved to position 2 of ${n}.`)
+        expect(document.activeElement).toBe(handle(first).element)
+        expect(handle(first).attributes('aria-expanded')).toBe('false')
+    })
+
+    it('moves a column up from the menu', async () => {
+        const { ids, handle, live } = mountEditor()
+        const n = ids().length
+        const [first, second, third] = ids()
+
+        await openMenu(handle(third))
+        await pick('Move up')
+        expect(ids().slice(0, 3)).toEqual([first, third, second])
+        expect(live()).toBe(`${labelOf(third)} moved to position 2 of ${n}.`)
+        expect(document.activeElement).toBe(handle(third).element)
+    })
+
+    it('disables Move up on the first row and Move down on the last', async () => {
+        const { prefs, ids, handle, live } = mountEditor()
+        const before = ids()
+
+        await openMenu(handle(before[0]))
+        expect(menuItem('Move up').getAttribute('aria-disabled')).toBe('true')
+        expect(menuItem('Move down').getAttribute('aria-disabled')).toBe('false')
+        menuItem('Move up').querySelector<HTMLElement>('.p-menu-item-content')!.click()
+        await nextTick()
+        expect(prefs.prefs.columns.map((c) => c.id)).toEqual(before)
+
+        await openMenu(handle(before[before.length - 1]))
+        expect(menuItem('Move up').getAttribute('aria-disabled')).toBe('false')
+        expect(menuItem('Move down').getAttribute('aria-disabled')).toBe('true')
+        menuItem('Move down').querySelector<HTMLElement>('.p-menu-item-content')!.click()
+        await nextTick()
+        expect(ids()).toEqual(before)
+        expect(live()).toBe('')
+    })
+
+    it('closes the menu on a second click of its grip', async () => {
+        const { ids, handle } = mountEditor()
+        const grip = handle(ids()[0])
+        await openMenu(grip)
+        await grip.trigger('click')
+        await vi.waitFor(() => expect(menu()).toBeNull())
+        expect(grip.attributes('aria-expanded')).toBe('false')
+    })
+
+    // The menu moves to the other row: a pick there moves that row, not the first one.
+    it('opens the menu of another grip clicked while it is open', async () => {
+        const { ids, handle } = mountEditor()
+        const [first, second, third] = ids()
+        await openMenu(handle(first))
+        await openMenu(handle(third))
+        expect(handle(first).attributes('aria-expanded')).toBe('false')
+        expect(document.querySelectorAll('.p-menu')).toHaveLength(1)
+
+        await pick('Move up')
+        expect(ids().slice(0, 3)).toEqual([first, third, second])
+    })
+
+    // SortableJS can end a pointer drag with a click on the grip; that click is the drop's.
+    it('does not open the menu for the click that ends a drag', async () => {
+        const { ids, handle } = mountEditor()
+        const before = ids()
+        const item = handle(before[0]).element.closest('tr')!
+        const tbody = item.parentElement!
+        const event = { item, from: tbody, to: tbody, oldIndex: 0 } as unknown as DraggableEvent
+
+        sortable.options!.onStart!(event)
+        await handle(before[0]).trigger('click')
+        sortable.options!.onEnd!(event)
+        await handle(before[0]).trigger('click')
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        expect(menu()).toBeNull()
+        expect(handle(before[0]).attributes('aria-expanded')).toBe('false')
+
+        // A click of its own, once the drop is over, opens it.
+        await openMenu(handle(before[0]))
     })
 
     it('announces politely', () => {
