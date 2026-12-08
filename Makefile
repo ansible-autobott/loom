@@ -141,6 +141,13 @@ lint-actions: $(ACTIONLINT) $(SHELLCHECK) $(ZIZMOR) ## check the GitHub workflow
 	if [ $$fail -ne 0 ]; then exit 1; fi; \
 	echo "✅ actionlint and zizmor found no issues"
 
+# npm audit of the dependencies the release ships (--omit=dev), failing at high severity. The advisory database changes
+# over time, so the same commit can pass today and fail tomorrow: not in verify, but run daily by
+# .github/workflows/audit.yml and by make tag before it creates a tag.
+audit: ## report known vulnerabilities of the production dependencies with npm audit (not in verify)
+	@npm audit --omit=dev --audit-level=high
+	@echo "✅ npm audit found no high or critical vulnerabilities"
+
 test-watch: ## run tests in watch mode
 	@npm run test:watch
 
@@ -148,7 +155,7 @@ test-watch: ## run tests in watch mode
 # CI, the release workflow and `make tag`. verify does not call check: one list each, so no gate runs twice. coverage
 # runs the unit tests, so verify has no test of its own.
 CHECK_TARGETS := lint fmt-check type-check test
-VERIFY_TARGETS := lint fmt-check type-check coverage build license-check spell secrets
+VERIFY_TARGETS := lint fmt-check type-check coverage build license-check spell secrets lint-actions
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, so make -n lists the commands of every
@@ -218,6 +225,13 @@ $(ZIZMOR):
 
 tools: $(GITLEAKS) $(ACTIONLINT) $(SHELLCHECK) $(TYPOS) $(ZIZMOR) ## download the pinned release binaries into bin/
 
+# lefthook (https://github.com/evilmartians/lefthook), pinned in package-lock.json and configured in lefthook.yml: its
+# pre-commit hook runs `make check`. Plain `lefthook install`: it refuses when git's core.hooksPath is set (a global
+# hooks dir, say), and this target never overrides that, since --force or --reset-hooks-path would change your git
+# setup. DEVELOPMENT.md says what to do then.
+hooks: ## install the git hooks of lefthook.yml (pre-commit: make check)
+	@npx --no-install lefthook install
+
 #==========================================================================================
 #  Help
 #==========================================================================================
@@ -230,6 +244,6 @@ print-%:
 	fi
 	@printf '%s\n' '$($*)'
 
-.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions test-watch check verify tools help
+.PHONY: default prepare fmt run build lint fmt-check type-check test coverage license-check spell secrets secrets-range lint-actions audit test-watch check verify tools hooks help
 help: # Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
