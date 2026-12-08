@@ -36,23 +36,18 @@ export interface DiscardGuardOptions {
 // A guard's question settles as true, not as kept: vue-router has a newer navigation pending, so
 // it cancels this one at its next check and the navigation never completes. A guard's false would
 // abort it instead, and an aborted Back or Forward has vue-router move the browser's history back,
-// while the newer navigation still runs: the address would no longer match the page. A question
-// asked through confirmDiscard has no navigation behind it, and settles as kept.
+// while the newer navigation still runs: the address would no longer match the page.
 let settleOpen: (() => void) | null = null
 
 export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptions) {
     const confirm = useConfirm()
 
-    // Resolves true when the person discards, false when they keep the changes.
-    function confirmDiscard(prompt: DiscardPrompt = options.prompt): Promise<boolean> {
-        return ask(prompt, false)
-    }
-
-    // Asks `prompt`; `replaced` is the answer when a newer question takes the dialog over.
-    function ask(prompt: DiscardPrompt, replaced: boolean): Promise<boolean> {
+    // Asks `prompt`; resolves true when the person discards (or a newer question takes the dialog
+    // over), false when they keep the changes.
+    function ask(prompt: DiscardPrompt): Promise<boolean> {
         settleOpen?.()
         return new Promise((resolve) => {
-            const settle = () => answer(replaced)
+            const settle = () => answer(true)
             const answer = (discard: boolean) => {
                 if (settleOpen === settle) settleOpen = null
                 resolve(discard)
@@ -75,7 +70,7 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
         })
     }
 
-    const guard = () => !dirty() || ask(options.prompt, true)
+    const guard = () => !dirty() || ask(options.prompt)
     onBeforeRouteLeave(guard)
     const onUpdate = options.onUpdate
     if (typeof onUpdate === 'function')
@@ -100,6 +95,4 @@ export function useDiscardGuard(dirty: () => boolean, options: DiscardGuardOptio
         { immediate: true }
     )
     onBeforeUnmount(() => window.removeEventListener('beforeunload', askBeforeUnload))
-
-    return { confirmDiscard }
 }
