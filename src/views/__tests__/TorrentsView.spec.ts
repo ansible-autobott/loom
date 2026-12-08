@@ -132,8 +132,11 @@ describe('TorrentsView', () => {
         mocks.setSession.mockResolvedValue(undefined)
         mocks.sessionGeneration.mockReturnValue(0)
     })
-    afterEach(() => {
+    afterEach(async () => {
         mounted.splice(0).forEach((w) => w.unmount())
+        // An unmounted PrimeVue tooltip removes itself on a 0ms timer; run it while jsdom is
+        // still up, or it fires after the file's teardown and finds no document (LOOM-52).
+        await new Promise((resolve) => setTimeout(resolve, 0))
         document.body.innerHTML = ''
         vi.restoreAllMocks()
     })
@@ -413,6 +416,37 @@ describe('TorrentsView', () => {
             keydown(table, 'Escape')
             await flushPromises()
             expect(panelId(wrapper)).toBeNull()
+        })
+
+        it('clears the selection and closes on Escape from anywhere in the page', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            listView.select([2])
+            await openPanel(wrapper, 2, 'pointer')
+
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(listView.selection.size).toBe(0)
+
+            // With the panel closed, Escape still clears a selection.
+            listView.select([1, 3])
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(listView.selection.size).toBe(0)
+        })
+
+        it('leaves the selection to a dialog that takes Escape', async () => {
+            await mountView()
+            const listView = useListViewStore()
+            listView.select([1, 2])
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
+            await flushPromises()
+            expect(document.body.textContent).toContain('Remove torrents')
+
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+            await flushPromises()
+            expect(listView.selection.size).toBe(2)
         })
 
         it('leaves Delete to the selection while open, but not from inside the panel', async () => {

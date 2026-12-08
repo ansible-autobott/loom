@@ -138,15 +138,24 @@ function onDelete(e: KeyboardEvent) {
     openDialog.value = 'remove'
 }
 
-// Escape in the view closes the panel, unless a field or a component has handled it.
+// Escape clears the selection and closes the panel, unless a field, a dialog, the menu or a
+// component has handled it. It listens on the window, so it works wherever focus is.
 function onEscape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.defaultPrevented || detailId.value === null) return
-    if (e.target instanceof Element && e.target.closest(FIELD)) return
-    closeDetail()
+    if (e.key !== 'Escape' || e.defaultPrevented || openDialog.value !== null) return
+    const target = e.target
+    if (target instanceof Element && target.closest(`${FIELD}, .p-dialog, .p-contextmenu`)) return
+    listView.clearSelection()
+    if (detailId.value !== null) closeDetail()
 }
 
-onMounted(() => window.addEventListener('keydown', onDelete))
-onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
+onMounted(() => {
+    window.addEventListener('keydown', onDelete)
+    window.addEventListener('keydown', onEscape)
+})
+onBeforeUnmount(() => {
+    window.removeEventListener('keydown', onDelete)
+    window.removeEventListener('keydown', onEscape)
+})
 </script>
 
 <template>
@@ -171,7 +180,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onDelete))
         <TrackerFilters :counts="counts" />
     </Teleport>
 
-    <div class="torrents-view" @keydown="onEscape">
+    <div class="torrents-view">
         <h1 class="visually-hidden">Torrents</h1>
         <div v-if="!loaded && loadError" class="torrents-state torrents-error" role="alert">
             <i class="pi pi-exclamation-triangle" aria-hidden="true" />
