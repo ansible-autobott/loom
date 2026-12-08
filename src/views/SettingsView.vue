@@ -9,7 +9,7 @@ import SpeedSettings from '@/components/settings/SpeedSettings.vue'
 import TorrentsSettings from '@/components/settings/TorrentsSettings.vue'
 import UiSettings from '@/components/settings/UiSettings.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
-import { isSettingsSection, type SettingsSection } from '@/lib/sessionForm'
+import { isSettingsSection, type SettingsSection } from '@/lib/settings'
 
 // The settings page, in codex's shell: a centered column with the page title, then the sidebar
 // beside the open section. The route is railless (router/index.ts), so no app rail sits beside it;

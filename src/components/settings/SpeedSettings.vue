@@ -8,7 +8,6 @@ import { useSessionForm } from '@/composables/useSessionForm'
 import {
     SCHED_DAYS,
     SCHED_PRESETS,
-    SETTINGS_ICONS,
     daysToMask,
     fieldErrors,
     maskToDays,
@@ -16,6 +15,7 @@ import {
     timeToMinutes,
     type SchedDay
 } from '@/lib/sessionForm'
+import { SETTINGS_ICONS } from '@/lib/settings'
 import SettingsActions from './SettingsActions.vue'
 import SettingsCard from './SettingsCard.vue'
 import SettingsPageHeader from './SettingsPageHeader.vue'
