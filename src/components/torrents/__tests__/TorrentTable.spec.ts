@@ -90,6 +90,15 @@ const enabledIds = (columns: ColumnPref[]) => columns.filter((c) => c.enabled).m
 
 const labelOf = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!.label
 
+// The app's real styles for the table's rows; the returned function takes them out again.
+const injectRealStyles = () =>
+    injectStyles(
+        compileSheet('assets/main.scss'),
+        compileSheet('assets/_torrent-table.scss'),
+        compileComponentStyles('components/torrents/ProgressBar.vue', ProgressBar),
+        compileComponentStyles('components/torrents/TorrentStackedCell.vue', TorrentStackedCell)
+    )
+
 describe('TorrentTable', () => {
     beforeEach(() => {
         localStorage.clear()
@@ -699,15 +708,7 @@ describe('TorrentTable', () => {
     describe('a stopped row, in the real styles', () => {
         let removeStyles: () => void
         beforeEach(() => {
-            removeStyles = injectStyles(
-                compileSheet('assets/main.scss'),
-                compileSheet('assets/_torrent-table.scss'),
-                compileComponentStyles('components/torrents/ProgressBar.vue', ProgressBar),
-                compileComponentStyles(
-                    'components/torrents/TorrentStackedCell.vue',
-                    TorrentStackedCell
-                )
-            )
+            removeStyles = injectRealStyles()
         })
         afterEach(() => removeStyles())
 
@@ -800,6 +801,51 @@ describe('TorrentTable', () => {
             await flushPromises()
             const onAccent = colorOf(wrapper, 'charlie', '.cell-name')
             expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([onAccent, onAccent, onAccent])
+        })
+    })
+
+    describe('a selected row, in the real styles', () => {
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectRealStyles()
+        })
+        afterEach(() => removeStyles())
+
+        const trackOf = (wrapper: Wrapper, name: string) =>
+            getComputedStyle(rowOf(wrapper, name).get('.torrent-progress-track').element)
+
+        // The parts of a bar's look that a frame changes: the track's box, and the fill's rounded
+        // end.
+        const frameOf = (wrapper: Wrapper, name: string) => {
+            const track = trackOf(wrapper, name)
+            const fill = getComputedStyle(
+                rowOf(wrapper, name).get('.torrent-progress-fill').element
+            )
+            return {
+                border: [track.borderTopStyle, track.borderTopWidth],
+                margin: track.marginTop,
+                boxSizing: track.boxSizing,
+                radius: track.borderTopLeftRadius,
+                fillRadius: fill.borderTopRightRadius
+            }
+        }
+
+        // The user's call (LOOM-100): no frame around a selected row's bar, as in 7fbe82d, though
+        // a full bar then all but vanishes on the accent. Only the track's colour changes, and the
+        // track stays drawn to the right of the fill alone (ProgressBar's gradient), not solid.
+        it.each([
+            ['a desktop', false],
+            ['a phone', true]
+        ])('draws its bar unframed, as an unselected row does, on %s', async (_, mobile) => {
+            viewport.mobile = mobile
+            const wrapper = await mountTable()
+            useListViewStore().select([3])
+            await flushPromises()
+            expect(rowOf(wrapper, 'charlie').classes()).toContain('p-datatable-row-selected')
+            expect(frameOf(wrapper, 'charlie')).toEqual(frameOf(wrapper, 'alpha'))
+            expect(trackOf(wrapper, 'charlie').backgroundImage).toMatch(
+                /^linear-gradient\(to right/
+            )
         })
     })
 

@@ -115,29 +115,11 @@
             }
 
             // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
-            // colour, framed in it so the fill never touches the accent: each tone is 3.88:1 or
-            // more on the frame, the frame 5.61-9.04:1 light, 6.48-8.29:1 dark on the row's fill.
-            // The frame is the track's own border, outside its 4px (content-box, as main.scss sets
-            // border-box everywhere); the -1px margin keeps the bar's 4px of layout, and the 3px
-            // outer radius keeps the inside's 2px. The track's background runs under the border,
-            // so no accent seam shows between frame and track, as one could where a separate
-            // shadow and the track were each smoothed along the same curve. The track is solid,
-            // under the fill too, so a subpixel gap at the fill's end and the smoothed edges where
-            // the track's clip (overflow hidden, a 2px inner radius) rounds the fill, at its left
-            // end and, at 100%, at its right, show the frame's colour, not the accent. Below 100%
-            // the fill's right end is square, so no rounded corner of track shows beside it. These
-            // rules outrank ProgressBar's scoped gradient and radius.
+            // colour, with no frame around it, on purpose: the user's call (LOOM-100), as in
+            // 7fbe82d. A full bar then shows only its tone on the accent, all but invisible for
+            // some tones (about 1.15:1 for a stopped one), and the user accepts that.
             .torrent-progress-track {
                 --track: var(--app-on-selected);
-                box-sizing: content-box;
-                margin: -1px;
-                border: 1px solid var(--app-on-selected);
-                border-radius: 3px;
-                background: var(--track);
-            }
-
-            .torrent-progress-fill {
-                border-radius: 0;
             }
         }
 

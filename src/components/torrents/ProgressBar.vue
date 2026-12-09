@@ -107,11 +107,9 @@ const summary = computed(() =>
 }
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
-// anti-aliased rounded ends it would show as a fringe. A selected row draws it solid all the same,
-// under the fill too, in the on-accent colour, and frames it in that colour
-// (assets/_torrent-table.scss). There the fringe does no harm: it is in the on-accent colour, the
-// frame's own, which it touches. It shows at the fill's rounded left end, and at its squared right
-// end only at 100%, where the track's clip rounds that end too.
+// anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
+// track to the on-accent colour. A selected row sets --track alone, and draws no frame around the
+// bar, on purpose (assets/_torrent-table.scss).
 .torrent-progress-track {
     --track: var(--app-border);
     height: 4px;
