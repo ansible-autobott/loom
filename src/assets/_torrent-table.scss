@@ -106,7 +106,7 @@ $row-height-stacked: 64px;
         height: $row-height;
         color: var(--row-text);
 
-        &:not(.p-datatable-row-selected):hover {
+        &:not(.p-datatable-row-selected, .p-datatable-empty-message):hover {
             background: var(--app-surface-raised);
             color: var(--row-text);
         }
@@ -188,6 +188,21 @@ $row-height-stacked: 64px;
 
         > td {
             padding: 0 0.75rem;
+        }
+    }
+
+    // With no rows, PrimeVue still draws its empty-message row, one cell across the table. It
+    // takes none of a row's look (height, divider, surface, hover), so the table shows a plain
+    // surface. It undoes the rules above rather than have each skip it, so they keep their
+    // specificity; it comes after them to win the ties, the stacked ones too.
+    .p-datatable .p-datatable-tbody > tr.p-datatable-empty-message {
+        height: auto;
+        border-bottom: 0;
+        background: transparent;
+
+        > td {
+            padding: 0;
+            border-bottom-width: 0;
         }
     }
 

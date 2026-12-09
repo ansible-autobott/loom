@@ -881,6 +881,26 @@ describe('TorrentTable', () => {
             expect(table.backgroundPosition).toBe('0% 100%')
             expect(table.backgroundRepeat).toBe('repeat-y')
         })
+
+        // With no torrents, PrimeVue still draws its empty-message row (one cell across the
+        // table). It takes none of a row's look, so the table shows a plain surface, not one
+        // blank row with a divider under it.
+        it.each([
+            ['a desktop', false],
+            ['a phone', true]
+        ])('draws no row for an empty list on %s', async (_, mobile) => {
+            viewport.mobile = mobile
+            const wrapper = await mountTable([])
+            const row = wrapper.get('tbody tr.p-datatable-empty-message')
+            const tr = getComputedStyle(row.element)
+            const td = getComputedStyle(row.get('td').element)
+            expect(tr.height).toBe('auto')
+            expect(tr.borderBottomWidth).toBe('0px')
+            expect(tr.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+            expect(td.borderBottomWidth).toBe('0px')
+            expect(td.paddingTop).toBe('0px')
+            expect(td.paddingLeft).toBe('0px')
+        })
     })
 
     it('wraps the header text when the prefs say so', async () => {
