@@ -94,13 +94,33 @@ describe('SettingsSidebar', () => {
     })
 })
 
+/** The last value a rule for the selector (its scope id left out) gives the property in the CSS. */
+function lastDeclared(css: string, selector: string, property: string): string | undefined {
+    const values = Array.from(
+        css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)
+    )
+        .filter(([, selectors]) =>
+            selectors!
+                .split(',')
+                .map((s) => s.replace(/\[data-v-[\w-]+\]/g, '').trim())
+                .includes(selector)
+        )
+        .flatMap(([, , body]) =>
+            body!
+                .split(';')
+                .map((declaration) => declaration.split(':'))
+                .filter(([name]) => name!.trim() === property)
+                .map(([, ...value]) => value.join(':').replace(/\s+/g, ' ').trim())
+        )
+    return values.at(-1)
+}
+
 describe("SettingsSidebar's styles", () => {
+    let css: string
     let removeStyles: () => void
     beforeAll(() => {
-        removeStyles = injectStyles(
-            compileSheet('assets/main.scss'),
-            compileComponentStyles('components/settings/SettingsSidebar.vue', SettingsSidebar)
-        )
+        css = compileComponentStyles('components/settings/SettingsSidebar.vue', SettingsSidebar)
+        removeStyles = injectStyles(compileSheet('assets/main.scss'), css)
     })
     afterAll(() => removeStyles())
     afterEach(() => {
@@ -122,8 +142,19 @@ describe("SettingsSidebar's styles", () => {
 
     const colorOf = (el: Element) => parseColor(getComputedStyle(el).color)
 
-    // The coral marks the open page (LOOM-112): the active entry's icon, in the accent's text tone
-    // of the place it is drawn in. Its leading bar, an inset box-shadow, is checked by eye.
+    // The coral marks the open page (LOOM-112): a bar along the active entry's leading edge and its
+    // icon, in the accent's text tone of the place it is drawn in. The bar is an inset box-shadow,
+    // which jsdom drops when it holds a var(), so it is read from the compiled CSS: 3px at rest,
+    // 5px inside the focus ring, so the bar still shows past the ring's 2px.
+    it("draws a coral bar on the open page's entry", () => {
+        expect(lastDeclared(css, '.nav-item.active', 'box-shadow')).toBe(
+            'inset 3px 0 0 var(--app-accent-text)'
+        )
+        expect(lastDeclared(css, '.nav-item.active:focus-visible', 'box-shadow')).toBe(
+            'inset 0 0 0 2px var(--app-focus-ring), inset 5px 0 0 var(--app-accent-text)'
+        )
+    })
+
     it.each([
         ['light', '#a93f2a'],
         ['dark', '#ec6a50'],

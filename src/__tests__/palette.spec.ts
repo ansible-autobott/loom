@@ -28,14 +28,20 @@ function filesUnder(dir: string, base: string): [string, string][] {
 /** Every file under src/ as [path relative to src/, contents], this spec left out. */
 const sources = () => filesUnder(SRC, SRC)
 
+// The tests, which name a colour or a token to check it, not to draw it.
+const TEST_FILE = /(^|\/)__tests__\/|\.spec\.ts$/
+
+/** The app's own files under src/, as sources() gives them, the tests left out. */
+const appSources = () => sources().filter(([path]) => !TEST_FILE.test(path))
+
 /** What the app is built from (src/, public/ and index.html), relative to the repository, the
- * tests left out: they check a colour by its value. */
+ * tests left out. */
 const shipped = (): [string, string][] =>
     [
         ...filesUnder(SRC, ROOT),
         ...filesUnder(join(ROOT, 'public'), ROOT),
         ['index.html', readFileSync(join(ROOT, 'index.html'), 'utf8')] as [string, string]
-    ].filter(([path]) => !/(^|\/)__tests__\/|\.spec\.ts$/.test(path))
+    ].filter(([path]) => !TEST_FILE.test(path))
 
 const styleSources = () => sources().filter(([path]) => /\.(vue|scss)$/.test(path))
 
@@ -69,7 +75,7 @@ describe('palette tokens in the source', () => {
             'components/topbar/AddButton.vue',
             'components/settings/SettingsSidebar.vue'
         ])
-        const strays = sources()
+        const strays = appSources()
             .filter(([path]) => !allowed.has(path))
             .flatMap(([path, text]) =>
                 [...names(text, /var\(\s*(--app-(?:on-)?accent[\w-]*)/g)].map(
