@@ -99,7 +99,8 @@ describe("FilterList's styles", () => {
     const colorOf = (el: Element) => parseColor(getComputedStyle(el).color)
 
     // In the rail (the frame), the active filter's label and count take the primary's text tone,
-    // as the mock draws them, 8.51:1 on the frame; the other rows stay in the secondary text.
+    // as the mock draws them, about 6.47:1 on the active tint; the other rows stay in the secondary
+    // text.
     it("draws the active filter in the primary's text tone, the others in the secondary", () => {
         const parent = document.body.appendChild(document.createElement('aside'))
         parent.classList.add('sidebar')

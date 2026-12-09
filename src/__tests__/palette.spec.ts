@@ -79,17 +79,16 @@ describe('palette tokens in the source', () => {
     })
 
     // The coral is restrained (LOOM-112): the Add button, the active Settings entry and the app
-    // icon, nothing else; everything else is the primary's blue. Only the files that draw those
-    // two may read an accent token, and in the rail's mixins only the current row, which draws the
-    // Settings entry: main.scss declares the tokens and reads none, and the rail's other rows are
-    // FilterList's too.
+    // icon, nothing else; everything else is the primary's blue. Only the Add button, the whole of
+    // it the coral call to action, may read an accent token anywhere. The Settings sidebar may read
+    // one only in its active entry's block, and the rail's mixins only in the current row, which
+    // draws that entry: its other entries and group labels stay blue, main.scss declares the tokens
+    // and reads none, and the rail's other rows are FilterList's too.
     it('reads the coral accent only where the design puts it', () => {
-        const allowed = new Set([
-            'components/topbar/AddButton.vue',
-            'components/settings/SettingsSidebar.vue'
-        ])
+        const allowed = new Set(['components/topbar/AddButton.vue'])
         const cuts: Record<string, RegExp> = {
-            'assets/_rail.scss': /@mixin\s+row-current\b[^{]*\{/
+            'assets/_rail.scss': /@mixin\s+row-current\b[^{]*\{/,
+            'components/settings/SettingsSidebar.vue': /&\.active\b[^{]*\{/
         }
         const strays = appSources()
             .filter(([path]) => !allowed.has(path))
