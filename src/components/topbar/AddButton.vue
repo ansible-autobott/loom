@@ -14,8 +14,25 @@ defineEmits<{ add: [] }>()
 @use '@/assets/bar-controls' as bar;
 @use '@/assets/breakpoints' as bp;
 
+// The app's one coral call to action (LOOM-112): the bar's button, filled in the accent with its
+// ink, and lit to the accent's hover under the pointer, where the others take the primary. The
+// hover rule repeats the mixin's selector, so it wins the tie by coming after it. The focus ring
+// stays the mixin's primary, as every control's.
 .add-button {
     @include bar.button;
+    border-color: var(--app-accent);
+    background: var(--app-accent);
+    color: var(--app-on-accent);
+    transition:
+        background 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+
+    &:hover:not(:disabled) {
+        border-color: var(--app-accent-hover);
+        background: var(--app-accent-hover);
+        color: var(--app-on-accent);
+    }
 }
 
 // A phone's bar has room for the icon alone.

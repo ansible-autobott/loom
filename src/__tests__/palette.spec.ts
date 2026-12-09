@@ -45,11 +45,31 @@ describe('palette tokens in the source', () => {
         expect(undeclared).toEqual([])
     })
 
-    // The blue that was the theme's accent is the primary now; the accent name is free for the
-    // coral, so an old use left behind would turn coral the day the accent is declared.
-    it('has no --app-accent token left from before the rename to --app-primary', () => {
+    // The coral is restrained (LOOM-112): the Add button, the active Settings entry and the app
+    // icon, nothing else; everything else is the primary's blue. Only the files that draw those
+    // two (with main.scss, which declares the tokens, and the rail's mixin for the Settings entry)
+    // may read an accent token.
+    it('reads the coral accent only where the design puts it', () => {
+        const allowed = new Set([
+            'assets/main.scss',
+            'assets/_rail.scss',
+            'components/topbar/AddButton.vue',
+            'components/settings/SettingsSidebar.vue'
+        ])
+        const strays = sources()
+            .filter(([path]) => !allowed.has(path))
+            .flatMap(([path, text]) =>
+                [...names(text, /var\(\s*(--app-(?:on-)?accent[\w-]*)/g)].map(
+                    (name) => `${path}: ${name}`
+                )
+            )
+        expect(strays).toEqual([])
+    })
+
+    // The soft accent fills went with the rename: a tint of coral has no role.
+    it('has no soft accent fill', () => {
         const leftovers = sources().flatMap(([path, text]) =>
-            [...names(text, /(--app-accent[\w-]*)/g)].map((name) => `${path}: ${name}`)
+            [...names(text, /(--app-accent-soft[\w-]*)/g)].map((name) => `${path}: ${name}`)
         )
         expect(leftovers).toEqual([])
     })
@@ -99,6 +119,9 @@ const GROUNDS = {
     // The active row of the Settings sidebar and the rail.
     act: ['--app-background', '--app-primary-soft'],
     selected: ['--app-selected-bg'],
+    // The Add button's coral fill, at rest and under the pointer.
+    accent: ['--app-accent'],
+    'accent-hover': ['--app-accent-hover'],
     'primary-soft on rs': ['--app-surface-raised', '--app-primary-soft'],
     'danger-soft on bg': ['--app-background', '--app-danger-soft'],
     'danger-soft on rs': ['--app-surface-raised', '--app-danger-soft'],
@@ -126,6 +149,9 @@ const FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
     ['--app-primary-hover', TEXT, [...PLAIN, 'act', 'primary-soft on rs']],
     ['--app-primary-text', TEXT, [...PLAIN, 'act']],
     ['--app-on-selected', TEXT, ['selected']],
+    // The active Settings entry's bar and icon, on the page beside the settings.
+    ['--app-accent-text', TEXT, [...PLAIN, 'act']],
+    ['--app-on-accent', TEXT, ['accent', 'accent-hover']],
     ['--app-danger', TEXT, [...PLAIN, 'danger-soft on bg', 'danger-soft on rs']],
     ['--app-danger', GRAPHIC, ['track']],
     ['--app-danger-text', TEXT, PLAIN],
@@ -152,6 +178,11 @@ const FRAME_FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
     ['--speed-down', TEXT, ['bg', 'hovS on bg']],
     ['--app-danger', TEXT, ['bg', 'hovS on bg']],
     ['--app-success', TEXT, ['bg', 'hovS on bg']],
+    // The active Settings entry's bar and icon in the phone's drawer; the Add button in the top
+    // bar, its fill against the frame and its ink on the fill.
+    ['--app-accent-text', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
+    ['--app-accent', GRAPHIC, ['bg']],
+    ['--app-on-accent', TEXT, ['accent', 'accent-hover']],
     ['--app-border-strong', GRAPHIC, ['bg', 'sf', 'rs', 'hov on bg', 'hovS on bg', 'act']],
     ['--app-focus-ring', GRAPHIC, ['bg', 'hovS on bg']]
 ]

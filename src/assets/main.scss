@@ -76,6 +76,16 @@
     --app-dim-text: #516d80;
     // Solid, 5.21:1 or more on every ground of the canvas.
     --app-focus-ring: #46677d;
+    // The accent, Coral Ember: it pulls the eye where the primary shows a control's state, and it
+    // is restrained to the Add button, the active Settings entry and the app icon (palette.spec.ts
+    // holds it there). The fill and its ink are the same in every mode and scope: near-black ink,
+    // 4.99:1 on the fill and 6.02:1 on its hover, where white would be 3.80:1.
+    --app-accent: #e1543b;
+    --app-accent-hover: #ea6a52;
+    --app-on-accent: #06121a;
+    // Coral as a foreground (the active Settings entry's bar and icon), per scope: 5.31:1 on the
+    // background, 4.56:1 on the active row's tint.
+    --app-accent-text: #a93f2a;
     --app-shadow: 0 1px 2px rgba(24, 32, 43, 0.06), 0 8px 24px rgba(24, 32, 43, 0.08);
     --app-shadow-lift: 0 2px 4px rgba(24, 32, 43, 0.08), 0 16px 40px rgba(24, 32, 43, 0.14);
     // Seam where the chrome frame meets the canvas (overridden per scope below).
@@ -119,6 +129,8 @@
     --app-dim-text: #7590a3;
     // Solid, 6.01:1 or more on every ground of the canvas.
     --app-focus-ring: #7ea5c1;
+    // Coral as a foreground: 5.03:1 or more on every ground of the canvas, 4.84:1 on the tint.
+    --app-accent-text: #ec6a50;
     --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.36);
     --app-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 18px 44px rgba(0, 0, 0, 0.5);
 }
@@ -168,6 +180,9 @@
     --speed-up: var(--app-primary-text);
     // Solid, 4.57:1 or more on every ground of the frame.
     --app-focus-ring: #7ea5c1;
+    // Coral as a foreground in the phone's drawer: 4.55:1 or more on every ground of the frame.
+    // The coral fill needs nothing of the frame's own: 4.49:1 on it.
+    --app-accent-text: #f0806a;
     --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
     // Hairline where the frame meets the canvas. On the light canvas a
     // dark groove reads crisply; the dark canvas overrides this below.
