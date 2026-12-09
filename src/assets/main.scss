@@ -1,8 +1,9 @@
 @use 'dialog';
 
 // PrimeVue base already imported in main.ts.
-// Design tokens for the app shell. loom is dark-first: index.html sets
-// `.dark-mode` on <html> pre-paint, and the ui store owns it thereafter.
+// Design tokens for the app shell, in a light and a dark mode. The mode is auto by default (it
+// follows the OS); index.html's pre-paint script sets `.dark-mode` on <html> when the mode
+// resolves to dark, and the ui store owns it thereafter.
 // PrimeVue components read the matching preset (theme.ts); everything bespoke
 // (shell, cards) reads the --app-* tokens below. Both switch on the same
 // `.dark-mode` selector, so the two systems stay in lockstep.
@@ -92,7 +93,7 @@
     --app-chrome-seam: var(--app-border);
 }
 
-// ---- Dark mode (the home): the Nordic palette at night, a near-black page under Frost Glow
+// ---- Dark mode: the Nordic palette at night, a near-black page under Frost Glow
 // text, Harbor Mist (#7ea5c1) for the primary. Placed after :root so it wins at equal specificity
 // when `.dark-mode` sits on <html>. ----
 .dark-mode {
