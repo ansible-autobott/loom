@@ -144,7 +144,7 @@ $row-height-stacked: 64px;
         height: $row-height;
         color: var(--row-text);
 
-        &:not(.p-datatable-row-selected, .p-datatable-empty-message):hover {
+        &:not(.p-datatable-row-selected):hover {
             background: var(--app-surface-raised);
             color: var(--row-text);
         }
@@ -233,13 +233,13 @@ $row-height-stacked: 64px;
     // drops a row's height, divider and padding, so the table shows a plain surface. It keeps the
     // row surface, so a message put in it later sits on that surface, not on the empty-row lines
     // under the rows. It undoes the rules above rather than have each skip it, so they keep their
-    // specificity; it comes after them to win the ties, the stacked ones too. The row hover above
-    // skips it with :not(), as its selector outranks this one.
+    // specificity; it comes after them to win the ties, the stacked ones and the row hover too.
     .p-datatable .p-datatable-tbody > tr.p-datatable-empty-message {
         height: auto;
         border-bottom: 0;
 
-        // A desktop's table is selectable, so PrimeVue's theme lights its rows under the pointer:
+        // The row hover above ties with this (0,5,1), and this comes after it, so it wins. A
+        // desktop's table is selectable, so PrimeVue's theme lights its rows under the pointer too:
         // .p-datatable-hoverable .p-datatable-tbody > tr:not(.p-datatable-row-selected):hover
         // (0,4,1). This outranks it (0,5,1), whichever sheet loads last.
         &:hover {
