@@ -72,9 +72,9 @@ const groupId = (group: string) => `${uid}-${group}`
 @use '@/assets/rail';
 
 /* A plain vertical list, its entries drawn as the rail's rows (assets/_rail.scss): square, one
-   against the next, the entry of the page open lit as a selected tag is. Its small text (the group
-   labels, the way back, the icons) uses --app-text-secondary, which keeps its contrast on the page
-   and in the phone's drawer alike. */
+   against the next, the entry of the page open lit as a selected tag is, with a coral bar. Its
+   small text (the group labels, the way back, the icons) uses --app-text-secondary, which keeps its
+   contrast on the page and in the phone's drawer alike. */
 .settings-sidebar {
     display: flex;
     flex-direction: column;
@@ -131,12 +131,15 @@ const groupId = (group: string) => `${uid}-${group}`
         @include rail.row-focus;
     }
 
+    /* The open page's entry: the rail's current row, its coral bar and icon marking where the user
+       is, its label in the primary's text tone (6.36:1 on the tint, the plain primary 4.47:1). */
     &.active {
-        @include rail.row-active;
+        @include rail.row-current;
+        color: var(--app-primary-text);
         font-weight: 600;
 
         i {
-            color: var(--app-primary);
+            color: var(--app-accent-text);
         }
     }
 }
