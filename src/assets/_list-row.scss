@@ -47,10 +47,6 @@ $text-size-compact: 0.8rem;
     // double click would select a word of a cell.
     user-select: none;
 
-    &:hover {
-        background: var(--app-surface-raised);
-    }
-
     &:focus-visible {
         outline: none;
         @include ring(var(--app-primary));
