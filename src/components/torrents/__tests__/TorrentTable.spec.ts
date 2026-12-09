@@ -686,6 +686,23 @@ describe('TorrentTable', () => {
             expect(headerTitles(wrapper)).toEqual(['Name', 'Private', 'Queue Position', 'Ratio'])
         })
 
+        it('draws an icon, not a text label, in a right-aligned icon column', async () => {
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'seeders', width: 60, enabled: true }
+            ] as ColumnPref[])
+            const wrapper = await mountTable()
+            const seedersTh = wrapper.get('thead th[data-column="seeders"]')
+            expect(seedersTh.classes()).toEqual(
+                expect.arrayContaining(['icon-header', 'align-right'])
+            )
+            expect(seedersTh.get('i.header-icon').classes()).toEqual(
+                expect.arrayContaining(['pi', 'pi-users'])
+            )
+            expect(seedersTh.get('i.header-icon').attributes('aria-hidden')).toBe('true')
+            expect(seedersTh.get('.p-datatable-column-title').text()).toBe('Total Seeders')
+        })
+
         it('names the column in a tooltip on hover', async () => {
             iconAndTextColumns()
             const wrapper = await mountTable()
@@ -803,6 +820,33 @@ describe('TorrentTable', () => {
             const wrapper = await mountTable()
             expect(sortPlaceOf(wrapper, 'size')).toMatchObject({ order: '-1' })
             expect(sortPlaceOf(wrapper, 'size').marginInlineStart).not.toBe('auto')
+        })
+
+        // Name and two icon columns: Private left-aligned, Queue Position right-aligned.
+        const iconColumns = () =>
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'private', width: 60, enabled: true },
+                { id: 'queue', width: 60, enabled: true }
+            ] as ColumnPref[])
+
+        it('puts the arrow at the right end of a sorted left-aligned icon header', async () => {
+            iconColumns()
+            usePrefsStore().set('sortColumn', 'private')
+            const wrapper = await mountTable()
+            expect(sortPlaceOf(wrapper, 'private')).toMatchObject({ marginInlineStart: 'auto' })
+            expect(sortPlaceOf(wrapper, 'private').order).not.toBe('-1')
+        })
+
+        it('puts the arrow before the icon of a sorted right-aligned icon header', async () => {
+            iconColumns()
+            usePrefsStore().set('sortColumn', 'queue')
+            const wrapper = await mountTable()
+            expect(sortPlaceOf(wrapper, 'queue')).toMatchObject({ order: '-1' })
+            expect(sortPlaceOf(wrapper, 'queue').marginInlineStart).not.toBe('auto')
+            // The icon keeps its place in the flow, so the arrow's order draws it first.
+            const icon = wrapper.get('thead th[data-column="queue"] .header-icon')
+            expect(getComputedStyle(icon.element).order).toBe('0')
         })
 
         // How a header's title is drawn: an icon column's is visually hidden (LOOM-114).
