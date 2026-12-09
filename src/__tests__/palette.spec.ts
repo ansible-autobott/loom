@@ -82,8 +82,8 @@ describe('palette tokens in the source', () => {
     // icon, nothing else; everything else is the primary's blue. Only the Add button, the whole of
     // it the coral call to action, may read an accent token anywhere. The Settings sidebar may read
     // one only in its active entry's block, and the rail's mixins only in the current row, which
-    // draws that entry: its other entries and group labels stay blue, main.scss declares the tokens
-    // and reads none, and the rail's other rows are FilterList's too.
+    // draws that entry. The sidebar's other entries and group labels stay blue, main.scss declares
+    // the tokens and reads none, and the rail's other rows are FilterList's too.
     it('reads the coral accent only where the design puts it', () => {
         const allowed = new Set(['components/topbar/AddButton.vue'])
         const cuts: Record<string, RegExp> = {
