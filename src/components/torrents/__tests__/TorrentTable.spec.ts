@@ -657,6 +657,55 @@ describe('TorrentTable', () => {
         })
     })
 
+    describe("an icon column's header", () => {
+        // Name, two icon columns (Private left-aligned, Queue Position right-aligned) and a text
+        // column (Ratio).
+        const iconAndTextColumns = () =>
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'private', width: 60, enabled: true },
+                { id: 'queue', width: 60, enabled: true },
+                { id: 'ratio', width: 80, enabled: true }
+            ] as ColumnPref[])
+
+        it('draws an icon, not a text label, in an icon column', async () => {
+            iconAndTextColumns()
+            const wrapper = await mountTable()
+            const privateTh = wrapper.get('thead th[data-column="private"]')
+            expect(privateTh.classes()).toContain('icon-header')
+            expect(privateTh.get('i.header-icon').classes()).toEqual(
+                expect.arrayContaining(['pi', 'pi-lock'])
+            )
+            expect(privateTh.get('i.header-icon').attributes('aria-hidden')).toBe('true')
+            // The title stays, for the header's accessible name.
+            expect(privateTh.get('.p-datatable-column-title').text()).toBe('Private')
+
+            const ratioTh = wrapper.get('thead th[data-column="ratio"]')
+            expect(ratioTh.classes()).not.toContain('icon-header')
+            expect(ratioTh.find('.header-icon').exists()).toBe(false)
+            expect(headerTitles(wrapper)).toEqual(['Name', 'Private', 'Queue Position', 'Ratio'])
+        })
+
+        it('names the column in a tooltip on hover', async () => {
+            iconAndTextColumns()
+            const wrapper = await mountTable()
+            await wrapper.get('thead th[data-column="private"] .header-icon').trigger('mouseenter')
+            await vi.waitFor(() => expect(document.querySelector('.p-tooltip')).not.toBeNull())
+            expect(document.querySelector('.p-tooltip')!.textContent).toBe('Private')
+        })
+
+        it('keeps aria-sort on a sorted icon column', async () => {
+            iconAndTextColumns()
+            usePrefsStore().set('sortColumn', 'queue')
+            usePrefsStore().set('sortDirection', 'asc')
+            const wrapper = await mountTable()
+            const queueTh = wrapper.get('thead th[data-column="queue"]')
+            expect(queueTh.find('.header-icon').exists()).toBe(true)
+            expect(queueTh.attributes('aria-sort')).toBe('ascending')
+            expect(queueTh.find('.p-datatable-sort-icon').exists()).toBe(true)
+        })
+    })
+
     describe('the headers, in the real styles', () => {
         let removeStyles: () => void
         beforeEach(() => {

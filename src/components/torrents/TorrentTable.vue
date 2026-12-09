@@ -8,13 +8,14 @@ import type {
     DataTableSortEvent
 } from 'primevue/datatable'
 import Column from 'primevue/column'
+import Tooltip from 'primevue/tooltip'
 // PrimeVue's DataTable, with its column-resize listeners removed after a drag.
 import DataTable from './PatchedDataTable'
 import TorrentCell from './TorrentCell.vue'
 import TorrentStackedCell from './TorrentStackedCell.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useLongPress } from '@/composables/useLongPress'
-import { COLUMNS, type ColumnId } from '@/lib/columns'
+import { COLUMNS, HEADER_ICONS, type ColumnId } from '@/lib/columns'
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { sortTorrents } from '@/lib/filters'
 import { matchesStatus } from '@/lib/torrentStatus'
@@ -29,6 +30,8 @@ const emit = defineEmits<{
     open: [id: TorrentId, via: 'keyboard' | 'pointer']
     context: [event: MouseEvent | TouchEvent]
 }>()
+
+const vTooltip = Tooltip
 
 const prefsStore = usePrefsStore()
 const prefs = computed(() => prefsStore.prefs)
@@ -305,8 +308,20 @@ function onKeydown(e: KeyboardEvent) {
                     :header="col.label"
                     :style="columnStyle(col)"
                     :class="{ 'align-right': col.align === 'right' }"
+                    :header-class="HEADER_ICONS[col.id] ? 'icon-header' : undefined"
                     :pt="{ headerCell: { 'data-column': col.id }, sort: { class: 'header-sort' } }"
                 >
+                    <!-- An icon column (LOOM-114) shows its icon, with its label in a tooltip. The
+                         title stays in the header, hidden but for screen readers
+                         (assets/_torrent-table.scss), so the header keeps its name. -->
+                    <template v-if="HEADER_ICONS[col.id]" #header>
+                        <i
+                            v-tooltip.top="col.label"
+                            class="pi header-icon"
+                            :class="HEADER_ICONS[col.id]"
+                            aria-hidden="true"
+                        />
+                    </template>
                     <!-- Only the sorted column draws an icon, its direction: PrimeVue's own draws
                          one on every sortable column. aria-sort on the header says it aloud. The
                          slot renders as a fragment, so `class` reaches the icon only when bound. -->
