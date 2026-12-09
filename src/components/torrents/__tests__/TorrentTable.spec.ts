@@ -604,6 +604,96 @@ describe('TorrentTable', () => {
         expect(wrapper.find('thead th[data-column="name"]').attributes('aria-sort')).toBe('none')
     })
 
+    describe('the sort icon', () => {
+        // Each header that holds a sort icon, by column id, with the icon's direction.
+        const sortIcons = (wrapper: Wrapper) =>
+            Object.fromEntries(
+                wrapper
+                    .findAll('thead th[data-column]')
+                    .filter((th) => th.find('.p-datatable-sort-icon').exists())
+                    .map((th) => {
+                        const icon = th.get('.p-datatable-sort-icon').classes()
+                        const up = icon.includes('pi-sort-amount-up-alt')
+                        const down = icon.includes('pi-sort-amount-down')
+                        return [
+                            th.attributes('data-column'),
+                            up === down ? '?' : up ? 'asc' : 'desc'
+                        ]
+                    })
+            )
+
+        it('sits on the sort column alone, and points the sort direction', async () => {
+            const wrapper = await mountTable()
+            // Default: Progress, descending.
+            expect(sortIcons(wrapper)).toEqual({ progress: 'desc' })
+
+            usePrefsStore().set('sortDirection', 'asc')
+            await wrapper.vm.$nextTick()
+            expect(sortIcons(wrapper)).toEqual({ progress: 'asc' })
+        })
+
+        it('moves to a newly sorted column', async () => {
+            const wrapper = await mountTable()
+            await wrapper
+                .get('thead th[data-column="name"] .p-datatable-column-title')
+                .trigger('click')
+            expect(sortIcons(wrapper)).toEqual({ name: 'asc' })
+        })
+
+        it('is hidden from assistive technology, which reads aria-sort instead', async () => {
+            const wrapper = await mountTable()
+            expect(
+                wrapper.get('thead th[data-column="progress"] .p-datatable-sort-icon').attributes()
+            ).toMatchObject({ 'aria-hidden': 'true' })
+        })
+    })
+
+    describe('the headers, in the real styles', () => {
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectRealStyles()
+        })
+        afterEach(() => {
+            removeStyles()
+            document.documentElement.classList.remove('dark-mode')
+        })
+
+        // A header's colour and the weights of the header and its title.
+        const lookOf = (wrapper: Wrapper, id: ColumnId) => {
+            const th = wrapper.get(`thead th[data-column="${id}"]`)
+            const style = getComputedStyle(th.element)
+            return {
+                color: style.color,
+                weight: style.fontWeight,
+                titleWeight: getComputedStyle(th.get('.p-datatable-column-title').element)
+                    .fontWeight
+            }
+        }
+
+        // --app-text-primary for the sorted header, --app-dim-text for the rest: #0b1e2a and
+        // #516d80 light, #c6dceb and #7590a3 dark.
+        it.each([
+            ['light', false, 'rgb(11, 30, 42)', 'rgb(81, 109, 128)'],
+            ['dark', true, 'rgb(198, 220, 235)', 'rgb(117, 144, 163)']
+        ])(
+            'draws the sorted header bold in the primary text, the rest plain and dim, in %s mode',
+            async (_, dark, sorted, unsorted) => {
+                document.documentElement.classList.toggle('dark-mode', dark)
+                const wrapper = await mountTable()
+                expect(lookOf(wrapper, 'progress')).toEqual({
+                    color: sorted,
+                    weight: '600',
+                    titleWeight: '600'
+                })
+                expect(lookOf(wrapper, 'name')).toEqual({
+                    color: unsorted,
+                    weight: '400',
+                    titleWeight: '400'
+                })
+            }
+        )
+    })
+
     it('selects rows by id and keeps them selected across a poll', async () => {
         const wrapper = await mountTable()
         const listView = useListViewStore()

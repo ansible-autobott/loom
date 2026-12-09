@@ -42,13 +42,14 @@ $row-height-stacked: 64px;
 
     .p-datatable .p-datatable-thead > tr > th {
         background: var(--app-surface);
-        // Small text, so in the text tokens made for it (main.scss), the sorted header's too.
+        // Small text, so in the text tokens made for it (main.scss), the sorted header's too. Only
+        // the sorted header is bold, in the primary text; the rest are plain and dim (LOOM-113).
         color: var(--app-dim-text);
         border: 0 solid var(--app-border);
         border-bottom-width: 1px;
         padding: 0.55rem 0.6rem;
         font-size: 0.7rem;
-        font-weight: 600;
+        font-weight: 400;
         letter-spacing: 0.04em;
         text-transform: uppercase;
         white-space: nowrap;
@@ -59,11 +60,14 @@ $row-height-stacked: 64px;
         }
 
         &.p-datatable-column-sorted {
-            color: var(--app-primary-text);
+            color: var(--app-text-primary);
+            font-weight: 600;
         }
 
+        // The sorted header's icon (TorrentTable.vue's #sorticon), a primeicons glyph.
         .p-datatable-sort-icon {
             color: inherit;
+            font-size: 0.65rem;
             width: 0.65rem;
             height: 0.65rem;
         }
@@ -73,9 +77,10 @@ $row-height-stacked: 64px;
         }
     }
 
+    // The title takes its header's weight, which the theme's own rule would override.
     .p-datatable .p-datatable-column-title {
         @include lr.clip;
-        font-weight: 600;
+        font-weight: inherit;
     }
 
     &.wrap-header .p-datatable .p-datatable-thead > tr > th {

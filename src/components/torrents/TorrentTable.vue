@@ -307,6 +307,19 @@ function onKeydown(e: KeyboardEvent) {
                     :class="{ 'align-right': col.align === 'right' }"
                     :pt="{ headerCell: { 'data-column': col.id } }"
                 >
+                    <!-- Only the sorted column draws an icon, its direction: PrimeVue's own draws
+                         one on every sortable column. aria-sort on the header says it aloud. -->
+                    <template #sorticon="{ class: iconClass, sorted, sortOrder: order }">
+                        <i
+                            v-if="sorted"
+                            :class="[
+                                iconClass,
+                                'pi',
+                                order > 0 ? 'pi-sort-amount-up-alt' : 'pi-sort-amount-down'
+                            ]"
+                            aria-hidden="true"
+                        />
+                    </template>
                     <template #body="{ data }">
                         <TorrentCell :torrent="data" :column="col.id" />
                     </template>
