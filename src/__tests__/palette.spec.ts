@@ -65,6 +65,17 @@ describe('palette tokens in the source', () => {
         expect(leftovers).toEqual([])
     })
 
+    // PrimeVue's primary and its red ramp are the preset's, not the app's palette: a style of the
+    // app's own takes the --app-* token for the role (--app-primary, --app-danger-text).
+    it("takes no PrimeVue primary or red token in the app's own styles", () => {
+        const strays = styleSources().flatMap(([path, text]) =>
+            [...names(text, /(--p-primary-color|--p-red-[\w-]+)/g)].map(
+                (name) => `${path}: ${name}`
+            )
+        )
+        expect(strays).toEqual([])
+    })
+
     it('leaves the stored theme out of the pre-paint script', () => {
         const indexHtml = readFileSync(resolve(SRC, '..', 'index.html'), 'utf8')
         expect(indexHtml).not.toContain('loom-theme')

@@ -240,7 +240,7 @@ async function submit() {
 }
 
 .bad {
-    color: var(--p-red-500);
+    color: var(--app-danger-text);
 }
 
 .fields {

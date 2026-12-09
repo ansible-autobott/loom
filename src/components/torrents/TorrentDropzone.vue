@@ -94,9 +94,10 @@ function onDrop(e: DragEvent) {
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border: 2px dashed var(--p-primary-color);
+    border: 2px dashed var(--app-primary);
+    // PrimeVue's content background follows the surface ramp, so it stays.
     background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
-    color: var(--p-primary-color);
+    color: var(--app-primary);
     font-size: 1rem;
     // Lets the drop through to the zone itself.
     pointer-events: none;
