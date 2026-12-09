@@ -10,32 +10,33 @@ const over = ref(false)
 // dragenter and dragleave also fire for every child, so the overlay is kept by a depth count.
 let depth = 0
 
-// Chrome on Linux can start a drag from a file manager with an empty types list. Such a drag is
-// accepted too; text and link drags always carry a type, so they stay out.
-const hasFiles = (e: DragEvent) => {
+// True when the drag may carry files: its types list holds "Files", or is empty. Chrome on Linux
+// can start a drag from a file manager with an empty types list, and its drop may still carry no
+// file. Text and link drags always carry a type, so they stay out.
+const mayCarryFiles = (e: DragEvent) => {
     const types = e.dataTransfer?.types
     return types !== undefined && (types.length === 0 || types.includes('Files'))
 }
 
 function onEnter(e: DragEvent) {
-    if (!hasFiles(e)) return
+    if (!mayCarryFiles(e)) return
     depth++
     over.value = true
 }
 
 function onOver(e: DragEvent) {
     // Without this the browser would open the file instead of dropping it.
-    if (hasFiles(e)) e.preventDefault()
+    if (mayCarryFiles(e)) e.preventDefault()
 }
 
 function onLeave(e: DragEvent) {
-    if (!hasFiles(e)) return
+    if (!mayCarryFiles(e)) return
     depth = Math.max(0, depth - 1)
     if (depth === 0) over.value = false
 }
 
 function onDrop(e: DragEvent) {
-    if (!hasFiles(e)) return
+    if (!mayCarryFiles(e)) return
     e.preventDefault()
     depth = 0
     over.value = false
