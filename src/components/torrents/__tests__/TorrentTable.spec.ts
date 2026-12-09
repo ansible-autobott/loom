@@ -61,9 +61,10 @@ async function mountTable(torrents: Torrent[] = fresh(), listeners: Record<strin
 
 type Wrapper = VueWrapper<InstanceType<typeof TorrentTable>>
 
-// Which DataTable instance the table shows, to tell a new table from the old one. By id: `expect(a).not.toBe(b)`
-// deep-compares two different values for its failure message, and deep-comparing two component instances lists their
-// keys, which makes Vue warn in development mode.
+// Which DataTable instance the table shows, to tell a new table from the old one. By id:
+// `expect(a).not.toBe(b)` deep-compares two different values for its failure message, and
+// deep-comparing two component instances lists their keys, which makes Vue warn in development
+// mode.
 const tableId = (wrapper: Wrapper) => wrapper.findComponent(DataTable).vm.$.uid
 
 const headerTitles = (wrapper: Wrapper) =>
@@ -883,20 +884,23 @@ describe('TorrentTable', () => {
         })
 
         // With no torrents, PrimeVue still draws its empty-message row (one cell across the
-        // table). It takes none of a row's look, so the table shows a plain surface, not one
-        // blank row with a divider under it.
+        // table). It drops a row's height, divider and padding, so the table shows a plain
+        // surface, not one blank row with a divider under it. It keeps the row surface, so a
+        // message put in it later sits on that surface, not on the empty-row lines.
         it.each([
             ['a desktop', false],
             ['a phone', true]
         ])('draws no row for an empty list on %s', async (_, mobile) => {
             viewport.mobile = mobile
+            const full = await mountTable()
+            const surface = getComputedStyle(rowOf(full, 'alpha').element).backgroundColor
             const wrapper = await mountTable([])
             const row = wrapper.get('tbody tr.p-datatable-empty-message')
             const tr = getComputedStyle(row.element)
             const td = getComputedStyle(row.get('td').element)
             expect(tr.height).toBe('auto')
             expect(tr.borderBottomWidth).toBe('0px')
-            expect(tr.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+            expect(tr.backgroundColor).toBe(surface)
             expect(td.borderBottomWidth).toBe('0px')
             expect(td.paddingTop).toBe('0px')
             expect(td.paddingLeft).toBe('0px')

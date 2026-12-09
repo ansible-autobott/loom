@@ -192,13 +192,14 @@ $row-height-stacked: 64px;
     }
 
     // With no rows, PrimeVue still draws its empty-message row, one cell across the table. It
-    // takes none of a row's look (height, divider, surface, hover), so the table shows a plain
-    // surface. It undoes the rules above rather than have each skip it, so they keep their
-    // specificity; it comes after them to win the ties, the stacked ones too.
+    // drops a row's height, divider and padding, so the table shows a plain surface. It keeps the
+    // row surface, so a message put in it later sits on that surface, not on the empty-row lines
+    // under the rows. It undoes the rules above rather than have each skip it, so they keep their
+    // specificity; it comes after them to win the ties, the stacked ones too. Hover is the one
+    // rule that skips it with :not(), because the hover selector outranks this one.
     .p-datatable .p-datatable-tbody > tr.p-datatable-empty-message {
         height: auto;
         border-bottom: 0;
-        background: transparent;
 
         > td {
             padding: 0;
