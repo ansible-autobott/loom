@@ -146,7 +146,7 @@ export const HEADER_ICONS: Partial<Record<ColumnId, string>> = {
     'downloading-from': 'pi-cloud-download',
     'seeding-to': 'pi-cloud-upload',
     private: 'pi-lock',
-    seeders: 'pi-users',
+    seeders: 'pi-user-plus',
     leechers: 'pi-user-minus',
     error: 'pi-exclamation-triangle',
     queue: 'pi-sort-numeric-down'

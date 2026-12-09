@@ -697,7 +697,7 @@ describe('TorrentTable', () => {
                 expect.arrayContaining(['icon-header', 'align-right'])
             )
             expect(seedersTh.get('i.header-icon').classes()).toEqual(
-                expect.arrayContaining(['pi', 'pi-users'])
+                expect.arrayContaining(['pi', 'pi-user-plus'])
             )
             expect(seedersTh.get('i.header-icon').attributes('aria-hidden')).toBe('true')
             expect(seedersTh.get('.p-datatable-column-title').text()).toBe('Total Seeders')
