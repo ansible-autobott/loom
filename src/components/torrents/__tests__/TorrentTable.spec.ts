@@ -894,6 +894,7 @@ describe('TorrentTable', () => {
             viewport.mobile = mobile
             const full = await mountTable()
             const surface = getComputedStyle(rowOf(full, 'alpha').element).backgroundColor
+            expect(surface).not.toBe('rgba(0, 0, 0, 0)')
             const wrapper = await mountTable([])
             const row = wrapper.get('tbody tr.p-datatable-empty-message')
             const tr = getComputedStyle(row.element)
@@ -905,6 +906,36 @@ describe('TorrentTable', () => {
             expect(td.paddingTop).toBe('0px')
             expect(td.paddingLeft).toBe('0px')
         })
+
+        // The empty-message row keeps the row surface under the pointer too, where a data row
+        // lights up. jsdom never matches :hover, so the test adds the table's sheet once more with
+        // :hover read as the class `hovered` (the two weigh the same, and the copy repeats the
+        // real rules in their order), and hovers a row by giving it that class.
+        it.each([
+            ['a desktop', false],
+            ['a phone', true]
+        ])(
+            'keeps the empty-message row on the row surface under the pointer on %s',
+            async (_, mobile) => {
+                viewport.mobile = mobile
+                const removeHover = injectStyles(
+                    compileSheet('assets/_torrent-table.scss').replaceAll(':hover', '.hovered')
+                )
+                try {
+                    const data = rowOf(await mountTable(), 'alpha').element
+                    const surface = getComputedStyle(data).backgroundColor
+                    expect(surface).not.toBe('rgba(0, 0, 0, 0)')
+                    data.classList.add('hovered')
+                    expect(getComputedStyle(data).backgroundColor).not.toBe(surface)
+                    const wrapper = await mountTable([])
+                    const row = wrapper.get('tbody tr.p-datatable-empty-message').element
+                    row.classList.add('hovered')
+                    expect(getComputedStyle(row).backgroundColor).toBe(surface)
+                } finally {
+                    removeHover()
+                }
+            }
+        )
     })
 
     it('wraps the header text when the prefs say so', async () => {
