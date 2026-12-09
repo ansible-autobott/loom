@@ -233,7 +233,8 @@ $row-height-stacked: 64px;
     // drops a row's height, divider and padding, so the table shows a plain surface. It keeps the
     // row surface, so a message put in it later sits on that surface, not on the empty-row lines
     // under the rows. It undoes the rules above rather than have each skip it, so they keep their
-    // specificity; it comes after them to win the ties, the stacked ones and the row hover too.
+    // specificity. It comes after them to win the ties: the stacked rules with its base rule, the
+    // row hover with its &:hover.
     .p-datatable .p-datatable-tbody > tr.p-datatable-empty-message {
         height: auto;
         border-bottom: 0;
