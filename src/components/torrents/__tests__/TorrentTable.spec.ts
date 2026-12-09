@@ -804,6 +804,39 @@ describe('TorrentTable', () => {
             expect(sortPlaceOf(wrapper, 'size')).toMatchObject({ order: '-1' })
             expect(sortPlaceOf(wrapper, 'size').marginInlineStart).not.toBe('auto')
         })
+
+        // How a header's title is drawn: an icon column's is visually hidden (LOOM-114).
+        const titleOf = (wrapper: Wrapper, id: ColumnId) => {
+            const style = getComputedStyle(
+                wrapper.get(`thead th[data-column="${id}"] .p-datatable-column-title`).element
+            )
+            return {
+                position: style.position,
+                clipPath: style.clipPath,
+                whiteSpace: style.whiteSpace
+            }
+        }
+
+        it.each([
+            ['', false],
+            [', with wrapped headers', true]
+        ])("hides an icon column's title visually but not a text column's%s", async (_, wrap) => {
+            const prefs = usePrefsStore()
+            prefs.set('wrapHeader', wrap)
+            prefs.set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'private', width: 60, enabled: true },
+                { id: 'ratio', width: 80, enabled: true }
+            ] as ColumnPref[])
+            const wrapper = await mountTable()
+            expect(titleOf(wrapper, 'private')).toEqual({
+                position: 'absolute',
+                clipPath: 'inset(50%)',
+                whiteSpace: 'nowrap'
+            })
+            expect(titleOf(wrapper, 'ratio').position).not.toBe('absolute')
+            expect(titleOf(wrapper, 'ratio').clipPath).not.toBe('inset(50%)')
+        })
     })
 
     it('selects rows by id and keeps them selected across a poll', async () => {

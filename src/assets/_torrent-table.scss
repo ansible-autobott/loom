@@ -2,6 +2,8 @@
 // The rules sit under .torrent-table .p-datatable so they outrank the theme's own,
 // whatever order they load in.
 @use 'list-row' as lr;
+// Mixins only: it emits no CSS of its own.
+@use 'settings-table' as st;
 
 // A row's height, on a desktop and on a phone (stacked): the virtual scroller's itemSize in
 // TorrentTable.vue. Change them together, or the scroller loses its place.
@@ -93,6 +95,11 @@ $row-height-stacked: 64px;
         &.align-right .p-datatable-column-header-content {
             justify-content: flex-end;
         }
+
+        // An icon column's icon (TorrentTable.vue's #header, LOOM-114), in its header's colour.
+        .header-icon {
+            font-size: 0.8rem;
+        }
     }
 
     // The title takes its header's weight, which the theme's own rule would override.
@@ -108,6 +115,12 @@ $row-height-stacked: 64px;
             white-space: normal;
             overflow-wrap: anywhere;
         }
+    }
+
+    // An icon column's header shows its icon: its title is hidden but for screen readers, so the
+    // header keeps its name. After the wrapped title above, to win the tie with it.
+    .p-datatable .p-datatable-thead > tr > th.icon-header .p-datatable-column-title {
+        @include st.sr-only;
     }
 
     // Empty rows behind the rows: the row surface, with a row's divider (its cells' 1px bottom
