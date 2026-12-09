@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { BASE_LIST_FIELDS, COLUMNS, columnByLabel, listFields, type ColumnId } from '../columns'
+import {
+    BASE_LIST_FIELDS,
+    COLUMNS,
+    HEADER_ICONS,
+    columnByLabel,
+    listFields,
+    type ColumnId
+} from '../columns'
 import type { Torrent } from '../types'
 
 const col = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!
@@ -121,5 +128,22 @@ describe('columns', () => {
     it('right-aligns numeric columns only', () => {
         expect(col('eta').align).toBe('right')
         expect(col('name').align).toBeUndefined()
+    })
+
+    it('maps exactly the seven icon columns to a PrimeIcons class', () => {
+        expect(HEADER_ICONS).toEqual({
+            'downloading-from': 'pi-cloud-download',
+            'seeding-to': 'pi-cloud-upload',
+            private: 'pi-lock',
+            seeders: 'pi-users',
+            leechers: 'pi-user-minus',
+            error: 'pi-exclamation-triangle',
+            queue: 'pi-sort-numeric-down'
+        })
+        const ids = COLUMNS.map((c) => c.id)
+        for (const [id, icon] of Object.entries(HEADER_ICONS)) {
+            expect(ids).toContain(id)
+            expect(icon).toMatch(/^pi-/)
+        }
     })
 })
