@@ -849,6 +849,40 @@ describe('TorrentTable', () => {
         })
     })
 
+    // A fast scroll outruns the rows' render (LOOM-115): until they arrive, the table shows empty
+    // rows, its own background, not a blank area. The table is as tall as the header plus every
+    // row (PrimeVue's virtual scroller sets it), so the pattern, anchored to the table's bottom
+    // and repeated every row height, lands on the rows' dividers and ends at the last row.
+    describe('the empty rows behind the rows, in the real styles', () => {
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectRealStyles()
+        })
+        afterEach(() => removeStyles())
+
+        it.each([
+            ['a desktop', false],
+            ['a phone', true]
+        ])('draws a row divider on the row surface every row height on %s', async (_, mobile) => {
+            viewport.mobile = mobile
+            const wrapper = await mountTable()
+            const itemSize = wrapper
+                .findComponent(DataTable)
+                .props('virtualScrollerOptions')?.itemSize
+            expect(itemSize).toBe(mobile ? 64 : 32)
+            const row = rowOf(wrapper, 'alpha')
+            const surface = getComputedStyle(row.element).backgroundColor
+            const divider = getComputedStyle(row.get('td').element).borderBottomColor
+            const table = getComputedStyle(wrapper.get('table').element)
+            expect(table.backgroundImage).toBe(
+                `linear-gradient(to top, ${divider} 1px, ${surface} 1px)`
+            )
+            expect(table.backgroundSize).toBe(`100% ${itemSize}px`)
+            expect(table.backgroundPosition).toBe('0% 100%')
+            expect(table.backgroundRepeat).toBe('repeat-y')
+        })
+    })
+
     it('wraps the header text when the prefs say so', async () => {
         const wrapper = await mountTable()
         expect(wrapper.find('.torrent-table').classes()).not.toContain('wrap-header')

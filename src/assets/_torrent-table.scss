@@ -3,6 +3,11 @@
 // whatever order they load in.
 @use 'list-row' as lr;
 
+// A row's height, on a desktop and on a phone (stacked): the virtual scroller's itemSize in
+// TorrentTable.vue. Change them together, or the scroller loses its place.
+$row-height: 32px;
+$row-height-stacked: 64px;
+
 .torrent-table {
     // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
     // the figures of a row. A stopped torrent's is a pale grey, as Transmission's web UI greys out
@@ -80,11 +85,25 @@
         }
     }
 
-    // A row is exactly the virtual scroller's item size (itemSize in TorrentTable.vue), or the
-    // scroller loses its place.
+    // Empty rows behind the rows: the row surface, with a row's divider (its cells' 1px bottom
+    // border) every row height. A fast scroll outruns the rows' render, and the gap shows these
+    // rather than a blank area until the rows arrive. The virtual scroller sizes the table to the
+    // header plus every row, so the pattern, anchored to the table's foot, lands on the rows'
+    // dividers and ends at the last row: no lines below a short list, whatever the header's
+    // height (.wrap-header). The header and the rows paint over it.
+    .p-datatable .p-datatable-table {
+        background: linear-gradient(to top, var(--app-border) 1px, var(--app-surface) 1px) left
+            bottom / 100% $row-height repeat-y;
+    }
+
+    &.stacked .p-datatable .p-datatable-table {
+        background-size: 100% $row-height-stacked;
+    }
+
+    // A row is exactly the virtual scroller's item size, or the scroller loses its place.
     .p-datatable .p-datatable-tbody > tr {
         @include lr.row;
-        height: 32px;
+        height: $row-height;
         color: var(--row-text);
 
         &:not(.p-datatable-row-selected):hover {
@@ -164,7 +183,7 @@
     // A phone's card: taller rows, and no long-press callout or text selection to fight the menu.
     // Its height is the stacked itemSize in TorrentTable.vue too.
     &.stacked .p-datatable .p-datatable-tbody > tr {
-        height: 64px;
+        height: $row-height-stacked;
         font-size: lr.$text-size-stacked;
         -webkit-touch-callout: none;
 
