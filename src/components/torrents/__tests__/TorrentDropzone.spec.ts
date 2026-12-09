@@ -56,6 +56,45 @@ describe('TorrentDropzone', () => {
         expect(add).toHaveBeenCalledTimes(1)
     })
 
+    // Chrome on Linux can start a drag from a file manager with an empty types list.
+    const emptyDrag = (type: string) => {
+        const e = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+            dataTransfer: unknown
+        }
+        e.dataTransfer = { types: [], files: [] }
+        return e
+    }
+
+    it('accepts a drag with an empty types list as a possible file drag', async () => {
+        const w = mountIt()
+        w.element.dispatchEvent(emptyDrag('dragenter'))
+        const over = emptyDrag('dragover')
+        w.element.dispatchEvent(over)
+        await w.vm.$nextTick()
+        expect(over.defaultPrevented).toBe(true)
+        expect(w.find('.overlay').exists()).toBe(true)
+        w.element.dispatchEvent(emptyDrag('dragleave'))
+        await w.vm.$nextTick()
+        expect(w.find('.overlay').exists()).toBe(false)
+    })
+
+    it('warns when a drop arrives without its file', async () => {
+        const w = mountIt()
+        w.element.dispatchEvent(emptyDrag('dragenter'))
+        const drop = emptyDrag('drop')
+        w.element.dispatchEvent(drop)
+        await w.vm.$nextTick()
+        expect(drop.defaultPrevented).toBe(true)
+        expect(w.find('.overlay').exists()).toBe(false)
+        expect(w.emitted('drop')).toBeUndefined()
+        expect(add).toHaveBeenCalledWith({
+            severity: 'warn',
+            summary:
+                'The browser passed no file. Drag it out of the window and back in, then drop it.',
+            life: 5000
+        })
+    })
+
     it('ignores drops without files', () => {
         const w = mountIt()
         w.element.dispatchEvent(drag('drop', null))
