@@ -28,7 +28,7 @@ describe('pwa options', () => {
     })
 
     // The brand mark: coral warp and Frost Glow weft on the splash colour, so the icon and the
-    // splash screen read as one tile. The PNGs are exported from this SVG (LOOM-112).
+    // splash screen read as one tile. The PNG icons are exported from this SVG (LOOM-112).
     it('draws the icon on the splash colour, with coral warp and Frost Glow weft', () => {
         const svg = new DOMParser().parseFromString(
             readFileSync(resolve(ROOT, 'public/icons/icon.svg'), 'utf8'),
