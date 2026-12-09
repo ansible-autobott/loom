@@ -146,9 +146,8 @@ $row-height-stacked: 64px;
         // colour, and the label chips faded. That includes the status under a phone's bar, whose
         // own ProgressBar stopped tone these rules override. The pale text and the faded chips
         // fall below 4.5:1 on purpose, so a stopped row reads as inactive at a glance. Its bar
-        // keeps ProgressBar's grey. A
-        // selected row keeps the on-accent colours above. The rules outrank the cells' own and
-        // the scoped styles of ProgressBar and TorrentStackedCell.
+        // keeps ProgressBar's grey. A selected row keeps the on-accent colours above. The rules
+        // outrank the cells' own and the scoped styles of ProgressBar and TorrentStackedCell.
         &.row-stopped:not(.p-datatable-row-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
