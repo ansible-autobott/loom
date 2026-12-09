@@ -79,7 +79,7 @@ const { startResize, onKey, dragging } = useResizableEdge({
     }
 }
 
-/* A 6px strip on the edge with the resize cursor; an accent line shows while hovered, focused or
+/* A 6px strip on the edge with the resize cursor; a primary line shows while hovered, focused or
    dragged. `touch-action: none` keeps a touch drag from being taken for a scroll. */
 .rail-resizer {
     position: absolute;
@@ -96,7 +96,7 @@ const { startResize, onKey, dragging } = useResizableEdge({
     &:hover,
     &:focus-visible,
     &.dragging {
-        box-shadow: inset -2px 0 0 var(--app-accent);
+        box-shadow: inset -2px 0 0 var(--app-primary);
     }
 }
 </style>

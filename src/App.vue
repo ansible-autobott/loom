@@ -211,8 +211,8 @@ watch(isMobile, (mobile) => {
        canvas look like the app's other overlays. */
     --p-select-background: var(--app-surface);
     --p-select-border-color: var(--app-border);
-    --p-select-hover-border-color: var(--app-accent);
-    --p-select-focus-border-color: var(--app-accent);
+    --p-select-hover-border-color: var(--app-primary);
+    --p-select-focus-border-color: var(--app-primary);
     --p-select-color: var(--app-text-primary);
     --p-select-dropdown-color: var(--app-text-secondary);
     --p-select-placeholder-color: var(--app-text-secondary);

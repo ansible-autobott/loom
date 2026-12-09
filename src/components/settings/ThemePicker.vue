@@ -56,13 +56,13 @@ const emit = defineEmits<{ 'update:modelValue': [theme: ThemeName] }>()
 
     &:hover {
         background: var(--app-hover);
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &.active {
-        border-color: var(--app-accent);
-        background: var(--app-accent-soft);
-        color: var(--app-accent);
+        border-color: var(--app-primary);
+        background: var(--app-primary-soft);
+        color: var(--app-primary);
         font-weight: 600;
     }
 
@@ -86,6 +86,6 @@ const emit = defineEmits<{ 'update:modelValue': [theme: ThemeName] }>()
 
 .theme-check {
     font-size: 0.75rem;
-    color: var(--app-accent);
+    color: var(--app-primary);
 }
 </style>

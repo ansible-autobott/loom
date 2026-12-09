@@ -108,9 +108,9 @@ function toggle() {
     }
 
     &.on {
-        border-color: var(--app-accent);
-        background: var(--app-accent-soft);
-        color: var(--app-accent);
+        border-color: var(--app-primary);
+        background: var(--app-primary-soft);
+        color: var(--app-primary);
     }
 }
 </style>

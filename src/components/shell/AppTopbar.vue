@@ -69,7 +69,7 @@ defineEmits<{ 'toggle-rail': [] }>()
 
     &:hover {
         background: var(--app-hover);
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &:focus-visible {

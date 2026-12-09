@@ -60,12 +60,12 @@ const emit = defineEmits<{ 'update:modelValue': [mode: ThemeMode] }>()
     }
 
     &:hover {
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &.active {
         background: var(--app-surface);
-        color: var(--app-accent);
+        color: var(--app-primary);
         font-weight: 600;
         box-shadow: var(--app-shadow);
     }

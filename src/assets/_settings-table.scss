@@ -78,7 +78,7 @@
 
     &:hover {
         background: var(--app-hover-strong, var(--app-hover));
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
     &.danger:hover {
         background: var(--app-danger-soft);

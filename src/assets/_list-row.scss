@@ -35,7 +35,7 @@ $text-size-compact: 0.8rem;
 }
 
 // The row: the surface behind it, a divider under it (a table draws it on its cells), and a 1px
-// ring in the accent inside it for the keyboard's focus.
+// ring in the primary inside it for the keyboard's focus.
 @mixin row {
     border-bottom: 1px solid var(--app-border);
     background: var(--app-surface);
@@ -53,13 +53,13 @@ $text-size-compact: 0.8rem;
 
     &:focus-visible {
         outline: none;
-        @include ring(var(--app-accent));
+        @include ring(var(--app-primary));
     }
 }
 
-// A selected row is filled with the accent, its content in the on-accent colour, and has no ring:
-// the ring is the keyboard's focus alone. On the fill it is drawn in the on-accent colour, so the
-// row the arrow keys are on still shows after Ctrl+A.
+// A selected row is filled with the primary, its content in the on-selected colour, and has no
+// ring: the ring is the keyboard's focus alone. On the fill it is drawn in the on-selected colour,
+// so the row the arrow keys are on still shows after Ctrl+A.
 @mixin selected {
     background: var(--app-selected-bg);
     color: var(--app-on-selected);

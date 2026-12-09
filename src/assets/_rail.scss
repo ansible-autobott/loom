@@ -22,9 +22,9 @@ $row-inset: 1.1rem;
 }
 
 @mixin row-active {
-    background: var(--app-accent-soft);
-    border-color: var(--app-accent-soft-hover);
-    color: var(--app-accent);
+    background: var(--app-primary-soft);
+    border-color: var(--app-primary-soft-hover);
+    color: var(--app-primary);
 }
 
 // A row runs under the rail's edges, which would clip a ring drawn outside it: it is drawn inside.
@@ -74,7 +74,7 @@ $row-inset: 1.1rem;
 
     &:hover {
         background: var(--app-hover);
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &:focus-visible {

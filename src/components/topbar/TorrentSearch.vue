@@ -155,7 +155,7 @@ onBeforeUnmount(cancel)
     }
 
     &:focus {
-        border-color: var(--app-accent);
+        border-color: var(--app-primary);
         box-shadow: 0 0 0 3px var(--app-focus-ring);
     }
 }
@@ -178,7 +178,7 @@ onBeforeUnmount(cancel)
     cursor: pointer;
 
     &:hover {
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &:focus-visible {

@@ -46,8 +46,8 @@ const summary = computed(() =>
 // unselected table row overrides the status label's colour (.torrent-progress-status), not
 // --tone-text or the bar's --tone, to its pale stopped colour on purpose (_torrent-table.scss).
 .torrent-progress {
-    --tone: var(--app-accent);
-    --tone-text: var(--app-accent-text);
+    --tone: var(--app-primary);
+    --tone-text: var(--app-primary-text);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -108,7 +108,7 @@ const summary = computed(() =>
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
 // anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
-// track to the on-accent colour. A selected row sets --track alone, and draws no frame around the
+// track to the on-selected colour. A selected row sets --track alone, and draws no frame around the
 // bar, on purpose (assets/_torrent-table.scss).
 .torrent-progress-track {
     --track: var(--app-border);

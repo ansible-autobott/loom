@@ -781,12 +781,12 @@ describe('TorrentTable', () => {
             expect(colorOf(wrapper, 'charlie', '.cell-private .pi')).toBe(pale)
         })
 
-        it('keeps its private icon on-accent once selected', async () => {
+        it('keeps its private icon on-selected once selected', async () => {
             const wrapper = await mountDesktop()
             useListViewStore().select([3])
             await flushPromises()
-            const onAccent = colorOf(wrapper, 'charlie', '.cell-name')
-            expect(colorOf(wrapper, 'charlie', '.cell-private .pi')).toBe(onAccent)
+            const onSelected = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(colorOf(wrapper, 'charlie', '.cell-private .pi')).toBe(onSelected)
         })
 
         it('greys its status label and figure icons out as pale as its name on a phone', async () => {
@@ -796,12 +796,12 @@ describe('TorrentTable', () => {
             expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([pale, pale, pale])
         })
 
-        it('keeps its status label and figure icons on-accent once selected on a phone', async () => {
+        it('keeps its status label and figure icons on-selected once selected on a phone', async () => {
             const wrapper = await mountPhone()
             useListViewStore().select([3])
             await flushPromises()
-            const onAccent = colorOf(wrapper, 'charlie', '.cell-name')
-            expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([onAccent, onAccent, onAccent])
+            const onSelected = colorOf(wrapper, 'charlie', '.cell-name')
+            expect(colorsOf(wrapper, PHONE_PIECES)).toEqual([onSelected, onSelected, onSelected])
         })
     })
 
@@ -832,7 +832,7 @@ describe('TorrentTable', () => {
         }
 
         // The user's call (LOOM-100): no frame around a selected row's bar, as in 7fbe82d, though
-        // a full bar then all but vanishes on the accent. Only the track's colour changes, and the
+        // a full bar then all but vanishes on the primary. Only the track's colour changes, and the
         // track stays drawn to the right of the fill alone (ProgressBar's gradient), not solid.
         it.each([
             ['a desktop', false],

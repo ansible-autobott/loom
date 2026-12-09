@@ -136,7 +136,7 @@ const groupId = (group: string) => `${uid}-${group}`
         font-weight: 600;
 
         i {
-            color: var(--app-accent);
+            color: var(--app-primary);
         }
     }
 }

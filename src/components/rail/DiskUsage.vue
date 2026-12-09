@@ -56,6 +56,6 @@ const usedPercent = computed(() => {
 
 .disk-fill {
     height: 100%;
-    background: var(--app-accent);
+    background: var(--app-primary);
 }
 </style>

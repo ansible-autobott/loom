@@ -117,7 +117,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
 }
 
 /* The rail's edge handle (AppRail), on the left edge: a 6px strip with the resize cursor and an
-   accent line while hovered, focused or dragged. */
+   primary line while hovered, focused or dragged. */
 .detail-resizer {
     position: absolute;
     top: 0;
@@ -133,7 +133,7 @@ defineExpose({ focusHeading: () => detail.value?.focusHeading() })
     &:hover,
     &:focus-visible,
     &.dragging {
-        box-shadow: inset 2px 0 0 var(--app-accent);
+        box-shadow: inset 2px 0 0 var(--app-primary);
     }
 }
 </style>

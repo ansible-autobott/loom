@@ -1,6 +1,6 @@
 // The look of the buttons of a Media file's bars (FileNavBar, FileActionBar), which is the look of
 // the top bar's own controls (the calendar's ‹ Today ›, the Media layout switch): 2rem high, on
-// the surface, in a hairline border with 8px corners, with the accent, border and all, under the
+// the surface, in a hairline border with 8px corners, with the primary, border and all, under the
 // pointer. The tokens are those of the place the button is drawn in: the chrome's in the top bar
 // (main.scss redefines them there), the canvas's in a page. An icon alone (`icon-only`) makes a
 // square; with a label the button is as wide as the label needs. A link is drawn as a button is.
@@ -37,12 +37,12 @@
     }
 
     &:hover:not(:disabled) {
-        border-color: var(--app-accent);
-        color: var(--app-accent);
+        border-color: var(--app-primary);
+        color: var(--app-primary);
     }
 
     &:focus-visible {
-        outline: 2px solid var(--app-accent);
+        outline: 2px solid var(--app-primary);
         outline-offset: 2px;
     }
 
@@ -53,7 +53,7 @@
 }
 
 // A button that destroys something: as quiet as the others until the pointer is over it, and then
-// in the danger colour where the others take the accent.
+// in the danger colour where the others take the primary.
 @mixin danger {
     &:hover:not(:disabled) {
         border-color: var(--app-danger);
