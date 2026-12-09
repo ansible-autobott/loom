@@ -79,6 +79,17 @@ $row-height-stacked: 64px;
             display: none;
         }
 
+        // The sorted header's arrow (LOOM-134): at the cell's right end on a left-aligned column,
+        // as in the user's image; before the title on a right-aligned one, so the title stays
+        // flush with the values below it.
+        &.p-datatable-column-sorted:not(.align-right) .header-sort {
+            margin-inline-start: auto;
+        }
+
+        &.align-right .header-sort {
+            order: -1;
+        }
+
         &.align-right .p-datatable-column-header-content {
             justify-content: flex-end;
         }

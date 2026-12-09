@@ -732,6 +732,29 @@ describe('TorrentTable', () => {
             expect(shownIn(wrapper, 'name')).toEqual(['title', 'icon'])
             expect(shownIn(wrapper, 'progress')).toEqual(['title'])
         })
+
+        // Where the sorted header's icon wrapper sits: pushed to the cell's far end, and drawn
+        // before or after the title.
+        const sortPlaceOf = (wrapper: Wrapper, id: ColumnId) => {
+            const style = getComputedStyle(
+                wrapper.get(`thead th[data-column="${id}"] .header-sort`).element
+            )
+            return { marginInlineStart: style.marginInlineStart, order: style.order }
+        }
+
+        it('puts the arrow at the right end of a sorted left-aligned header', async () => {
+            usePrefsStore().set('sortColumn', 'name')
+            const wrapper = await mountTable()
+            expect(sortPlaceOf(wrapper, 'name')).toMatchObject({ marginInlineStart: 'auto' })
+            expect(sortPlaceOf(wrapper, 'name').order).not.toBe('-1')
+        })
+
+        it('puts the arrow before the title of a sorted right-aligned header', async () => {
+            usePrefsStore().set('sortColumn', 'size')
+            const wrapper = await mountTable()
+            expect(sortPlaceOf(wrapper, 'size')).toMatchObject({ order: '-1' })
+            expect(sortPlaceOf(wrapper, 'size').marginInlineStart).not.toBe('auto')
+        })
     })
 
     it('selects rows by id and keeps them selected across a poll', async () => {
