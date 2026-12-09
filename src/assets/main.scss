@@ -175,6 +175,18 @@
     // The canvas green is made for white; the dark frame needs its own (like danger).
     --app-success: #8ee09c;
     --app-success-soft: rgba(142, 224, 156, 0.16);
+    // The canvas's gold is made for its own ground too (the light one is too dark for the frame):
+    // dark mode's, 9.84:1 on the frame.
+    --app-fav: #e6c15a;
+    --app-fav-soft: rgba(230, 193, 90, 0.16);
+    // Small text in a tone, on the frame's own tones (the canvas's, resolved on <html>, are made for
+    // the canvas): the dim text is the frame's dim tone, 8.51:1 on the frame.
+    --app-danger-text: var(--app-danger);
+    --app-fav-text: var(--app-fav);
+    --app-dim-text: #9fbbd0;
+    // A selected row: Harbor Mist, as in dark mode, with Nordic Moon on it: 6.52:1.
+    --app-selected-bg: #7ea5c1;
+    --app-on-selected: #0b1e2a;
     // The speeds on the chrome's own green and primary text:
     // the canvas's, resolved on <html>, are made for the canvas.
     --speed-down: var(--app-success);

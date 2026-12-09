@@ -246,6 +246,13 @@ const FRAME_FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
     ['--speed-down', TEXT, ['bg', 'hovS on bg']],
     ['--app-danger', TEXT, ['bg', 'hovS on bg']],
     ['--app-success', TEXT, ['bg', 'hovS on bg']],
+    // The canvas's small-text tones, the favourite and the selected row, which nothing in the frame
+    // reads yet: each is the frame's own, so one the frame forgot would show here.
+    ['--app-danger-text', TEXT, ['bg', 'hovS on bg']],
+    ['--app-fav', TEXT, ['bg', 'hovS on bg']],
+    ['--app-fav-text', TEXT, ['bg', 'hovS on bg']],
+    ['--app-dim-text', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
+    ['--app-on-selected', TEXT, ['selected']],
     // The active Settings entry's bar and icon in the phone's drawer; the Add button in the top
     // bar, its fill against the frame and its ink on the fill.
     ['--app-accent-text', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
