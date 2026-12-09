@@ -1213,6 +1213,32 @@ describe('TorrentTable', () => {
                 }
             }
         )
+
+        // On a desktop the table is selectable, so PrimeVue marks it p-datatable-hoverable, and
+        // the theme's own row hover reaches every body row, the empty-message row too. The spec
+        // mounts PrimeVue with no theme, so the test adds a copy of that rule (@primeuix/styles,
+        // datatable), :hover read as `hovered` as above, in a colour of its own. It comes after
+        // the app's sheet, as PrimeVue may inject its theme after the app's CSS.
+        it('keeps the empty-message row on the row surface against the theme row hover', async () => {
+            const removeHover = injectStyles(
+                compileSheet('assets/_torrent-table.scss').replaceAll(':hover', '.hovered'),
+                `.p-datatable-hoverable .p-datatable-tbody > tr:not(.p-datatable-row-selected).hovered {
+                    background: rgb(1, 2, 3);
+                }`
+            )
+            try {
+                const surface = getComputedStyle(
+                    rowOf(await mountTable(), 'alpha').element
+                ).backgroundColor
+                const wrapper = await mountTable([])
+                expect(wrapper.get('.p-datatable').classes()).toContain('p-datatable-hoverable')
+                const row = wrapper.get('tbody tr.p-datatable-empty-message').element
+                row.classList.add('hovered')
+                expect(getComputedStyle(row).backgroundColor).toBe(surface)
+            } finally {
+                removeHover()
+            }
+        })
     })
 
     it('wraps the header text when the prefs say so', async () => {

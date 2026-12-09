@@ -239,6 +239,13 @@ $row-height-stacked: 64px;
         height: auto;
         border-bottom: 0;
 
+        // A desktop's table is selectable, so PrimeVue's theme lights its rows under the pointer:
+        // .p-datatable-hoverable .p-datatable-tbody > tr:not(.p-datatable-row-selected):hover
+        // (0,4,1). This outranks it (0,5,1), whichever sheet loads last.
+        &:hover {
+            background: var(--app-surface);
+        }
+
         > td {
             padding: 0;
             border-bottom-width: 0;
