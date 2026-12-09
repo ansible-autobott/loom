@@ -36,9 +36,8 @@
     --app-primary-hover: #237180;
     --app-primary-soft: rgba(44, 138, 153, 0.12);
     --app-primary-soft-hover: rgba(44, 138, 153, 0.18);
-    // A selected row: a solid fill in the theme's primary, its content in one on-selected colour.
-    // Aliases resolved on <html>, where the theme classes sit, so every theme follows: white on
-    // each light primary-hover is 5.61-9.04:1.
+    // A selected row: a solid fill in the primary, its content in one on-selected colour. Aliases
+    // resolved on <html>, so the mode follows: white on the light primary-hover is 5.61:1.
     --app-selected-bg: var(--app-primary-hover);
     --app-on-selected: #fff;
     --app-hover: rgba(24, 32, 43, 0.05);
@@ -54,14 +53,15 @@
     // Small text in a tone (a torrent's status, the torrent table's column headers, the sorted one in
     // the primary, the torrent list's load error) and the rows' small icons: the tones darkened where
     // they fall under 4.5:1 on the surface, the raised surface or the background. Aliases resolved
-    // on <html>, so every theme follows: the primary's text is its hover, 5.31-9.04:1; the danger
-    // text is 5.41:1 on white, 5.13:1 on the raised surface, 4.69:1 on the background; the dim text
-    // is 4.88:1 on white, 4.62:1 on the raised surface. Seeding's text keeps --app-success.
+    // on <html>, so the mode follows: the primary's text is its hover, 5.61:1 on white, 5.31:1 on
+    // the raised surface; the danger text is 5.41:1 on white, 5.13:1 on the raised surface, 4.69:1
+    // on the background; the dim text is 4.88:1 on white, 4.62:1 on the raised surface. Seeding's
+    // text keeps --app-success.
     --app-primary-text: var(--app-primary-hover);
     // A moving transfer's speed (.speed-down / .speed-up below): the table's, the detail's, the
-    // top bar's and the rail's. Aliases resolved on <html>, so every theme and mode follows; the
-    // chrome re-declares them on its own palette. switchSpeedColors swaps which class a figure
-    // takes, not these; a scope may override them (the table's selected and stopped rows).
+    // top bar's and the rail's. Aliases resolved on <html>, so the mode follows; the chrome
+    // re-declares them on its own palette. switchSpeedColors swaps which class a figure takes, not
+    // these; a scope may override them (the table's selected and stopped rows).
     --speed-down: var(--app-success);
     --speed-up: var(--app-primary-text);
     --app-danger-text: #b8423a;
@@ -72,23 +72,6 @@
     --app-shadow-lift: 0 2px 4px rgba(24, 32, 43, 0.08), 0 16px 40px rgba(24, 32, 43, 0.14);
     // Seam where the chrome frame meets the canvas (overridden per scope below).
     --app-chrome-seam: var(--app-border);
-
-    // ---- Data colours (--app-data-1..8): a shared categorical palette for app
-    // data — calendars, tags, series. Apps store a *slot* (e.g. "data-3"), never
-    // a hex, so the colour re-tints with the mode and theme. Each set is tuned to
-    // its theme's temperature and re-stepped per mode; every set passes the
-    // data-viz gates (lightness band, chroma floor, >=3:1 on its surface, worst
-    // adjacent colourblind ΔE >= 8). These four blocks (here + .dark-mode +
-    // .theme-amber + .dark-mode.theme-amber) must stay a complete 1..8 each.
-    // Glacier · light (on the porcelain surface):
-    --app-data-1: #0d8f9e;
-    --app-data-2: #e2673c;
-    --app-data-3: #12a586;
-    --app-data-4: #b78700;
-    --app-data-5: #e06fa6;
-    --app-data-6: #2f8f42;
-    --app-data-7: #5546b6;
-    --app-data-8: #d8434e;
 }
 
 // ---- Dark mode (the home): tinted slate-ink, warm off-white text, a calm
@@ -107,7 +90,7 @@
     --app-primary-hover: #7fcdd8;
     --app-primary-soft: rgba(95, 185, 198, 0.15);
     --app-primary-soft-hover: rgba(95, 185, 198, 0.22);
-    // The bright dark primary itself, with the background's ink on it: 6.48-8.29:1 in every theme.
+    // The bright dark primary itself, with the background's ink on it: 7.70:1.
     --app-selected-bg: var(--app-primary);
     --app-on-selected: #141a22;
     --app-hover: rgba(255, 255, 255, 0.05);
@@ -119,8 +102,8 @@
     --app-fav: #e0a56a;
     --app-fav-soft: rgba(224, 165, 106, 0.16);
     // Small text in a tone, lightened where the tone falls under 4.5:1 on the surfaces; the
-    // primary itself reads (Rose's lowest, 4.92:1 on the raised surface). The dim text is 5.43:1 on
-    // the surface, 4.67:1 on the raised surface.
+    // primary itself reads (5.84:1 on the raised surface). The dim text is 5.43:1 on the surface,
+    // 4.67:1 on the raised surface.
     --app-primary-text: var(--app-primary);
     --app-danger-text: #e67971;
     --app-fav-text: var(--app-fav);
@@ -128,21 +111,11 @@
     --app-focus-ring: rgba(95, 185, 198, 0.4);
     --app-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.36);
     --app-shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 18px 44px rgba(0, 0, 0, 0.5);
-
-    // Glacier · dark (same eight hues re-stepped brighter for the slate surface):
-    --app-data-1: #2aa7b6;
-    --app-data-2: #d9683f;
-    --app-data-3: #17a184;
-    --app-data-4: #bb861c;
-    --app-data-5: #d5629a;
-    --app-data-6: #46a557;
-    --app-data-7: #8579e0;
-    --app-data-8: #e56069;
 }
 
 // ---- Chrome ("the frame"): the topbar and the sidebar share one constant
 // deep-petrol identity — the brand's cyan promoted from primary to a full
-// surface. Unlike the canvas above, it does NOT flip with the theme toggle: the
+// surface. Unlike the canvas above, it does NOT flip with the mode toggle: the
 // toggle recolors the *content* (light/dark), while the frame stays this fixed
 // petrol in both modes, so nav + side panel read as a different material from
 // the content. Redefining the --app-* tokens on this scope re-resolves every
@@ -170,7 +143,7 @@
     // The canvas green is made for white; the dark frame needs its own (like danger).
     --app-success: #8ee09c;
     --app-success-soft: rgba(142, 224, 156, 0.16);
-    // The speeds on the chrome's own green and primary (each theme's chrome block re-tints them):
+    // The speeds on the chrome's own green and primary:
     // the canvas's, resolved on <html>, are made for the canvas.
     --speed-down: var(--app-success);
     --speed-up: var(--app-primary);
@@ -189,234 +162,6 @@
     .rail-sheet {
         --app-chrome-seam: rgba(158, 231, 240, 0.16);
     }
-}
-
-// ---- Amber theme: Glacier's warm sibling. Glacier is the base above (its
-// primaries live in :root / .dark-mode, its petrol chrome in .topbar/.sidebar);
-// these blocks only re-tint the primary (canvas) and the chrome frame
-// (petrol → espresso). The neutral surfaces are shared, so Amber works in both
-// modes. Placed after the base blocks so the overrides win at equal specificity;
-// the dark primary uses .dark-mode.theme-amber to outrank the .dark-mode base. ----
-
-// Light canvas: a deep brass that reads on the porcelain surface.
-.theme-amber {
-    --app-primary: #a86311;
-    --app-primary-hover: #8a5210;
-    --app-primary-soft: rgba(168, 99, 17, 0.12);
-    --app-primary-soft-hover: rgba(168, 99, 17, 0.18);
-    --app-focus-ring: rgba(168, 99, 17, 0.35);
-
-    // Amber · light — warm-biased, led by a brass/gold that echoes the primary
-    // (on the shared porcelain surface):
-    --app-data-1: #c08a1a;
-    --app-data-2: #d95f88;
-    --app-data-3: #3f8f34;
-    --app-data-4: #8f4a9c;
-    --app-data-5: #cf3c3f;
-    --app-data-6: #3f6cae;
-    --app-data-7: #d76a2a;
-    --app-data-8: #12988a;
-}
-
-// Dark canvas: a brighter gold that glows against the slate ink.
-.dark-mode.theme-amber {
-    --app-primary: #e0a94e;
-    --app-primary-hover: #edbd6c;
-    --app-primary-soft: rgba(224, 169, 78, 0.15);
-    --app-primary-soft-hover: rgba(224, 169, 78, 0.22);
-    --app-focus-ring: rgba(224, 169, 78, 0.4);
-
-    // Amber · dark — the same eight hues re-stepped brighter for the slate surface:
-    --app-data-1: #b98719;
-    --app-data-2: #d66a90;
-    --app-data-3: #4fa143;
-    --app-data-4: #a866b5;
-    --app-data-5: #e05a5c;
-    --app-data-6: #5d88d0;
-    --app-data-7: #d97332;
-    --app-data-8: #22ab9a;
-}
-
-// Chrome frame: fixed warm espresso in both modes (mirrors Glacier's petrol).
-.theme-amber .topbar,
-.theme-amber .sidebar,
-.theme-amber .rail-sheet {
-    --app-background: #241a12;
-    --app-surface: #2f2318;
-    --app-surface-raised: #3d2f20;
-    --app-border: #473726;
-    --app-text-primary: #f5ede1;
-    --app-text-secondary: #cdb99f;
-    --app-text-dim: #94806a;
-    --app-primary: #f0c274;
-    --app-primary-hover: #f7d494;
-    --app-primary-soft: rgba(240, 194, 116, 0.16);
-    --app-primary-soft-hover: rgba(240, 194, 116, 0.24);
-    --app-danger: #f0897f;
-    --app-danger-soft: rgba(240, 137, 127, 0.16);
-    --app-success: #8ee09c;
-    --app-success-soft: rgba(142, 224, 156, 0.16);
-    --app-focus-ring: rgba(240, 194, 116, 0.45);
-    --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
-    // Hairline against the light canvas; the dark canvas overrides it below.
-    --app-chrome-seam: rgba(0, 0, 0, 0.45);
-}
-
-// Dark canvas: a dark groove would vanish, so light the frame's edge with a
-// faint brass hairline (echoes the primary), same as Glacier does with cyan.
-.dark-mode.theme-amber .topbar,
-.dark-mode.theme-amber .sidebar,
-.dark-mode.theme-amber .rail-sheet {
-    --app-chrome-seam: rgba(240, 194, 116, 0.16);
-}
-
-// ---- Moss, Iris and Rose: built like Amber (primary per mode + a fixed chrome
-// frame + a lit seam on the dark canvas). They keep Glacier's data palette
-// (--app-data-1..8 from :root / .dark-mode), so stored slots read the same. ----
-
-// Moss: a fern green on a deep forest frame.
-.theme-moss {
-    --app-primary: #2f7a3c;
-    --app-primary-hover: #276532;
-    --app-primary-soft: rgba(47, 122, 60, 0.12);
-    --app-primary-soft-hover: rgba(47, 122, 60, 0.18);
-    --app-focus-ring: rgba(47, 122, 60, 0.35);
-    // Upload (primary) is green here, so download is an olive lime: 4.76:1 on white,
-    // 4.51:1 on the raised surface.
-    --app-success: #5e7d00;
-    --app-success-soft: rgba(94, 125, 0, 0.12);
-}
-
-.dark-mode.theme-moss {
-    --app-primary: #6cbf79;
-    --app-primary-hover: #8bd296;
-    --app-primary-soft: rgba(108, 191, 121, 0.15);
-    --app-primary-soft-hover: rgba(108, 191, 121, 0.22);
-    --app-focus-ring: rgba(108, 191, 121, 0.4);
-    --app-success: #9cbf3f;
-    --app-success-soft: rgba(156, 191, 63, 0.16);
-}
-
-.theme-moss .topbar,
-.theme-moss .sidebar,
-.theme-moss .rail-sheet {
-    --app-background: #0f231a;
-    --app-surface: #143022;
-    --app-surface-raised: #1a3f2c;
-    --app-border: #224a34;
-    --app-text-primary: #eaf4ec;
-    --app-text-secondary: #a9c7b0;
-    --app-text-dim: #6f9179;
-    --app-primary: #8fdc9c;
-    --app-primary-hover: #ade8b6;
-    --app-primary-soft: rgba(143, 220, 156, 0.16);
-    --app-primary-soft-hover: rgba(143, 220, 156, 0.24);
-    --app-danger: #f0897f;
-    --app-danger-soft: rgba(240, 137, 127, 0.16);
-    // The frame's primary is green, so download takes a bright lime here.
-    --app-success: #c6e26a;
-    --app-success-soft: rgba(198, 226, 106, 0.16);
-    --app-focus-ring: rgba(143, 220, 156, 0.45);
-    --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
-    --app-chrome-seam: rgba(0, 0, 0, 0.45);
-}
-
-.dark-mode.theme-moss .topbar,
-.dark-mode.theme-moss .sidebar,
-.dark-mode.theme-moss .rail-sheet {
-    --app-chrome-seam: rgba(143, 220, 156, 0.16);
-}
-
-// Iris: a soft violet on an indigo-night frame.
-.theme-iris {
-    --app-primary: #5b48b0;
-    --app-primary-hover: #4a3a94;
-    --app-primary-soft: rgba(91, 72, 176, 0.12);
-    --app-primary-soft-hover: rgba(91, 72, 176, 0.18);
-    --app-focus-ring: rgba(91, 72, 176, 0.35);
-}
-
-.dark-mode.theme-iris {
-    --app-primary: #a597ea;
-    --app-primary-hover: #bcb1f2;
-    --app-primary-soft: rgba(165, 151, 234, 0.15);
-    --app-primary-soft-hover: rgba(165, 151, 234, 0.22);
-    --app-focus-ring: rgba(165, 151, 234, 0.4);
-}
-
-.theme-iris .topbar,
-.theme-iris .sidebar,
-.theme-iris .rail-sheet {
-    --app-background: #1a1630;
-    --app-surface: #221d3d;
-    --app-surface-raised: #2c264f;
-    --app-border: #362f5c;
-    --app-text-primary: #efecf8;
-    --app-text-secondary: #bdb5dc;
-    --app-text-dim: #827aa3;
-    --app-primary: #b9acf5;
-    --app-primary-hover: #cfc6fa;
-    --app-primary-soft: rgba(185, 172, 245, 0.16);
-    --app-primary-soft-hover: rgba(185, 172, 245, 0.24);
-    --app-danger: #f0897f;
-    --app-danger-soft: rgba(240, 137, 127, 0.16);
-    --app-success: #8ee09c;
-    --app-success-soft: rgba(142, 224, 156, 0.16);
-    --app-focus-ring: rgba(185, 172, 245, 0.45);
-    --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
-    --app-chrome-seam: rgba(0, 0, 0, 0.45);
-}
-
-.dark-mode.theme-iris .topbar,
-.dark-mode.theme-iris .sidebar,
-.dark-mode.theme-iris .rail-sheet {
-    --app-chrome-seam: rgba(185, 172, 245, 0.16);
-}
-
-// Rose: a raspberry on a deep wine frame.
-.theme-rose {
-    --app-primary: #b03a5a;
-    --app-primary-hover: #912e4a;
-    --app-primary-soft: rgba(176, 58, 90, 0.12);
-    --app-primary-soft-hover: rgba(176, 58, 90, 0.18);
-    --app-focus-ring: rgba(176, 58, 90, 0.35);
-}
-
-.dark-mode.theme-rose {
-    --app-primary: #e57e9a;
-    --app-primary-hover: #ef9cb3;
-    --app-primary-soft: rgba(229, 126, 154, 0.15);
-    --app-primary-soft-hover: rgba(229, 126, 154, 0.22);
-    --app-focus-ring: rgba(229, 126, 154, 0.4);
-}
-
-.theme-rose .topbar,
-.theme-rose .sidebar,
-.theme-rose .rail-sheet {
-    --app-background: #2a1219;
-    --app-surface: #361822;
-    --app-surface-raised: #45202d;
-    --app-border: #512838;
-    --app-text-primary: #f8ecef;
-    --app-text-secondary: #d6b3bd;
-    --app-text-dim: #9c7883;
-    --app-primary: #f4a3b8;
-    --app-primary-hover: #f9bfce;
-    --app-primary-soft: rgba(244, 163, 184, 0.16);
-    --app-primary-soft-hover: rgba(244, 163, 184, 0.24);
-    --app-danger: #ffb07a;
-    --app-danger-soft: rgba(255, 176, 122, 0.16);
-    --app-success: #8ee09c;
-    --app-success-soft: rgba(142, 224, 156, 0.16);
-    --app-focus-ring: rgba(244, 163, 184, 0.45);
-    --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
-    --app-chrome-seam: rgba(0, 0, 0, 0.45);
-}
-
-.dark-mode.theme-rose .topbar,
-.dark-mode.theme-rose .sidebar,
-.dark-mode.theme-rose .rail-sheet {
-    --app-chrome-seam: rgba(244, 163, 184, 0.16);
 }
 
 * {

@@ -87,14 +87,17 @@ describe('UiSettings', () => {
         expect(w.get('.settings-card.danger').find('[data-test="reset-prefs"]').exists()).toBe(true)
     })
 
-    // Its section says what its row says: theme and mode stay.
-    it('says the Reset section leaves theme and mode', () => {
+    // Its section says what its row says: the mode stays.
+    it('says the Reset section leaves the mode', () => {
         const { w } = mountUi()
         const section = w
             .findAll('section.settings-section')
             .find((s) => s.find('.settings-section-title').text() === 'Reset')!
         expect(section.get('.settings-section-desc').text()).toBe(
-            'Return the preferences on this page to their defaults, except theme and mode.'
+            'Return the preferences on this page to their defaults, except the mode.'
+        )
+        expect(section.get('.settings-row-desc').text()).toBe(
+            'Restores every preference on this page to its default. The mode is not reset.'
         )
     })
 
@@ -141,20 +144,29 @@ describe('UiSettings', () => {
         expect(w.text()).toContain('Sends peer IP addresses to get.geojs.io.')
     })
 
-    it('picks a theme and a mode', async () => {
+    // One palette is left, so Appearance holds the mode alone.
+    it('shows the mode as the only Appearance row', () => {
+        const { w } = mountUi()
+        const section = w
+            .findAll('section.settings-section')
+            .find((s) => s.find('.settings-section-title').text() === 'Appearance')!
+        expect(section.get('.settings-section-desc').text()).toBe('Brightness.')
+        expect(section.findAll('.settings-row-name').map((n) => n.text())).toEqual(['Mode'])
+        expect(w.find('[role="radiogroup"][aria-label="Theme"]').exists()).toBe(false)
+    })
+
+    it('picks a mode', async () => {
         const { w } = mountUi()
         const ui = useUiStore()
-        await w.get('[data-test="theme-moss"]').trigger('click')
         await w.get('[data-test="mode-dark"]').trigger('click')
-        expect(ui.theme).toBe('moss')
         expect(ui.mode).toBe('dark')
     })
 
-    it('resets to defaults after a second click, leaving theme and mode', async () => {
+    it('resets to defaults after a second click, leaving the mode', async () => {
         vi.useFakeTimers()
         const { w, prefs } = mountUi()
         const ui = useUiStore()
-        ui.setTheme('moss')
+        ui.setMode('dark')
         prefs.set('notation24h', false)
         prefs.set('nameFills', false)
         const btn = () => w.get('[data-test="reset-prefs"]')
@@ -164,7 +176,7 @@ describe('UiSettings', () => {
         await btn().trigger('click')
         expect(prefs.prefs.notation24h).toBe(true)
         expect(prefs.prefs.nameFills).toBe(true)
-        expect(ui.theme).toBe('moss')
+        expect(ui.mode).toBe('dark')
     })
 
     it('drops the reset confirmation after 3 s', async () => {

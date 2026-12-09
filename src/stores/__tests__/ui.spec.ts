@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { primaryPalettes } from '@/theme'
 import {
     DETAIL_WIDTH_DEFAULT,
     DETAIL_WIDTH_MAX,
@@ -10,13 +9,6 @@ import {
     RAIL_WIDTH_MIN,
     useUiStore
 } from '../ui'
-
-const mocks = vi.hoisted(() => ({ updatePrimaryPalette: vi.fn() }))
-
-vi.mock('@primeuix/themes', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@primeuix/themes')>()),
-    updatePrimaryPalette: mocks.updatePrimaryPalette
-}))
 
 const html = () => document.documentElement.classList
 
@@ -29,7 +21,6 @@ beforeEach(() => {
     resizeWindow(1920)
     localStorage.clear()
     document.documentElement.className = ''
-    mocks.updatePrimaryPalette.mockReset()
     setActivePinia(createPinia())
 })
 
@@ -219,47 +210,51 @@ describe('useUiStore', () => {
         expect(ui.mobileNavOpen).toBe(false)
     })
 
-    it('applies mode and theme classes on <html>', () => {
+    it('applies the mode as a class on <html>, and no other class', () => {
         const ui = useUiStore()
         // jsdom's matchMedia (test-setup) reports a light OS, so auto starts light.
         expect(ui.mode).toBe('auto')
-        expect(ui.theme).toBe('glacier')
-        expect(html().contains('dark-mode')).toBe(false)
-        expect(html().contains('theme-glacier')).toBe(true)
+        expect(html().value).toBe('')
 
         ui.setMode('dark')
-        expect(html().contains('dark-mode')).toBe(true)
+        expect(html().value).toBe('dark-mode')
         expect(localStorage.getItem('loom-mode')).toBe('dark')
 
         ui.setMode('light')
-        expect(html().contains('dark-mode')).toBe(false)
-
-        ui.setTheme('amber')
-        expect(html().contains('theme-amber')).toBe(true)
-        expect(html().contains('theme-glacier')).toBe(false)
-        expect(localStorage.getItem('loom-theme')).toBe('amber')
+        expect(html().value).toBe('')
+        expect(localStorage.getItem('loom-mode')).toBe('light')
     })
 
-    it('swaps the PrimeVue primary palette with the theme', () => {
-        const ui = useUiStore()
-        expect(mocks.updatePrimaryPalette).toHaveBeenLastCalledWith(primaryPalettes.cyan)
-        ui.setTheme('moss')
-        expect(mocks.updatePrimaryPalette).toHaveBeenLastCalledWith(primaryPalettes.green)
-    })
-
-    it('reads the stored theme and mode, and the defaults for unknown names', () => {
-        localStorage.setItem('loom-theme', 'iris')
+    it('reads the stored mode, and the default for an unknown name', () => {
         localStorage.setItem('loom-mode', 'dark')
         const ui = useUiStore()
-        expect(ui.theme).toBe('iris')
         expect(ui.mode).toBe('dark')
         expect(html().contains('dark-mode')).toBe(true)
-        expect(html().contains('theme-iris')).toBe(true)
 
-        localStorage.setItem('loom-theme', 'night')
         localStorage.setItem('loom-mode', 'dim')
         newPinia()
-        expect(useUiStore().theme).toBe('glacier')
         expect(useUiStore().mode).toBe('auto')
+    })
+
+    // The colour theme was a choice once; one palette is left, so its stored name goes.
+    it('drops the stored theme on load and keeps the mode', () => {
+        localStorage.setItem('loom-theme', 'amber')
+        localStorage.setItem('loom-mode', 'dark')
+        const ui = useUiStore()
+        expect(localStorage.getItem('loom-theme')).toBeNull()
+        expect(localStorage.getItem('loom-mode')).toBe('dark')
+        expect(ui.mode).toBe('dark')
+        expect(html().value).toBe('dark-mode')
+    })
+
+    it('is still made when storage refuses to drop the stored theme', () => {
+        const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+            throw new DOMException('blocked', 'SecurityError')
+        })
+        onTestFinished(() => remove.mockRestore())
+        localStorage.setItem('loom-mode', 'dark')
+        const ui = useUiStore()
+        expect(remove).toHaveBeenCalledWith('loom-theme')
+        expect(ui.mode).toBe('dark')
     })
 })

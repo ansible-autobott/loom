@@ -15,7 +15,6 @@ import SettingsCard from './SettingsCard.vue'
 import SettingsPageHeader from './SettingsPageHeader.vue'
 import SettingsRow from './SettingsRow.vue'
 import SettingsSection from './SettingsSection.vue'
-import ThemePicker from './ThemePicker.vue'
 
 // Local browser preferences: each change applies at once, so this section has no Save.
 const prefsStore = usePrefsStore()
@@ -83,11 +82,8 @@ onBeforeUnmount(() => clearTimeout(timer))
             subtitle="Stored in this browser. Changes apply at once."
             :icon="SETTINGS_ICONS.ui"
         />
-        <SettingsSection title="Appearance" description="Accent color and brightness.">
+        <SettingsSection title="Appearance" description="Brightness.">
             <SettingsCard>
-                <SettingsRow name="Theme">
-                    <ThemePicker :model-value="ui.theme" @update:model-value="ui.setTheme" />
-                </SettingsRow>
                 <SettingsRow name="Mode">
                     <ModePicker :model-value="ui.mode" @update:model-value="ui.setMode" />
                 </SettingsRow>
@@ -160,12 +156,12 @@ onBeforeUnmount(() => clearTimeout(timer))
 
         <SettingsSection
             title="Reset"
-            description="Return the preferences on this page to their defaults, except theme and mode."
+            description="Return the preferences on this page to their defaults, except the mode."
         >
             <SettingsCard danger>
                 <SettingsRow
                     name="Reset preferences"
-                    desc="Restores every preference on this page to its default. Theme and mode are not reset."
+                    desc="Restores every preference on this page to its default. The mode is not reset."
                 >
                     <Button
                         :label="confirming ? 'Click again to reset' : 'Reset to defaults'"

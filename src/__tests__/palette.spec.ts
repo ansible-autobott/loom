@@ -50,4 +50,20 @@ describe('palette tokens in the source', () => {
         )
         expect(leftovers).toEqual([])
     })
+
+    // One palette is left: the theme classes and the data colours nothing read went with the
+    // theme choice.
+    it('has no theme class or data colour left from the theme choice', () => {
+        const leftovers = sources().flatMap(([path, text]) =>
+            [...names(text, /(--app-data-[\w-]*|theme-(?:glacier|amber|moss|iris|rose))/g)].map(
+                (name) => `${path}: ${name}`
+            )
+        )
+        expect(leftovers).toEqual([])
+    })
+
+    it('leaves the stored theme out of the pre-paint script', () => {
+        const indexHtml = readFileSync(resolve(SRC, '..', 'index.html'), 'utf8')
+        expect(indexHtml).not.toContain('loom-theme')
+    })
 })
