@@ -134,7 +134,8 @@ onBeforeUnmount(cancel)
     width: 100%;
     height: 2rem;
     padding: 0 2.25rem;
-    border: 1px solid var(--app-border);
+    // A control's edge, not a divider: 3:1 or more on the frame.
+    border: 1px solid var(--app-border-strong);
     border-radius: var(--app-radius);
     background: var(--app-surface);
     color: var(--app-text-primary);

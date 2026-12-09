@@ -208,9 +208,10 @@ watch(isMobile, (mobile) => {
     --p-button-text-secondary-hover-background: var(--app-hover-strong);
     --p-button-text-secondary-active-background: var(--app-hover-strong);
     /* The sort Select's field wears the chrome too; its option list, portaled to <body>, keeps the
-       canvas look like the app's other overlays. */
+       canvas look like the app's other overlays. Its edge is a control's, 3:1 or more on the
+       frame. */
     --p-select-background: var(--app-surface);
-    --p-select-border-color: var(--app-border);
+    --p-select-border-color: var(--app-border-strong);
     --p-select-hover-border-color: var(--app-primary);
     --p-select-focus-border-color: var(--app-primary);
     --p-select-color: var(--app-text-primary);

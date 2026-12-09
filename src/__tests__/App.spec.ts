@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import { defineComponent, h, nextTick, ref, Teleport } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -14,6 +14,8 @@ import { HttpError, UnsupportedVersionError } from '@/lib/transmission'
 import { useUiStore } from '@/stores/ui'
 import App from '@/App.vue'
 import UnsupportedVersion from '@/components/shell/UnsupportedVersion.vue'
+import { parseColor, tokenColor } from './colors'
+import { compileComponentStyles, compileSheet, injectStyles } from './styles'
 
 const mocks = vi.hoisted(() => ({
     getTorrents: vi.fn(),
@@ -615,4 +617,34 @@ describe('App', () => {
         await router.push('/no/such/page')
         expect(router.currentRoute.value.name).toBe('torrents')
     })
+})
+
+describe("App's styles for the phone's rail sheet", () => {
+    let removeStyles: () => void
+    beforeAll(() => {
+        removeStyles = injectStyles(
+            compileSheet('assets/main.scss'),
+            compileComponentStyles('App.vue', App)
+        )
+    })
+    afterAll(() => removeStyles())
+    afterEach(() => {
+        document.body.innerHTML = ''
+        document.documentElement.classList.remove('dark-mode')
+    })
+
+    // The sort Select in the sheet is a control on the frame: its edge takes the frame's strong
+    // border, 3:1 or more on the frame, not the decorative one.
+    it.each([false, true])(
+        "edges the sort Select in the frame's strong border (dark mode %s)",
+        (dark) => {
+            document.documentElement.classList.toggle('dark-mode', dark)
+            const sheet = document.body.appendChild(document.createElement('div'))
+            sheet.classList.add('rail-sheet')
+            expect(tokenColor('--p-select-border-color', sheet)).toEqual(
+                tokenColor('--app-border-strong', sheet)
+            )
+            expect(tokenColor('--p-select-border-color', sheet)).toEqual(parseColor('#60859f'))
+        }
+    )
 })

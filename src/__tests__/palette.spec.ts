@@ -92,7 +92,10 @@ const GROUNDS = {
     'danger-soft on bg': ['--app-background', '--app-danger-soft'],
     'danger-soft on rs': ['--app-surface-raised', '--app-danger-soft'],
     'success-soft on sf': ['--app-surface', '--app-success-soft'],
-    'success-soft on bg': ['--app-background', '--app-success-soft']
+    'success-soft on bg': ['--app-background', '--app-success-soft'],
+    // The frame's hovers sit on its background, not on a surface.
+    'hov on bg': ['--app-background', '--app-hover'],
+    'hovS on bg': ['--app-background', '--app-hover-strong']
 } as const satisfies Record<string, readonly string[]>
 
 type Ground = keyof typeof GROUNDS
@@ -124,6 +127,24 @@ const FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
     ['--app-focus-ring', GRAPHIC, PLAIN]
 ]
 
+// The frame (the top bar, the sidebar and the phone's rail sheet) on its own palette, the same in
+// both modes: the cells of the design's frame table. The speeds are there to catch an alias the
+// frame forgot to declare, which would resolve on <html> to the canvas colour.
+const FRAME_FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
+    ['--app-text-primary', TEXT, ['bg', 'hovS on bg']],
+    ['--app-text-secondary', TEXT, ['bg', 'hovS on bg']],
+    ['--app-text-dim', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
+    ['--app-primary', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
+    ['--app-primary-hover', TEXT, ['bg']],
+    ['--app-primary-text', TEXT, ['bg', 'hovS on bg', 'act']],
+    ['--speed-up', TEXT, ['bg', 'hovS on bg']],
+    ['--speed-down', TEXT, ['bg', 'hovS on bg']],
+    ['--app-danger', TEXT, ['bg', 'hovS on bg']],
+    ['--app-success', TEXT, ['bg', 'hovS on bg']],
+    ['--app-border-strong', GRAPHIC, ['bg', 'sf', 'rs', 'hov on bg', 'hovS on bg', 'act']],
+    ['--app-focus-ring', GRAPHIC, ['bg', 'hovS on bg']]
+]
+
 // The cells under their floor on purpose, with the ratio the design measured: the bold cells of
 // its token tables. A cell that falls short and is not here fails, and so does one here that
 // no longer falls short, or that falls further.
@@ -140,39 +161,81 @@ const expectedShortfalls: Record<string, number> = {
     'dark: --app-danger on danger-soft on rs': 4.2
 }
 
-const SCOPES = ['light', 'dark'] as const
+// Where the tokens are read: the canvas in each mode, and the frame on each canvas. The frame does
+// not flip with the mode, but it sits in a page that does.
+const SCOPES = {
+    light: { dark: false, frame: false },
+    dark: { dark: true, frame: false },
+    'frame on light': { dark: false, frame: true },
+    'frame on dark': { dark: true, frame: true }
+} as const
 
-describe('palette contrast on the canvas', () => {
+type Scope = keyof typeof SCOPES
+
+/** Runs `read` on an element in the scope: <body>, or a top bar for the frame. */
+function inScope<T>(scope: Scope, read: (parent: Element) => T): T {
+    const { dark, frame } = SCOPES[scope]
+    document.documentElement.classList.toggle('dark-mode', dark)
+    const parent = frame ? document.body.appendChild(document.createElement('header')) : null
+    parent?.classList.add('topbar')
+    try {
+        return read(parent ?? document.body)
+    } finally {
+        parent?.remove()
+        document.documentElement.classList.remove('dark-mode')
+    }
+}
+
+describe('palette contrast', () => {
     let removeStyles: () => void
     beforeAll(() => {
         removeStyles = injectStyles(compileSheet('assets/main.scss'))
     })
     afterAll(() => removeStyles())
 
-    // Every cell of FLOORS under its floor in the mode, keyed as expectedShortfalls is.
-    function shortfalls(scope: (typeof SCOPES)[number]): Record<string, number> {
-        document.documentElement.classList.toggle('dark-mode', scope === 'dark')
-        try {
+    // Every cell of the scope's floors under its floor, keyed as expectedShortfalls is.
+    function shortfalls(scope: Scope): Record<string, number> {
+        return inScope(scope, (parent) => {
             const found: Record<string, number> = {}
-            for (const [token, floor, grounds] of FLOORS) {
+            for (const [token, floor, grounds] of SCOPES[scope].frame ? FRAME_FLOORS : FLOORS) {
                 for (const ground of grounds) {
-                    const [bottom, ...layers] = GROUNDS[ground].map((name) => tokenColor(name))
-                    const ratio = contrast(tokenColor(token), bottom!, ...layers)
+                    const [bottom, ...layers] = GROUNDS[ground].map((name) =>
+                        tokenColor(name, parent)
+                    )
+                    const ratio = contrast(tokenColor(token, parent), bottom!, ...layers)
                     if (ratio < floor) found[`${scope}: ${token} on ${ground}`] = ratio
                 }
             }
             return found
-        } finally {
-            document.documentElement.classList.remove('dark-mode')
-        }
+        })
     }
 
-    it.each(SCOPES)('meets every floor in %s mode, but for the listed shortfalls', (scope) => {
-        const found = shortfalls(scope)
-        const expected = Object.entries(expectedShortfalls).filter(([cell]) =>
-            cell.startsWith(`${scope}: `)
-        )
-        expect(Object.keys(found).sort()).toEqual(expected.map(([cell]) => cell).sort())
-        for (const [cell, ratio] of expected) expect(found[cell], cell).toBeCloseTo(ratio, 1)
+    it.each(Object.keys(SCOPES) as Scope[])(
+        'meets every floor in the %s scope, but for the listed shortfalls',
+        (scope) => {
+            const found = shortfalls(scope)
+            const expected = Object.entries(expectedShortfalls).filter(([cell]) =>
+                cell.startsWith(`${scope}: `)
+            )
+            expect(Object.keys(found).sort()).toEqual(expected.map(([cell]) => cell).sort())
+            for (const [cell, ratio] of expected) expect(found[cell], cell).toBeCloseTo(ratio, 1)
+        }
+    )
+
+    // At 1.11:1 the frame all but melts into the dark page, so on the dark canvas a lit seam of
+    // Harbor Mist carries its edge; on the light canvas a dark groove does.
+    it.each([
+        ['frame on light', { r: 0, g: 0, b: 0, a: 0.45 }],
+        ['frame on dark', { r: 126, g: 165, b: 193, a: 0.2 }]
+    ] as const)('draws the seam of the %s scope', (scope, seam) => {
+        expect(inScope(scope, (parent) => tokenColor('--app-chrome-seam', parent))).toEqual(seam)
+    })
+})
+
+describe('the browser colour', () => {
+    // The frame's Nordic Moon, the same in both modes, as the manifest's (pwa.spec.ts).
+    it('paints the browser chrome in the frame colour', () => {
+        const indexHtml = readFileSync(resolve(SRC, '..', 'index.html'), 'utf8')
+        expect(indexHtml).toContain('<meta name="theme-color" content="#0b1e2a">')
     })
 })

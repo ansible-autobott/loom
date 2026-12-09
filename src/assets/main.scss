@@ -124,53 +124,63 @@
 }
 
 // ---- Chrome ("the frame"): the topbar and the sidebar share one constant
-// deep-petrol identity — the brand's cyan promoted from primary to a full
-// surface. Unlike the canvas above, it does NOT flip with the mode toggle: the
-// toggle recolors the *content* (light/dark), while the frame stays this fixed
-// petrol in both modes, so nav + side panel read as a different material from
-// the content. Redefining the --app-* tokens on this scope re-resolves every
-// descendant (search, dropdowns, links) to the chrome palette — no per-component
-// classes to touch. The phone's rail sheet (.rail-sheet, portaled to <body>,
-// App.vue) wears the same chrome, so every chrome selector lists it too. ----
+// Nordic Moon (#0b1e2a) identity, the darkest step of the primary's ramp
+// promoted to a full surface. Unlike the canvas above, it does NOT flip with the
+// mode toggle: the toggle recolors the *content* (light/dark), while the frame
+// stays this fixed night blue in both modes, so nav + side panel read as a
+// different material from the content. Redefining the --app-* tokens on this
+// scope re-resolves every descendant (search, dropdowns, links) to the chrome
+// palette — no per-component classes to touch. The phone's rail sheet
+// (.rail-sheet, portaled to <body>, App.vue) wears the same chrome, so every
+// chrome selector lists it too. Every token meets its floor on the frame's
+// grounds (palette.spec.ts). ----
 .topbar,
 .sidebar,
 .rail-sheet {
-    --app-background: #0d2329;
-    --app-surface: #123138;
-    --app-surface-raised: #17404a;
-    --app-border: #1e454e;
-    --app-text-primary: #eaf3f4;
-    --app-text-secondary: #a7c4c8;
-    --app-text-dim: #6d8f95;
-    --app-primary: #7fd6e2;
-    --app-primary-hover: #9ee7f0;
-    --app-primary-soft: rgba(127, 214, 226, 0.16);
-    --app-primary-soft-hover: rgba(127, 214, 226, 0.24);
+    --app-background: #0b1e2a;
+    --app-surface: #12293a;
+    --app-surface-raised: #183246;
+    --app-border: #2a4457;
+    // The edges of the top bar's search and the drawer's Select: 3:1 or more on every ground of
+    // the frame (3.04:1 at the least, on the strong hover).
+    --app-border-strong: #60859f;
+    --app-text-primary: #e6eff5;
+    --app-text-secondary: #c6dceb;
+    --app-text-dim: #9fbbd0;
+    // Harbor Mist, as in dark mode: 6.52:1 on the frame.
+    --app-primary: #7ea5c1;
+    --app-primary-hover: #c6dceb;
+    --app-primary-soft: rgba(126, 165, 193, 0.16);
+    --app-primary-soft-hover: rgba(126, 165, 193, 0.24);
+    // The frame's own, so the canvas's (resolved on <html>) never reaches it: 8.51:1 on the frame,
+    // 5.97:1 on the strong hover.
+    --app-primary-text: #9fbbd0;
     --app-hover: rgba(255, 255, 255, 0.06);
-    --app-hover-strong: rgba(255, 255, 255, 0.13);
-    --app-danger: #f0897f;
-    --app-danger-soft: rgba(240, 137, 127, 0.16);
+    --app-hover-strong: rgba(255, 255, 255, 0.12);
+    --app-danger: #ff8a95;
+    --app-danger-soft: rgba(255, 138, 149, 0.16);
     // The canvas green is made for white; the dark frame needs its own (like danger).
     --app-success: #8ee09c;
     --app-success-soft: rgba(142, 224, 156, 0.16);
-    // The speeds on the chrome's own green and primary:
+    // The speeds on the chrome's own green and primary text:
     // the canvas's, resolved on <html>, are made for the canvas.
     --speed-down: var(--app-success);
-    --speed-up: var(--app-primary);
-    --app-focus-ring: rgba(127, 214, 226, 0.45);
+    --speed-up: var(--app-primary-text);
+    // Solid, 4.57:1 or more on every ground of the frame.
+    --app-focus-ring: #7ea5c1;
     --app-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
-    // Hairline where the petrol frame meets the canvas. On the light canvas a
+    // Hairline where the frame meets the canvas. On the light canvas a
     // dark groove reads crisply; the dark canvas overrides this below.
     --app-chrome-seam: rgba(0, 0, 0, 0.45);
 }
 
-// Dark canvas: a dark groove would vanish between two dark surfaces, so draw the
-// frame's edge with a faint cyan-lit hairline instead (echoes the primary).
+// Dark canvas: the frame is only 1.11:1 on the dark page, and a dark groove would
+// vanish between the two, so a lit hairline of Harbor Mist carries the edge.
 .dark-mode {
     .topbar,
     .sidebar,
     .rail-sheet {
-        --app-chrome-seam: rgba(158, 231, 240, 0.16);
+        --app-chrome-seam: rgba(126, 165, 193, 0.2);
     }
 }
 
