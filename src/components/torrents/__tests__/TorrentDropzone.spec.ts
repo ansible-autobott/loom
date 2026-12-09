@@ -65,13 +65,25 @@ describe('TorrentDropzone', () => {
         return e
     }
 
-    it('accepts a drag with an empty types list as a possible file drag', async () => {
+    it('prevents a dragover with an empty types list on its own', () => {
         const w = mountIt()
-        w.element.dispatchEvent(emptyDrag('dragenter'))
         const over = emptyDrag('dragover')
         w.element.dispatchEvent(over)
-        await w.vm.$nextTick()
         expect(over.defaultPrevented).toBe(true)
+    })
+
+    it('does not prevent a text dragover', () => {
+        const w = mountIt()
+        const over = drag('dragover', null)
+        w.element.dispatchEvent(over)
+        expect(over.defaultPrevented).toBe(false)
+    })
+
+    it('shows the overlay for a drag with an empty types list', async () => {
+        const w = mountIt()
+        w.element.dispatchEvent(emptyDrag('dragenter'))
+        w.element.dispatchEvent(emptyDrag('dragover'))
+        await w.vm.$nextTick()
         expect(w.find('.overlay').exists()).toBe(true)
         w.element.dispatchEvent(emptyDrag('dragleave'))
         await w.vm.$nextTick()
@@ -93,6 +105,7 @@ describe('TorrentDropzone', () => {
                 'The browser passed no file. Drag it out of the window and back in, then drop it.',
             life: 5000
         })
+        expect(add).toHaveBeenCalledTimes(1)
     })
 
     it('ignores drops without files', () => {

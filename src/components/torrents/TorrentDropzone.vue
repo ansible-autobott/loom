@@ -41,7 +41,7 @@ function onDrop(e: DragEvent) {
     over.value = false
     const dropped = Array.from(e.dataTransfer?.files ?? [])
     if (dropped.length === 0) {
-        // The drag started with an empty types list; the browser drops it without the file.
+        // No file arrived: the types list was empty, or held "Files" with an empty files list.
         toast.add({
             severity: 'warn',
             summary:
