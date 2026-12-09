@@ -50,6 +50,20 @@ function names(text: string, pattern: RegExp): Set<string> {
     return new Set(Array.from(text.matchAll(pattern), (match) => match[1]!))
 }
 
+/** The text with a block cut out: from the header the pattern matches (up to and with its `{`)
+ * to the brace that closes it. The text whole when the pattern matches nothing. */
+function cutBlock(text: string, header: RegExp): string {
+    const match = header.exec(text)
+    if (!match) return text
+    let depth = 0
+    for (let i = text.indexOf('{', match.index); i >= 0 && i < text.length; i++) {
+        if (text[i] === '{') depth++
+        else if (text[i] === '}' && --depth === 0)
+            return text.slice(0, match.index) + text.slice(i + 1)
+    }
+    throw new Error(`no closing brace for ${match[0]}`)
+}
+
 describe('palette tokens in the source', () => {
     it('declares in main.scss every --app-* token a style reads', () => {
         const declared = names(
@@ -66,17 +80,23 @@ describe('palette tokens in the source', () => {
 
     // The coral is restrained (LOOM-112): the Add button, the active Settings entry and the app
     // icon, nothing else; everything else is the primary's blue. Only the files that draw those
-    // two (with main.scss, which declares the tokens, and the rail's mixin for the Settings entry)
-    // may read an accent token.
+    // two may read an accent token, and in the rail's mixins only the current row, which draws the
+    // Settings entry: main.scss declares the tokens and reads none, and the rail's other rows are
+    // FilterList's too.
     it('reads the coral accent only where the design puts it', () => {
         const allowed = new Set([
-            'assets/main.scss',
-            'assets/_rail.scss',
             'components/topbar/AddButton.vue',
             'components/settings/SettingsSidebar.vue'
         ])
+        const cuts: Record<string, RegExp> = {
+            'assets/_rail.scss': /@mixin\s+row-current\b[^{]*\{/
+        }
         const strays = appSources()
             .filter(([path]) => !allowed.has(path))
+            .map(([path, text]): [string, string] => [
+                path,
+                cuts[path] ? cutBlock(text, cuts[path]) : text
+            ])
             .flatMap(([path, text]) =>
                 [...names(text, /var\(\s*(--app-(?:on-)?accent[\w-]*)/g)].map(
                     (name) => `${path}: ${name}`
@@ -85,8 +105,8 @@ describe('palette tokens in the source', () => {
         expect(strays).toEqual([])
     })
 
-    // The rail's mixin is on that list for the Settings entry alone: another list that took its
-    // current row would turn coral.
+    // The rail's current row is let through for the Settings entry alone: another list that took
+    // it would turn coral.
     it('draws the coral current row only in the Settings sidebar', () => {
         const users = styleSources()
             .filter(([, text]) => /@include\s+(?:[\w-]+\.)?row-current\b/.test(text))
