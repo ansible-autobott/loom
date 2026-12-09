@@ -12,7 +12,7 @@ import { useListViewStore } from '@/stores/listView'
 import TorrentTable from '../TorrentTable.vue'
 import TorrentStackedCell from '../TorrentStackedCell.vue'
 import ProgressBar from '../ProgressBar.vue'
-import { contrast, parseColor } from '@/__tests__/colors'
+import { contrast, parseColor, tokenColor } from '@/__tests__/colors'
 import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
@@ -646,6 +646,15 @@ describe('TorrentTable', () => {
                 wrapper.get('thead th[data-column="progress"] .p-datatable-sort-icon').attributes()
             ).toMatchObject({ 'aria-hidden': 'true' })
         })
+
+        it('carries each of its classes once', async () => {
+            const wrapper = await mountTable()
+            const classes = wrapper
+                .get('thead th[data-column="progress"] .p-datatable-sort-icon')
+                .attributes('class')!
+                .split(/\s+/)
+            expect(classes.sort()).toEqual(['p-datatable-sort-icon', 'pi', 'pi-sort-amount-down'])
+        })
     })
 
     describe('the headers, in the real styles', () => {
@@ -663,23 +672,26 @@ describe('TorrentTable', () => {
             const th = wrapper.get(`thead th[data-column="${id}"]`)
             const style = getComputedStyle(th.element)
             return {
-                color: style.color,
+                color: parseColor(style.color),
                 weight: style.fontWeight,
                 titleWeight: getComputedStyle(th.get('.p-datatable-column-title').element)
                     .fontWeight
             }
         }
 
-        // --app-text-primary for the sorted header, --app-dim-text for the rest: #0b1e2a and
-        // #516d80 light, #c6dceb and #7590a3 dark.
+        // --app-text-primary for the sorted header, --app-dim-text for the rest.
         it.each([
-            ['light', false, 'rgb(11, 30, 42)', 'rgb(81, 109, 128)'],
-            ['dark', true, 'rgb(198, 220, 235)', 'rgb(117, 144, 163)']
+            ['light', false],
+            ['dark', true]
         ])(
             'draws the sorted header bold in the primary text, the rest plain and dim, in %s mode',
-            async (_, dark, sorted, unsorted) => {
+            async (_, dark) => {
                 document.documentElement.classList.toggle('dark-mode', dark)
                 const wrapper = await mountTable()
+                const sorted = tokenColor('--app-text-primary')
+                const unsorted = tokenColor('--app-dim-text')
+                // The two tones differ, or the colours below could not tell the headers apart.
+                expect(sorted).not.toEqual(unsorted)
                 expect(lookOf(wrapper, 'progress')).toEqual({
                     color: sorted,
                     weight: '600',
@@ -692,6 +704,34 @@ describe('TorrentTable', () => {
                 })
             }
         )
+
+        // What a header's content shows, in order. PrimeVue wraps the sort icon in a span on every
+        // sortable header, an empty one where #sorticon draws nothing; shown, the content's gap
+        // would set a right-aligned title short of its column's values.
+        const shownIn = (wrapper: Wrapper, id: ColumnId) =>
+            wrapper
+                .findAll(`thead th[data-column="${id}"] .p-datatable-column-header-content > *`)
+                .filter((el) => getComputedStyle(el.element).display !== 'none')
+                .map((el) =>
+                    el.classes('p-datatable-column-title')
+                        ? 'title'
+                        : el.find('.p-datatable-sort-icon').exists()
+                          ? 'icon'
+                          : 'empty'
+                )
+
+        it('shows only the title in an unsorted header, the title and its icon in the sorted one', async () => {
+            const wrapper = await mountTable()
+            expect(shownIn(wrapper, 'progress')).toEqual(['title', 'icon'])
+            expect(shownIn(wrapper, 'size')).toEqual(['title'])
+            expect(shownIn(wrapper, 'name')).toEqual(['title'])
+
+            await wrapper
+                .get('thead th[data-column="name"] .p-datatable-column-title')
+                .trigger('click')
+            expect(shownIn(wrapper, 'name')).toEqual(['title', 'icon'])
+            expect(shownIn(wrapper, 'progress')).toEqual(['title'])
+        })
     })
 
     it('selects rows by id and keeps them selected across a poll', async () => {

@@ -305,10 +305,11 @@ function onKeydown(e: KeyboardEvent) {
                     :header="col.label"
                     :style="columnStyle(col)"
                     :class="{ 'align-right': col.align === 'right' }"
-                    :pt="{ headerCell: { 'data-column': col.id } }"
+                    :pt="{ headerCell: { 'data-column': col.id }, sort: { class: 'header-sort' } }"
                 >
                     <!-- Only the sorted column draws an icon, its direction: PrimeVue's own draws
-                         one on every sortable column. aria-sort on the header says it aloud. -->
+                         one on every sortable column. aria-sort on the header says it aloud. The
+                         slot renders as a fragment, so `class` reaches the icon only when bound. -->
                     <template #sorticon="{ class: iconClass, sorted, sortOrder: order }">
                         <i
                             v-if="sorted"

@@ -72,6 +72,13 @@ $row-height-stacked: 64px;
             height: 0.65rem;
         }
 
+        // PrimeVue wraps the icon on every sortable header (TorrentTable.vue's pt), an empty
+        // wrapper where #sorticon draws nothing. Left in, the content's gap would set the title
+        // short of its column's edge, a right-aligned one short of the values below it.
+        &:not(.p-datatable-column-sorted) .header-sort {
+            display: none;
+        }
+
         &.align-right .p-datatable-column-header-content {
             justify-content: flex-end;
         }
