@@ -240,7 +240,8 @@ const FRAME_FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
     ['--app-text-dim', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
     ['--app-primary', TEXT, ['bg', 'rs', 'hovS on bg', 'act']],
     ['--app-primary-hover', TEXT, ['bg']],
-    ['--app-primary-text', TEXT, ['bg', 'hovS on bg', 'act']],
+    // The active rail filter's label, and its count on the count's track.
+    ['--app-primary-text', TEXT, ['bg', 'hovS on bg', 'act', 'track']],
     ['--speed-up', TEXT, ['bg', 'hovS on bg']],
     ['--speed-down', TEXT, ['bg', 'hovS on bg']],
     ['--app-danger', TEXT, ['bg', 'hovS on bg']],

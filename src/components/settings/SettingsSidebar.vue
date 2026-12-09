@@ -132,10 +132,9 @@ const groupId = (group: string) => `${uid}-${group}`
     }
 
     /* The open page's entry: the rail's current row, its coral bar and icon marking where the user
-       is, its label in the primary's text tone (6.36:1 on the tint, the plain primary 4.47:1). */
+       is, its label in the row's primary text tone (6.36:1 on the tint, the plain primary 4.47:1). */
     &.active {
         @include rail.row-current;
-        color: var(--app-primary-text);
         font-weight: 600;
 
         i {

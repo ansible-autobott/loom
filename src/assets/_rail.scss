@@ -21,10 +21,12 @@ $row-inset: 1.1rem;
     color: var(--app-text-primary);
 }
 
+// The active row: the primary's tint, its text in the primary's text tone, which reads on the tint
+// in every scope (the plain primary is 4.47:1 on it in light mode).
 @mixin row-active {
     background: var(--app-primary-soft);
     border-color: var(--app-primary-soft-hover);
-    color: var(--app-primary);
+    color: var(--app-primary-text);
 }
 
 // The row of the place open (the Settings sidebar's page): the active row, with a bar of the coral
