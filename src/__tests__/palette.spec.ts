@@ -1,11 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { contrast, tokenColor } from './colors'
+import { compileSheet, injectStyles } from './styles'
 
 /**
- * The palette's rules over the source: every --app-* token a style reads is declared in
- * main.scss, and the retired names stay gone.
+ * The palette's rules: over the source, every --app-* token a style reads is declared in
+ * main.scss, and the retired names stay gone; over the compiled main.scss, every token meets its
+ * WCAG AA contrast floor on the grounds it sits on, but for the shortfalls listed.
  */
 
 // Paths, not URLs, as in styles.ts: jsdom's own URL class breaks Node's file-URL functions.
@@ -65,5 +68,111 @@ describe('palette tokens in the source', () => {
     it('leaves the stored theme out of the pre-paint script', () => {
         const indexHtml = readFileSync(resolve(SRC, '..', 'index.html'), 'utf8')
         expect(indexHtml).not.toContain('loom-theme')
+    })
+})
+
+// WCAG AA: 4.5:1 for text; 3:1 for icons, control edges, focus rings and the tones of a bar.
+const TEXT = 4.5
+const GRAPHIC = 3
+
+// The grounds a token sits on, each as its layers, bottom first: a translucent fill is painted
+// onto what it covers.
+const GROUNDS = {
+    bg: ['--app-background'],
+    sf: ['--app-surface'],
+    rs: ['--app-surface-raised'],
+    hov: ['--app-surface', '--app-hover'],
+    hovS: ['--app-surface', '--app-hover-strong'],
+    // The empty part of a progress bar.
+    track: ['--app-border'],
+    // The active row of the Settings sidebar and the rail.
+    act: ['--app-background', '--app-primary-soft'],
+    selected: ['--app-selected-bg'],
+    'primary-soft on rs': ['--app-surface-raised', '--app-primary-soft'],
+    'danger-soft on bg': ['--app-background', '--app-danger-soft'],
+    'danger-soft on rs': ['--app-surface-raised', '--app-danger-soft'],
+    'success-soft on sf': ['--app-surface', '--app-success-soft'],
+    'success-soft on bg': ['--app-background', '--app-success-soft']
+} as const satisfies Record<string, readonly string[]>
+
+type Ground = keyof typeof GROUNDS
+
+const PLAIN: Ground[] = ['bg', 'sf', 'rs', 'hov']
+
+// Each token, its floor, and the grounds it is held to: the design's token tables (LOOM-112).
+const FLOORS: [token: string, floor: number, grounds: Ground[]][] = [
+    ['--app-text-primary', TEXT, PLAIN],
+    ['--app-text-secondary', TEXT, PLAIN],
+    ['--app-text-dim', TEXT, [...PLAIN, 'act']],
+    ['--app-text-dim', GRAPHIC, ['track']],
+    ['--app-dim-text', TEXT, PLAIN],
+    ['--app-dim-text', GRAPHIC, ['track']],
+    ['--app-primary', TEXT, [...PLAIN, 'act']],
+    ['--app-primary', GRAPHIC, ['track']],
+    ['--app-primary-hover', TEXT, [...PLAIN, 'act', 'primary-soft on rs']],
+    ['--app-primary-text', TEXT, [...PLAIN, 'act']],
+    ['--app-on-selected', TEXT, ['selected']],
+    ['--app-danger', TEXT, [...PLAIN, 'danger-soft on bg', 'danger-soft on rs']],
+    ['--app-danger', GRAPHIC, ['track']],
+    ['--app-danger-text', TEXT, PLAIN],
+    ['--app-success', TEXT, [...PLAIN, 'success-soft on sf', 'success-soft on bg']],
+    ['--app-success', GRAPHIC, ['track']],
+    ['--app-fav', TEXT, PLAIN],
+    ['--app-fav', GRAPHIC, ['track']],
+    ['--app-fav-text', TEXT, PLAIN],
+    ['--app-border-strong', GRAPHIC, [...PLAIN, 'hovS']],
+    ['--app-focus-ring', GRAPHIC, PLAIN]
+]
+
+// The cells under their floor on purpose, with the ratio the design measured: the bold cells of
+// its token tables. A cell that falls short and is not here fails, and so does one here that
+// no longer falls short, or that falls further.
+const expectedShortfalls: Record<string, number> = {
+    // The dim text keeps its light tone for its 18 text uses; the small text has --app-dim-text.
+    'light: --app-text-dim on bg': 3.86,
+    'light: --app-text-dim on sf': 4.45,
+    'light: --app-text-dim on rs': 4.21,
+    'light: --app-text-dim on hov': 4.04,
+    'light: --app-text-dim on act': 3.32,
+    // On the active row the primary is only a fill's edge; its text there is --app-primary-text.
+    'light: --app-primary on act': 4.47,
+    'light: --app-success on success-soft on bg': 4.01,
+    'dark: --app-danger on danger-soft on rs': 4.2
+}
+
+const SCOPES = ['light', 'dark'] as const
+
+describe('palette contrast on the canvas', () => {
+    let removeStyles: () => void
+    beforeAll(() => {
+        removeStyles = injectStyles(compileSheet('assets/main.scss'))
+    })
+    afterAll(() => removeStyles())
+
+    // Every cell of FLOORS under its floor in the mode, keyed as expectedShortfalls is.
+    function shortfalls(scope: (typeof SCOPES)[number]): Record<string, number> {
+        document.documentElement.classList.toggle('dark-mode', scope === 'dark')
+        try {
+            const found: Record<string, number> = {}
+            for (const [token, floor, grounds] of FLOORS) {
+                for (const ground of grounds) {
+                    const [bottom, ...layers] = GROUNDS[ground].map((name) => tokenColor(name))
+                    const ratio = contrast(tokenColor(token), bottom!, ...layers)
+                    if (ratio < floor) found[`${scope}: ${token} on ${ground}`] = ratio
+                }
+            }
+            return found
+        } finally {
+            document.documentElement.classList.remove('dark-mode')
+        }
+    }
+
+    it.each(SCOPES)('meets every floor in %s mode, but for the listed shortfalls', (scope) => {
+        const found = shortfalls(scope)
+        const expected = Object.entries(expectedShortfalls).filter(([cell]) =>
+            cell.startsWith(`${scope}: `)
+        )
+        expect(Object.keys(found).sort()).toEqual(expected.map(([cell]) => cell).sort())
+        for (const [cell, ratio] of expected) expect(found[cell], cell).toBeCloseTo(ratio, 1)
     })
 })

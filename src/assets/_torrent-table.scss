@@ -9,14 +9,15 @@ $row-height: 32px;
 $row-height-stacked: 64px;
 
 .torrent-table {
-    // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
-    // the figures of a row. A stopped torrent's is a pale grey, as Transmission's web UI greys out
-    // a paused one, so the active rows stand out. It falls below 4.5:1 on purpose, that contrast
-    // traded for the difference: 1.64 / 3.46:1 on a row, 1.56 / 2.97:1 on a hovered row,
-    // light / dark.
-    --row-name: #4c677e;
-    --row-text: #4c677e;
-    --row-text-stopped: #c2cbd2;
+    // The rows' text on the light canvas, in the slate blues of the palette: the name a step
+    // darker than the figures, 8.54:1 and 6.01:1 on a row. A stopped torrent's is a pale grey, as
+    // Transmission's web UI greys out a paused one, so the active rows stand out: 3.70:1 against
+    // an active row's figures light, 3.29:1 dark, at least as far apart as LOOM-96 left them
+    // (3.60:1 and 2.09:1). It falls below 4.5:1 on its row on purpose, that contrast traded for
+    // the difference: 1.62 / 2.80:1 on a row, 1.53 / 2.51:1 on a hovered row, light / dark.
+    --row-name: #34505f;
+    --row-text: #46677d;
+    --row-text-stopped: #c0cdd7;
 
     // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
     display: flex;
@@ -25,11 +26,12 @@ $row-height-stacked: 64px;
     min-height: 0;
     height: 100%;
 
-    // The dark canvas keeps its own text colours.
+    // The dark canvas's own: Frost Glow for the name, a paler mist for the figures (12.36:1 and
+    // 9.20:1 on a row), and a deep slate for a stopped torrent.
     .dark-mode & {
-        --row-name: var(--app-text-primary);
-        --row-text: var(--app-text-secondary);
-        --row-text-stopped: var(--app-text-dim);
+        --row-name: #c6dceb;
+        --row-text: #a9bfcf;
+        --row-text-stopped: #4f6372;
     }
 
     .p-datatable {
@@ -237,8 +239,9 @@ $row-height-stacked: 64px;
         padding: 0.1rem 0.45rem;
         border-radius: 999px;
         background: var(--app-primary-soft);
-        // The primary's hover, as the primary itself falls under 4.5:1 on its soft fill in some
-        // themes: 4.63-7.54:1 light, 5.07-6.67:1 dark, on a plain or a hovered row.
+        // The primary's hover, a step further from the fill than the primary, which reads only
+        // 4.64-5.22:1 on its soft fill: 6.86-7.24:1 light, 8.56-9.64:1 dark, on a plain or a
+        // hovered row.
         color: var(--app-primary-hover);
         font-size: 0.68rem;
         line-height: 1.2;

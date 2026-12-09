@@ -4,7 +4,7 @@ import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
 import ConfirmationService from 'primevue/confirmationservice'
-import CustomTheme from './theme'
+import LoomPreset from './theme'
 import 'primeflex/primeflex.css'
 import 'primeicons/primeicons.css'
 import '@fontsource-variable/inter'
@@ -22,7 +22,7 @@ async function bootstrap() {
 
     app.use(PrimeVue, {
         theme: {
-            preset: CustomTheme,
+            preset: LoomPreset,
             options: {
                 darkModeSelector: '.dark-mode'
             }

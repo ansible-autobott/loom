@@ -12,6 +12,7 @@ import { useListViewStore } from '@/stores/listView'
 import TorrentTable from '../TorrentTable.vue'
 import TorrentStackedCell from '../TorrentStackedCell.vue'
 import ProgressBar from '../ProgressBar.vue'
+import { contrast, parseColor } from '@/__tests__/colors'
 import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
 
 const viewport = vi.hoisted(() => ({ mobile: false }))
@@ -751,22 +752,44 @@ describe('TorrentTable', () => {
         const opacityOf = (wrapper: Wrapper, name: string, selector: string) =>
             getComputedStyle(rowOf(wrapper, name).get(selector).element).opacity
 
-        // The pale stopped colour the user chose (#c2cbd2 light, #6e7887 dark), pinned so a
-        // revert to the dim text tokens (#69727d light, #929aa5 dark) fails.
+        // The pale stopped colour of the Nordic palette (#c0cdd7 light, #4f6372 dark), pinned so
+        // a revert to the dim text tokens (#516d80 light, #7590a3 dark) fails.
         it('greys its name out in the pale stopped colour', async () => {
             const wrapper = await mountTable()
-            expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(194, 203, 210)')
+            expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(192, 205, 215)')
         })
 
         it('greys its name out in the pale stopped colour of dark mode', async () => {
             document.documentElement.classList.add('dark-mode')
             try {
                 const wrapper = await mountTable()
-                expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(110, 120, 135)')
+                expect(colorOf(wrapper, 'charlie', '.cell-name')).toBe('rgb(79, 99, 114)')
             } finally {
                 document.documentElement.classList.remove('dark-mode')
             }
         })
+
+        // At least as greyed out against an active row's figures as LOOM-96 left it (LOOM-112's
+        // D2): 3.60:1 light, 2.09:1 dark then; 3.70:1 and 3.29:1 now.
+        it.each([
+            ['light', false, 3.6],
+            ['dark', true, 2.09]
+        ])(
+            'stands apart from an active row as far as before in %s mode',
+            async (_, dark, floor) => {
+                document.documentElement.classList.toggle('dark-mode', dark)
+                try {
+                    const wrapper = await mountTable()
+                    const stopped = parseColor(colorOf(wrapper, 'charlie', '.cell-name'))
+                    const figures = parseColor(
+                        getComputedStyle(rowOf(wrapper, 'alpha').element).color
+                    )
+                    expect(contrast(stopped, figures)).toBeGreaterThanOrEqual(floor)
+                } finally {
+                    document.documentElement.classList.remove('dark-mode')
+                }
+            }
+        )
 
         it('fades its label chips, and an active row keeps them whole', async () => {
             const wrapper = await mountLabels()
@@ -814,6 +837,25 @@ describe('TorrentTable', () => {
 
         const trackOf = (wrapper: Wrapper, name: string) =>
             getComputedStyle(rowOf(wrapper, name).get('.torrent-progress-track').element)
+
+        // The primary as a solid fill, its name in the on-selected ink: white on Fjord Slate
+        // (6.01:1) light, Nordic Moon on Harbor Mist (6.52:1) dark.
+        it.each([
+            ['light', false, 'rgb(255, 255, 255)', 'rgb(70, 103, 125)'],
+            ['dark', true, 'rgb(11, 30, 42)', 'rgb(126, 165, 193)']
+        ])('paints its name on the primary fill in %s mode', async (_, dark, name, fill) => {
+            document.documentElement.classList.toggle('dark-mode', dark)
+            try {
+                const wrapper = await mountTable()
+                useListViewStore().select([3])
+                await flushPromises()
+                const row = rowOf(wrapper, 'charlie')
+                expect(getComputedStyle(row.get('.cell-name').element).color).toBe(name)
+                expect(getComputedStyle(row.element).backgroundColor).toBe(fill)
+            } finally {
+                document.documentElement.classList.remove('dark-mode')
+            }
+        })
 
         // The parts of a bar's look that a frame changes: the track's box, and the fill's rounded
         // end.
