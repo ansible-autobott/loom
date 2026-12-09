@@ -14,15 +14,28 @@ import { compileSheet, injectStyles } from './styles'
 // Paths, not URLs, as in styles.ts: jsdom's own URL class breaks Node's file-URL functions.
 const HERE = fileURLToPath(import.meta.url)
 const SRC = resolve(dirname(HERE), '..')
+const ROOT = resolve(SRC, '..')
 
-/** Every file under src/ as [path relative to src/, contents], this spec left out. */
-function sources(): [string, string][] {
-    return readdirSync(SRC, { recursive: true, withFileTypes: true })
+/** Every file under a folder as [path relative to `base`, contents], this spec left out. */
+function filesUnder(dir: string, base: string): [string, string][] {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map((entry) => join(entry.parentPath, entry.name))
         .filter((path) => path !== HERE)
-        .map((path) => [relative(SRC, path), readFileSync(path, 'utf8')])
+        .map((path) => [relative(base, path), readFileSync(path, 'utf8')])
 }
+
+/** Every file under src/ as [path relative to src/, contents], this spec left out. */
+const sources = () => filesUnder(SRC, SRC)
+
+/** What the app is built from (src/, public/ and index.html), relative to the repository, the
+ * tests left out: they check a colour by its value. */
+const shipped = (): [string, string][] =>
+    [
+        ...filesUnder(SRC, ROOT),
+        ...filesUnder(join(ROOT, 'public'), ROOT),
+        ['index.html', readFileSync(join(ROOT, 'index.html'), 'utf8')] as [string, string]
+    ].filter(([path]) => !/(^|\/)__tests__\/|\.spec\.ts$/.test(path))
 
 const styleSources = () => sources().filter(([path]) => /\.(vue|scss)$/.test(path))
 
@@ -63,6 +76,34 @@ describe('palette tokens in the source', () => {
                     (name) => `${path}: ${name}`
                 )
             )
+        expect(strays).toEqual([])
+    })
+
+    // The rail's mixin is on that list for the Settings entry alone: another list that took its
+    // current row would turn coral.
+    it('draws the coral current row only in the Settings sidebar', () => {
+        const users = styleSources()
+            .filter(([, text]) => /@include\s+(?:[\w-]+\.)?row-current\b/.test(text))
+            .map(([path]) => path)
+        expect(users).toEqual(['components/settings/SettingsSidebar.vue'])
+    })
+
+    // Nor is the coral written by value: every shade of the accent main.scss declares (the fill, its
+    // hover and the text tone of each scope) stays there, the fill's in the app icon too. A text
+    // tone or the hover is as coral as the fill, so each is held, not the fill's alone.
+    it('writes no coral by value outside main.scss and the app icon', () => {
+        const corals = [
+            ...names(
+                readFileSync(join(SRC, 'assets/main.scss'), 'utf8'),
+                /--app-accent[\w-]*\s*:\s*(#[\da-f]+)/gi
+            )
+        ]
+        expect(corals).toContain('#e1543b')
+        const coral = new RegExp(corals.join('|'), 'i')
+        const allowed = new Set(['src/assets/main.scss', 'public/icons/icon.svg'])
+        const strays = shipped()
+            .filter(([path, text]) => !allowed.has(path) && coral.test(text))
+            .map(([path]) => path)
         expect(strays).toEqual([])
     })
 
