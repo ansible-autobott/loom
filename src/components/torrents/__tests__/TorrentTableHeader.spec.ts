@@ -262,18 +262,33 @@ describe('TorrentTableHeader', () => {
     describe('the resize handles', () => {
         const handle = (wrapper: VueWrapper, id: ColumnId) => th(wrapper, id).find('.tt-resizer')
 
-        it('sit in every header but the last, hidden from assistive technology', () => {
+        // The last column is resized too: with Name filling it is drawn at its stored width. Its
+        // handle is marked, so its line can stay hidden at rest.
+        it('sit in every header, hidden from assistive technology, the last one marked', () => {
             const wrapper = mountHeader()
             const withHandle = wrapper
                 .findAll('thead th')
                 .filter((cell) => cell.find('.tt-resizer').exists())
                 .map((cell) => cell.attributes('data-column'))
-            expect(withHandle).toEqual(['name', 'progress', 'private', 'seeders'])
+            expect(withHandle).toEqual(['name', 'progress', 'private', 'seeders', 'ratio'])
             for (const id of withHandle) {
                 const h = handle(wrapper, id as ColumnId)
                 expect(h.attributes('aria-hidden')).toBe('true')
                 expect(h.find('.tt-resizer-line').exists()).toBe(true)
             }
+            const lastOnes = wrapper
+                .findAll('.tt-resizer.is-last')
+                .map((h) => h.element.closest('th')!.dataset.column)
+            expect(lastOnes).toEqual(['ratio'])
+        })
+
+        it('mark the handle of a new last column after the columns change', async () => {
+            const wrapper = mountHeader()
+            await wrapper.setProps({ columns: columnsOf('ratio', 'name') })
+            const lastOnes = wrapper
+                .findAll('.tt-resizer.is-last')
+                .map((h) => h.element.closest('th')!.dataset.column)
+            expect(lastOnes).toEqual(['name'])
         })
 
         it('hand a press on one to the grid, with its column', () => {

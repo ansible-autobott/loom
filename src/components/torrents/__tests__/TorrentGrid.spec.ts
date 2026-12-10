@@ -502,6 +502,23 @@ describe('TorrentGrid', () => {
             expect(widths()).toEqual({ name: '800px', eta: '100px', ratio: '' })
         })
 
+        // With Name filling, the last column is drawn at its stored width, so its edge is dragged
+        // as any other's: widened, it stores its stored width plus the drag.
+        it('stores a widened last column at its stored width plus the drag', async () => {
+            await mountGrid(torrents(3))
+            press('ratio', 80, 700)
+            send('ratio', 'pointermove', 740)
+            await nextTick()
+            expect(widths()).toEqual({ name: '', eta: '100px', ratio: '120px' })
+            expect(handle('ratio').classes()).toContain('is-resizing')
+
+            send('ratio', 'pointerup', 740)
+            await nextTick()
+            expect(stored('ratio')).toBe(120)
+            expect(usePrefsStore().prefs.nameFills).toBe(true)
+            expect(widths()).toEqual({ name: '', eta: '100px', ratio: '120px' })
+        })
+
         it('does not sort the column on the click that ends the drag', async () => {
             await mountGrid(torrents(3))
             press('eta', 100, 500)
@@ -1042,16 +1059,35 @@ describe('TorrentGrid', () => {
                     async (_, dark) => {
                         await mountStyled(fresh(), { dark })
                         const headers = wrapper!.findAll('thead th')
-                        const last = headers.at(-1)!
-                        expect(last.find('.tt-resizer').exists()).toBe(false)
-                        for (const th of headers.slice(0, -1)) {
-                            const id = th.attributes('data-column') as ColumnId
-                            expect(lineOf(id)).toEqual(rest())
+                        for (const th of headers) {
                             const area = styleOf(th.get('.tt-resizer'))
                             expect(area.position).toBe('absolute')
                             expect(area.right).toBe('0px')
                             expect(parseFloat(area.width)).toBeGreaterThanOrEqual(6)
                             expect(area.cursor).toBe('col-resize')
+                        }
+                        for (const th of headers.slice(0, -1)) {
+                            const id = th.attributes('data-column') as ColumnId
+                            expect(lineOf(id)).toEqual(rest())
+                        }
+                    }
+                )
+
+                // The last column can be resized too, but a line after it at rest would read as
+                // the divider LOOM-143 decided against: it shows only under the pointer.
+                it.each(LOOKS)(
+                    "hide the last header's line at rest, and light it under the pointer, in %s mode",
+                    async (_, dark) => {
+                        const removeHover = injectState(':hover', '.hovered')
+                        try {
+                            await mountStyled(fresh(), { dark })
+                            const last = wrapper!.findAll('thead th').at(-1)!
+                            const id = last.attributes('data-column') as ColumnId
+                            expect(lineOf(id)).toEqual({ ...rest(), opacity: '0' })
+                            last.get('.tt-resizer').element.classList.add('hovered')
+                            expect(lineOf(id)).toMatchObject(lit())
+                        } finally {
+                            removeHover()
                         }
                     }
                 )
@@ -1072,10 +1108,14 @@ describe('TorrentGrid', () => {
                 )
 
                 // The pointer is captured during a drag, where :hover may not follow it.
-                it('light the line of the handle being dragged', async () => {
+                it('light the line of the handle being dragged, the last one too', async () => {
                     await mountStyled()
-                    header('eta').get('.tt-resizer').element.classList.add('is-resizing')
-                    expect(lineOf('eta')).toMatchObject(lit())
+                    const last = wrapper!.findAll('thead th').at(-1)!
+                    const lastId = last.attributes('data-column') as ColumnId
+                    for (const id of ['eta', lastId] as ColumnId[]) {
+                        header(id).get('.tt-resizer').element.classList.add('is-resizing')
+                        expect(lineOf(id)).toMatchObject(lit())
+                    }
                 })
             })
 

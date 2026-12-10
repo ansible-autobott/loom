@@ -328,11 +328,11 @@ $row-height-stacked: 64px;
         }
     }
 
-    // A column's resize handle (LOOM-143), at the right edge of every header but the last: a 6px
-    // strip inside the column, as the app's other edge handles are, with the resize cursor. Its
-    // line is faint at rest, --app-border at half opacity, so it shows where to press without
-    // reading as a divider; under the pointer, and while dragged (a class: the captured pointer
-    // may not keep :hover), it is the primary. The header cell, sticky, places it.
+    // A column's resize handle (LOOM-143), at the right edge of every header: a 6px strip inside
+    // the column, as the app's other edge handles are, with the resize cursor. Its line is faint
+    // at rest, --app-border at half opacity, so it shows where to press without reading as a
+    // divider; under the pointer, and while dragged (a class: the captured pointer may not keep
+    // :hover), it is the primary. The header cell, sticky, places it.
     .tt-resizer {
         position: absolute;
         top: 0;
@@ -341,6 +341,13 @@ $row-height-stacked: 64px;
         width: 6px;
         cursor: col-resize;
         touch-action: none;
+
+        // The last column's line is hidden at rest: after the last column it would read as a
+        // divider. It ties with the lit line below, which comes after it to win under the pointer
+        // and while dragged.
+        &.is-last .tt-resizer-line {
+            opacity: 0;
+        }
 
         &:hover .tt-resizer-line,
         &.is-resizing .tt-resizer-line {

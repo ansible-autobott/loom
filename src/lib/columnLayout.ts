@@ -73,9 +73,9 @@ export interface ResizeResult {
 // stretched last column, and keeps filling.
 // Any other column, widened, stores its stored width plus the drag, which is its drawn width. A
 // stretched last column is not widened (LOOM-77): its stored width plus the drag would draw it no
-// wider, and its drawn width would lock the spare into its minimum; Settings sets a width wider
-// than the window. Narrowed, a column stores what is drawn, unless a stretched column is still
-// drawn wider than stored.
+// wider, and its drawn width would lock the spare into its minimum. A last column drawn at its
+// stored width (Name filling, or no spare width left) is widened as any other. Narrowed, a column
+// stores what is drawn, unless a stretched column is still drawn wider than stored.
 // The width drawn before the drag is the one drawn now less the drag: a column is stretched when
 // that is more than a pixel wider than stored. Widths are stored in whole pixels, within limits.
 export function resizedWidth({

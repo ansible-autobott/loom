@@ -8,8 +8,9 @@ import { usePrefsStore } from '@/stores/prefs'
 
 // The torrent grid's header row: one column header per enabled column, each a tab stop that sorts
 // its column on a click, Enter or Space, and is dragged to a new place. The sort and the order
-// live in the prefs. Every header but the last holds the handle its column's right edge is dragged
-// by (LOOM-143); the grid runs that drag.
+// live in the prefs. Every header holds the handle its column's right edge is dragged by (LOOM-143);
+// the grid runs that drag. The last one's line shows only under the pointer or while dragged: at
+// rest it would read as a divider after the last column.
 defineProps<{
     // The enabled columns in display order (only id, label and align are read).
     columns: readonly Pick<ColumnDef, 'id' | 'label' | 'align'>[]
@@ -133,12 +134,15 @@ useDraggable(row, {
                         aria-hidden="true"
                     />
                 </span>
-                <!-- No keyboard resize: Settings sets the widths. The click that ends a drag does
-                     not reach the header, which would sort. -->
+                <!-- A pointer's handle only, hidden from assistive technology: no keyboard resize,
+                     as before the grid. The click that ends a drag does not reach the header, which
+                     would sort. -->
                 <span
-                    v-if="i < columns.length - 1"
                     class="tt-resizer"
-                    :class="{ 'is-resizing': resizing === col.id }"
+                    :class="{
+                        'is-resizing': resizing === col.id,
+                        'is-last': i === columns.length - 1
+                    }"
                     aria-hidden="true"
                     @pointerdown="emit('resizeStart', col.id, $event)"
                     @click.stop
