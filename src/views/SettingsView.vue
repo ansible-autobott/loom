@@ -70,14 +70,13 @@ watchEffect(() => {
 }
 
 /* The page title, in the top bar beside the way back: the size of a section's own title
-   (SettingsPageHeader), on one line. Only a desktop bar cuts it short, where the left slot shares
-   the bar's width; on a phone the slot takes its content's width (AppTopbar), and "Settings" fits. */
+   (SettingsPageHeader), on one line and never cut short (LOOM-147). Just above the phone
+   breakpoint a desktop bar's left slot is narrower than the title (118px at 780px), so the title
+   runs on into the centre slot, which Settings leaves empty, as it leaves the right slot. */
 .settings-title {
-    min-width: 0;
+    flex-shrink: 0;
     margin: 0;
-    overflow: hidden;
     font-size: 1.25rem;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
