@@ -25,8 +25,13 @@ const emit = defineEmits<{
     context: [event: MouseEvent | TouchEvent]
 }>()
 
-// Rows drawn beyond each edge of the view, so a fast scroll finds them already there.
-const OVERSCAN = 10
+// Rows drawn beyond each edge of the view, so a fast scroll finds them already there. The grid
+// hears a scroll one frame after the offset moves, so for that frame the new position shows the
+// old rows: a scroll faster than the overscan per frame shows a white band (LOOM-116). A browser
+// trace at 10 rows (320 px) measured no band up to 320 px per frame, then 39 px at 384, 167 px at
+// 512 and 679 px at 1024, at a median 7.8 ms (p90 9.6 ms) per window change. 20 rows (640 px)
+// cover twice that speed; a scrollbar thumb drag, about 68 px of rows per px, can still outrun it.
+const OVERSCAN = 20
 
 const prefsStore = usePrefsStore()
 const prefs = computed(() => prefsStore.prefs)

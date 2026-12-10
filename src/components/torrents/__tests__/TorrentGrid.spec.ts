@@ -51,7 +51,8 @@ const torrents = (count: number): Torrent[] =>
 
 // The scroller's height in px: 20 desktop rows, 10 stacked ones.
 const VIEW_HEIGHT = 640
-const OVERSCAN = 10
+// The rows TorrentGrid draws beyond each edge of the view.
+const OVERSCAN = 20
 
 // The scroller's size (@/__tests__/virtualGrid), and a scroll range as tall as the rows mounted.
 let scrollHeight = 0
