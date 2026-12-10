@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import ProgressBar from './ProgressBar.vue'
 import TorrentStackedCell from './TorrentStackedCell.vue'
 import { cellClass, cellText } from '@/lib/cells'
-import type { ColumnDef } from '@/lib/columns'
+import type { ColumnDef, ColumnId } from '@/lib/columns'
 import { matchesStatus } from '@/lib/torrentStatus'
 import type { Torrent } from '@/lib/types'
 
@@ -30,15 +30,22 @@ const props = defineProps<{
 const rowIndex = computed(() => props.index + (props.stacked ? 1 : 2))
 const stopped = computed(() => matchesStatus(props.torrent, 'stopped'))
 
-// Each cell's text and classes, by the rules of lib/cells. Progress, labels and private are drawn
-// as elements, and use neither.
+// The columns drawn as elements, not text (the template's first branches).
+const DRAWN = new Set<ColumnId>(['progress', 'labels', 'private'])
+
+// Each text cell's text and classes, by the rules of lib/cells. A cell drawn as an element uses
+// neither, and skips the work: this runs for every row that comes into view.
 const cells = computed(() =>
-    props.columns.map((col) => ({
-        id: col.id,
-        right: col.align === 'right',
-        text: cellText(props.torrent, col.id, props.h24),
-        classes: cellClass(props.torrent, col.id, props.swap)
-    }))
+    props.columns.map((col) => {
+        const right = col.align === 'right'
+        if (DRAWN.has(col.id)) return { id: col.id, right, text: '', classes: [] }
+        return {
+            id: col.id,
+            right,
+            text: cellText(props.torrent, col.id, props.h24),
+            classes: cellClass(props.torrent, col.id, props.swap)
+        }
+    })
 )
 </script>
 

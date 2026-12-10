@@ -1,12 +1,19 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { cellClass, cellText } from '@/lib/cells'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
 import { formatDate } from '@/lib/format'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import TorrentRow from '../TorrentRow.vue'
 import ProgressBar from '../ProgressBar.vue'
 import TorrentStackedCell from '../TorrentStackedCell.vue'
+
+// The cell rules, watched: the row asks them only for the cells it draws as text.
+vi.mock('@/lib/cells', async (importOriginal) => {
+    const cells = await importOriginal<typeof import('@/lib/cells')>()
+    return { ...cells, cellText: vi.fn(cells.cellText), cellClass: vi.fn(cells.cellClass) }
+})
 
 const T: Torrent = {
     id: 7,
@@ -134,6 +141,15 @@ describe('TorrentRow', () => {
         expect(plain.find('.cell-chip').exists()).toBe(false)
         expect(plain.find('.pi-lock').exists()).toBe(false)
         expect(plain.findAll('td')).toHaveLength(2)
+    })
+
+    // The hot path of a scroll: a cell drawn as an element works out no text and no classes.
+    it('works out text and classes only for the cells drawn as text', () => {
+        vi.mocked(cellText).mockClear()
+        vi.mocked(cellClass).mockClear()
+        mountRow({ columns: columnsOf('progress', 'name', 'labels', 'private') })
+        expect(vi.mocked(cellText).mock.calls.map(([, id]) => id)).toEqual(['name'])
+        expect(vi.mocked(cellClass).mock.calls.map(([, id]) => id)).toEqual(['name'])
     })
 
     it('draws the progress as a compact bar, the percent and the status kept for assistive tech', () => {
