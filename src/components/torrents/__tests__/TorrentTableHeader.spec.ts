@@ -1,10 +1,28 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { computed, defineComponent, nextTick, unref, type Ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
+import type { DraggableEvent, UseDraggableOptions } from 'vue-draggable-plus'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
+import type { ColumnPref } from '@/lib/config'
 import { usePrefsStore } from '@/stores/prefs'
 import TorrentTableHeader from '../TorrentTableHeader.vue'
+
+// jsdom cannot drag, so SortableJS is left out, as in ColumnsEditor.spec: the mock keeps what the
+// header hands it, and drag() below does to the DOM what SortableJS does on a drop before calling
+// the header back.
+const sortable = vi.hoisted(() => ({
+    target: undefined as unknown,
+    options: undefined as UseDraggableOptions<unknown> | undefined
+}))
+vi.mock('vue-draggable-plus', () => ({
+    useDraggable: (target: unknown, options: UseDraggableOptions<unknown>) => {
+        sortable.target = target
+        sortable.options = options
+        return {}
+    }
+}))
 
 const DEFS = new Map(COLUMNS.map((c) => [c.id, c]))
 const columnsOf = (...ids: ColumnId[]) => ids.map((id) => DEFS.get(id)!)
@@ -30,6 +48,21 @@ function mountHeader(columns = COLS) {
         }
     )
     return wrapper
+}
+
+// The header of the enabled prefs columns, as the grid draws it.
+function mountFromPrefs() {
+    const prefs = usePrefsStore()
+    const Host = defineComponent({
+        components: { TorrentTableHeader },
+        setup: () => ({
+            columns: computed(() =>
+                prefs.prefs.columns.filter((c) => c.enabled).map((c) => DEFS.get(c.id)!)
+            )
+        }),
+        template: '<table><TorrentTableHeader :columns="columns" /></table>'
+    })
+    return mount(Host, { attachTo: document.body, global: { plugins: [PrimeVue] } })
 }
 
 const th = (wrapper: VueWrapper, id: ColumnId) => wrapper.get(`thead th[data-column="${id}"]`)
@@ -267,6 +300,99 @@ describe('TorrentTableHeader', () => {
             expect(marked()).toEqual([])
             await wrapper.setProps({ resizing: 'private' })
             expect(marked()).toEqual(['private'])
+        })
+    })
+
+    // A header dragged to a new place: SortableJS drags the cells of the header row.
+    describe('a column reorder', () => {
+        const STORED: ColumnPref[] = [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'eta', width: 100, enabled: true },
+            { id: 'ratio', width: 80, enabled: true }
+        ]
+        beforeEach(() => usePrefsStore().set('columns', STORED))
+
+        const ids = () => usePrefsStore().prefs.columns.map((c) => c.id)
+        // The column ids in the order the headers are drawn.
+        const drawn = (wrapper: VueWrapper) =>
+            wrapper.findAll('thead th').map((cell) => cell.attributes('data-column'))
+
+        // A pointer drag of the header at from to index to, as SortableJS performs it: it picks the
+        // cell, moves the cell's node itself, then reports the indexes.
+        async function drag(wrapper: VueWrapper, from: number, to: number) {
+            const row = wrapper.get<HTMLElement>('thead tr').element
+            const cells = () => Array.from(row.querySelectorAll('th'))
+            const item = cells()[from]
+            const event = (e: Partial<Omit<DraggableEvent, 'item'>> & { item: HTMLElement }) =>
+                e as DraggableEvent
+            sortable.options!.onChoose!(event({ item, from: row, oldIndex: from }))
+            sortable.options!.onStart!(event({ item, from: row, oldIndex: from }))
+            row.insertBefore(item, cells().filter((c) => c !== item)[to] ?? null)
+            sortable.options!.onUpdate!(
+                event({ item, from: row, to: row, oldIndex: from, newIndex: to })
+            )
+            sortable.options!.onEnd!(
+                event({ item, from: row, to: row, oldIndex: from, newIndex: to })
+            )
+            await nextTick()
+        }
+
+        it('lets the headers be dragged, but not by a resize handle', () => {
+            const wrapper = mountFromPrefs()
+            expect(unref(sortable.target as Ref<HTMLElement>)).toBe(wrapper.get('thead tr').element)
+            // A press on a handle stays the resize's: SortableJS neither starts a drag nor
+            // cancels it. On a touch screen a drag waits for a long press, so a swipe scrolls.
+            expect(sortable.options).toMatchObject({
+                filter: '.tt-resizer',
+                preventOnFilter: false,
+                delay: 500,
+                delayOnTouchOnly: true
+            })
+        })
+
+        it('stores the new order, a hidden column keeping its slot', async () => {
+            const wrapper = mountFromPrefs()
+            const set = vi.spyOn(usePrefsStore(), 'set')
+            await drag(wrapper, 0, 2)
+            expect(set).toHaveBeenCalledTimes(1)
+            expect(ids()).toEqual(['eta', 'hash', 'ratio', 'name'])
+            expect(drawn(wrapper)).toEqual(['eta', 'ratio', 'name'])
+            // The stored widths go with their columns.
+            expect(usePrefsStore().prefs.columns.find((c) => c.id === 'name')!.width).toBe(300)
+        })
+
+        // SortableJS moved the node; the header puts it back, so Vue draws the saved order.
+        it('draws the saved order after several drops', async () => {
+            const wrapper = mountFromPrefs()
+            await drag(wrapper, 2, 0)
+            expect(drawn(wrapper)).toEqual(['ratio', 'name', 'eta'])
+            await drag(wrapper, 0, 2)
+            expect(drawn(wrapper)).toEqual(['name', 'eta', 'ratio'])
+            await drag(wrapper, 1, 2)
+            expect(drawn(wrapper)).toEqual(['name', 'ratio', 'eta'])
+            expect(ids()).toEqual(['name', 'hash', 'ratio', 'eta'])
+        })
+
+        // Vue moves the cell's node to its new place, which drops the focus.
+        it('gives the moved header the focus back', async () => {
+            const wrapper = mountFromPrefs()
+            ;(th(wrapper, 'name').element as HTMLElement).focus()
+            await drag(wrapper, 0, 2)
+            expect(document.activeElement).toBe(th(wrapper, 'name').element)
+        })
+
+        // Where SortableJS emulates the drag with pointer events (a touch screen), the release
+        // clicks the header it ends on.
+        it('sorts nothing on the click that ends a drag', async () => {
+            const wrapper = mountFromPrefs()
+            await drag(wrapper, 0, 2)
+            await th(wrapper, 'name').trigger('click')
+            expect(usePrefsStore().prefs.sortColumn).toBe('progress')
+
+            await new Promise((resolve) => setTimeout(resolve))
+            await th(wrapper, 'name').trigger('click')
+            expect(usePrefsStore().prefs.sortColumn).toBe('name')
         })
     })
 

@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { nextTick, ref } from 'vue'
+import type { DraggableEvent, UseDraggableOptions } from 'vue-draggable-plus'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED } from '@/lib/columnLayout'
 import type { ColumnId } from '@/lib/columns'
 import type { ColumnPref } from '@/lib/config'
@@ -22,6 +23,22 @@ const viewport = vi.hoisted(() => ({ mobile: undefined as unknown as { value: bo
 vi.mock('@/composables/useBreakpoints', () => ({
     useBreakpoints: () => ({ isMobile: viewport.mobile })
 }))
+
+// The header's SortableJS runs as it is; what the header hands it is kept, so a test can play a
+// drop SortableJS cannot perform in jsdom.
+const sortable = vi.hoisted(() => ({
+    options: undefined as UseDraggableOptions<unknown> | undefined
+}))
+vi.mock('vue-draggable-plus', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('vue-draggable-plus')>()
+    return {
+        ...actual,
+        useDraggable: (...args: Parameters<typeof actual.useDraggable>) => {
+            sortable.options = args[1] as UseDraggableOptions<unknown>
+            return actual.useDraggable(...args)
+        }
+    }
+})
 
 const torrents = (count: number): Torrent[] =>
     Array.from({ length: count }, (_, i) => ({
@@ -86,6 +103,22 @@ class FiringResizeObserver {
     }
     static watching = (el: Element) =>
         [...FiringResizeObserver.live].some((ro) => ro.targets.includes(el))
+}
+
+// jsdom has no pointer capture: a resize handle's is kept in a set. Returns the undo.
+function stubPointerCapture() {
+    const captured = new Set<number>()
+    Object.assign(Element.prototype, {
+        setPointerCapture: (id: number) => void captured.add(id),
+        hasPointerCapture: (id: number) => captured.has(id),
+        releasePointerCapture: (id: number) => void captured.delete(id)
+    })
+    return () => {
+        const proto = Element.prototype as Partial<Element>
+        delete proto.setPointerCapture
+        delete proto.hasPointerCapture
+        delete proto.releasePointerCapture
+    }
 }
 
 let wrapper: VueWrapper | undefined
@@ -404,23 +437,12 @@ describe('TorrentGrid', () => {
             { id: 'ratio', width: 80, enabled: true }
         ]
 
-        // jsdom has no pointer capture.
-        const captured = new Set<number>()
+        let restoreCapture: () => void
         beforeEach(() => {
             usePrefsStore().set('columns', STORED)
-            captured.clear()
-            Object.assign(Element.prototype, {
-                setPointerCapture: (id: number) => void captured.add(id),
-                hasPointerCapture: (id: number) => captured.has(id),
-                releasePointerCapture: (id: number) => void captured.delete(id)
-            })
+            restoreCapture = stubPointerCapture()
         })
-        afterEach(() => {
-            const proto = Element.prototype as Partial<Element>
-            delete proto.setPointerCapture
-            delete proto.hasPointerCapture
-            delete proto.releasePointerCapture
-        })
+        afterEach(() => restoreCapture())
 
         const th = (id: ColumnId) => wrapper!.get<HTMLElement>(`thead th[data-column="${id}"]`)
         const handle = (id: ColumnId) => th(id).get<HTMLElement>('.tt-resizer')
@@ -520,6 +542,96 @@ describe('TorrentGrid', () => {
             expect(widths()).toEqual({ name: '', eta: '100px', ratio: '80px' })
             expect(minWidth()).toBe('480px')
             expect(stored('eta')).toBe(100)
+        })
+    })
+
+    // A header dragged to a new place. What is stored is TorrentTableHeader.spec's; these are the
+    // grid's part.
+    describe('a column reorder', () => {
+        const th = (id: ColumnId) => wrapper!.get<HTMLElement>(`thead th[data-column="${id}"]`)
+        const widths = () =>
+            wrapper!
+                .findAll<HTMLElement>('colgroup col')
+                .map((col) => [col.attributes('data-column'), col.element.style.width])
+
+        // A drop of the header at from on index to, as SortableJS reports it.
+        async function drop(from: number, to: number) {
+            const row = wrapper!.get<HTMLElement>('thead tr').element
+            const cells = () => Array.from(row.querySelectorAll('th'))
+            const item = cells()[from]
+            const event = (e: Partial<Omit<DraggableEvent, 'item'>> & { item: HTMLElement }) =>
+                e as DraggableEvent
+            sortable.options!.onChoose!(event({ item, from: row, oldIndex: from }))
+            row.insertBefore(item, cells().filter((c) => c !== item)[to] ?? null)
+            sortable.options!.onUpdate!(
+                event({ item, from: row, to: row, oldIndex: from, newIndex: to })
+            )
+            await flushPromises()
+        }
+
+        it('stretches the new last column after a drop, and draws the rows in the new order', async () => {
+            const prefs = usePrefsStore()
+            prefs.set('nameFills', false)
+            prefs.set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'hash', width: 100, enabled: false },
+                { id: 'eta', width: 100, enabled: true },
+                { id: 'ratio', width: 80, enabled: true }
+            ] as ColumnPref[])
+            await mountGrid(torrents(3))
+            // Ratio dropped before ETA.
+            await drop(2, 1)
+            expect(widths()).toEqual([
+                ['name', '300px'],
+                ['ratio', '80px'],
+                ['eta', '']
+            ])
+            expect(
+                wrapper!
+                    .getComponent(TorrentRow)
+                    .props('columns')
+                    .map((c) => c.id)
+            ).toEqual(['name', 'ratio', 'eta'])
+        })
+
+        it('keeps the scroll position, and gives the moved header the focus back', async () => {
+            await mountGrid(torrents(60))
+            const el = scroller().element
+            el.scrollLeft = 150
+            await scrollTo(320)
+            th('name').element.focus()
+            await drop(0, 2)
+            expect(scroller().element).toBe(el)
+            expect([el.scrollTop, el.scrollLeft]).toEqual([320, 150])
+            expect(document.activeElement).toBe(th('name').element)
+        })
+
+        // SortableJS itself: a press on a header picks it, a press on its resize handle does not.
+        it('picks a pressed header for a drag, but not by its resize handle', async () => {
+            const restoreCapture = stubPointerCapture()
+            onTestFinished(restoreCapture)
+            await mountGrid(torrents(3))
+            const press = (el: Element) =>
+                el.dispatchEvent(
+                    new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+                )
+            const release = () =>
+                document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+
+            const onHandle = new PointerEvent('pointerdown', {
+                bubbles: true,
+                cancelable: true,
+                button: 0
+            })
+            th('eta').get('.tt-resizer').element.dispatchEvent(onHandle)
+            expect(th('eta').classes()).not.toContain('sortable-chosen')
+            // Not cancelled, so the press still focuses the header.
+            expect(onHandle.defaultPrevented).toBe(false)
+            release()
+
+            press(th('eta').element)
+            expect(th('eta').classes()).toContain('sortable-chosen')
+            release()
         })
     })
 

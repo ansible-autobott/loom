@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import Tooltip from 'primevue/tooltip'
+import { useDraggable, type DraggableEvent } from 'vue-draggable-plus'
+import { reorderColumns } from '@/lib/columnLayout'
 import { HEADER_ICONS, type ColumnDef, type ColumnId } from '@/lib/columns'
 import { usePrefsStore } from '@/stores/prefs'
 
 // The torrent grid's header row: one column header per enabled column, each a tab stop that sorts
-// its column on a click, Enter or Space. The sort lives in the prefs. Every header but the last
-// holds the handle its column's right edge is dragged by (LOOM-143); the grid runs the drag.
+// its column on a click, Enter or Space, and is dragged to a new place. The sort and the order
+// live in the prefs. Every header but the last holds the handle its column's right edge is dragged
+// by (LOOM-143); the grid runs that drag.
 defineProps<{
     // The enabled columns in display order (only id, label and align are read).
     columns: readonly Pick<ColumnDef, 'id' | 'label' | 'align'>[]
@@ -44,12 +47,55 @@ function sort(id: ColumnId) {
         prefsStore.set('sortDirection', 'asc')
     }
 }
+
+// A drag can end in a click on a header: where SortableJS emulates the drag with pointer events (a
+// touch screen), the release clicks the header it ends on. That click is the drop's, not a sort:
+// clicks are ignored from the drag's start until the drop's events are done (as ColumnsEditor's).
+let dragging = false
+
+function onClick(id: ColumnId) {
+    if (!dragging) sort(id)
+}
+
+// SortableJS drags the header cells, not by a resize handle (filtered, its press left to the
+// resize). On a touch screen a drag waits for a long press, so a swipe on the header still scrolls
+// the grid sideways. On a drop SortableJS has already moved the cell's node; it goes back where Vue
+// put it, before the node that followed it when picked, so Vue, which owns the cells, draws the
+// new order from the saved prefs (lib/columnLayout: a hidden column keeps its slot). Vue's move of
+// the node drops its focus, which the moved header gets back. A drop in place fires no update.
+const row = ref<HTMLElement>()
+let followerOfDragged: Node | null = null
+useDraggable(row, {
+    filter: '.tt-resizer',
+    preventOnFilter: false,
+    delay: 500,
+    delayOnTouchOnly: true,
+    onChoose: (event: DraggableEvent) => {
+        followerOfDragged = event.item.nextSibling
+    },
+    onStart: () => {
+        dragging = true
+    },
+    // The click that ends a drag comes in the same task as the drop, before this timer.
+    onEnd: () => {
+        setTimeout(() => {
+            dragging = false
+        })
+    },
+    // SortableJS reports both indexes on an update. Vue keeps the cell's node, keyed by column.
+    onUpdate: async ({ from, item, oldIndex, newIndex }: DraggableEvent) => {
+        from.insertBefore(item, followerOfDragged)
+        prefsStore.set('columns', reorderColumns(prefs.value.columns, oldIndex!, newIndex!))
+        await nextTick()
+        item.focus({ preventScroll: true })
+    }
+})
 </script>
 
 <template>
     <!-- The grid's table is presentational, so the row and its cells name their roles. -->
     <thead class="tt-head" :class="{ 'wrap-header': prefs.wrapHeader }">
-        <tr role="row" aria-rowindex="1">
+        <tr ref="row" role="row" aria-rowindex="1">
             <th
                 v-for="(col, i) in columns"
                 :key="col.id"
@@ -62,7 +108,7 @@ function sort(id: ColumnId) {
                     'is-icon': !!HEADER_ICONS[col.id],
                     'align-right': col.align === 'right'
                 }"
-                @click="sort(col.id)"
+                @click="onClick(col.id)"
                 @keydown.enter.prevent="sort(col.id)"
                 @keydown.space.prevent="sort(col.id)"
             >

@@ -68,8 +68,9 @@ const notices = license({
 // own. The chunks only import downwards (tables → inputs → the rest of PrimeVue), since the paginator uses the select
 // and number inputs, and the select and autocomplete use the virtual scroller; a group that breaks this order makes
 // the build report a circular chunk. The first pattern that matches a module decides its chunk. vue-draggable-plus,
-// which bundles SortableJS into its own dist, gets a chunk of its own so only the lazy settings page loads it, not the
-// shared vendor chunk every page loads.
+// which bundles SortableJS into its own dist, gets a chunk of its own: the torrent table's header reorders its columns
+// with it, as the settings page does its column list. Apart from the vendor chunk, a release that updates one leaves
+// the other, and the browser's cached copy of it, as it was.
 const vendorGroups: [RegExp, string][] = [
     [/\/node_modules\/@primeuix\/themes\//, 'primevue-theme'],
     [/\/node_modules\/primevue\/treetable\//, 'primevue-treetable'],
