@@ -15,8 +15,15 @@ import TorrentCell from './TorrentCell.vue'
 import TorrentStackedCell from './TorrentStackedCell.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useLongPress } from '@/composables/useLongPress'
+import {
+    ROW_HEIGHT,
+    ROW_HEIGHT_STACKED,
+    fillerColumn,
+    reorderColumns,
+    resizedWidth,
+    tableMinWidth
+} from '@/lib/columnLayout'
 import { COLUMNS, HEADER_ICONS, type ColumnId } from '@/lib/columns'
-import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
 import { sortTorrents } from '@/lib/filters'
 import { matchesStatus } from '@/lib/torrentStatus'
 import type { Torrent, TorrentId } from '@/lib/types'
@@ -46,18 +53,14 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
-// The table fills its box. The stored widths are minimums: every column but one is drawn at its
-// own, and that one takes the spare width. It is Name (always enabled) until a Name drag turns
-// nameFills off; then it is the last enabled column, whichever that is now. A box narrower than
-// their sum scrolls sideways.
-const filler = computed<ColumnId>(() =>
-    prefs.value.nameFills ? 'name' : columns.value[columns.value.length - 1].id
-)
+// The table fills its box, one column taking the spare width (lib/columnLayout). A box narrower
+// than the stored widths scrolls sideways.
+const filler = computed<ColumnId>(() => fillerColumn(prefs.value.nameFills, columns.value))
 
 const tableStyle = computed(() => ({
     tableLayout: 'fixed',
     width: '100%',
-    minWidth: isMobile.value ? undefined : `${columns.value.reduce((sum, c) => sum + c.width, 0)}px`
+    minWidth: isMobile.value ? undefined : `${tableMinWidth(columns.value)}px`
 }))
 
 // With no width of its own, the filler is the column a fixed-layout table stretches.
@@ -155,57 +158,30 @@ watch(
     { immediate: true }
 )
 
+// The enabled columns take their new order; a hidden column keeps its slot (lib/columnLayout).
 function onReorder(e: DataTableColumnReorderEvent) {
-    const order = columns.value.map((c) => c.id)
-    const [moved] = order.splice(e.dragIndex, 1)
-    order.splice(e.dropIndex, 0, moved)
-    // The enabled columns take their new order; a hidden column keeps its slot.
-    const byId = new Map(prefs.value.columns.map((c) => [c.id, c]))
-    let next = 0
-    prefsStore.set(
-        'columns',
-        prefs.value.columns.map((c): ColumnPref => (c.enabled ? byId.get(order[next++])! : c))
-    )
+    prefsStore.set('columns', reorderColumns(prefs.value.columns, e.dragIndex, e.dropIndex))
 }
 
-// Only the dragged column is stored. The others may be drawn wider than stored (the filler with
-// the spare width in it), and storing that would raise their minimums.
-// A drag of the filling Name (LOOM-97) stores the width it is drawn at, either way, and turns
-// nameFills off, so Name stays where it was dropped and the last column takes the spare width. A
-// click on the resizer reports a drag of 0 and changes nothing, so it cannot lock the spare width
-// into Name. Nor does a widening drag of a Name drawn wider than COLUMN_WIDTH_MAX (LOOM-104): it
-// would store that widest width and shrink Name, so Name keeps filling. Narrowed there, it stores
-// COLUMN_WIDTH_MAX. A filling Name moved last has no column to hand the spare width to: it is the
-// stretched last column, and keeps filling.
-// Any other column, widened, stores its stored width plus the drag, which is its drawn width. A
-// stretched last column is not widened (LOOM-77): its stored width plus the drag would draw it no
-// wider, and its drawn width would lock the spare into its minimum; Settings sets a width wider
-// than the window. Narrowed, a column stores what is drawn, unless a stretched column is still
-// drawn wider than stored.
-// The width drawn before the drag is the one drawn now less the drag, rounded to whole pixels by
-// offsetWidth: a column is stretched when that is more than a pixel wider than stored.
+// Only the dragged column is stored, by the rules of resizedWidth (lib/columnLayout).
 function onResizeEnd(e: DataTableColumnResizeEndEvent) {
     resizes.value++
     const id = e.element.dataset.column
     const stored = prefs.value.columns.find((c) => c.id === id)
     if (!stored) return
-    const drawn = Math.round(e.element.offsetWidth)
-    const last = columns.value[columns.value.length - 1].id
-    let width: number
-    if (id === 'name' && prefs.value.nameFills && last !== 'name') {
-        if (e.delta === 0) return
-        if (e.delta > 0 && drawn > COLUMN_WIDTH_MAX) return
-        prefsStore.set('nameFills', false)
-        width = drawn
-    } else {
-        const stretched = e.element.offsetWidth - e.delta > stored.width + 1
-        if (e.delta > 0 && stretched) return
-        width = e.delta > 0 ? stored.width + Math.round(e.delta) : Math.min(stored.width, drawn)
-    }
-    const next = Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, width))
+    const result = resizedWidth({
+        id: stored.id,
+        delta: e.delta,
+        drawn: e.element.offsetWidth,
+        stored: stored.width,
+        lastId: columns.value[columns.value.length - 1].id,
+        nameFills: prefs.value.nameFills
+    })
+    if (!result) return
+    if (result.stopNameFill) prefsStore.set('nameFills', false)
     prefsStore.set(
         'columns',
-        prefs.value.columns.map((c) => (c === stored ? { ...c, width: next } : c))
+        prefs.value.columns.map((c) => (c === stored ? { ...c, width: result.width } : c))
     )
 }
 
@@ -263,7 +239,7 @@ function onKeydown(e: KeyboardEvent) {
         @click.capture="press.onClickCapture"
         @contextmenu.capture="press.onContextmenuCapture"
     >
-        <!-- itemSize (64 stacked, 32 desktop) is the row height set in assets/_torrent-table.scss:
+        <!-- itemSize (lib/columnLayout) is the row height set in assets/_torrent-table.scss:
              change both together, or the virtual scroller loses its place. -->
         <DataTable
             :key="tableKey"
@@ -274,7 +250,7 @@ function onKeydown(e: KeyboardEvent) {
             meta-key-selection
             scrollable
             scroll-height="flex"
-            :virtual-scroller-options="{ itemSize: isMobile ? 64 : 32 }"
+            :virtual-scroller-options="{ itemSize: isMobile ? ROW_HEIGHT_STACKED : ROW_HEIGHT }"
             lazy
             :sort-field="prefs.sortColumn"
             :sort-order="sortOrder"
