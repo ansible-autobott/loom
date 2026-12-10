@@ -60,30 +60,37 @@ describe('SettingsSidebar', () => {
         expect(w.findAll('.nav-item.active')).toHaveLength(1)
     })
 
-    it('starts with a way back to the torrents, above the groups', async () => {
+    // LOOM-141: the way back to the torrents is the top bar's (TorrentsLink), not the sidebar's.
+    it('starts with the Transmission group, with no way back of its own', async () => {
         const w = await mountSidebar('/settings/ui')
-        const back = w.get('nav').element.firstElementChild!
-        expect(back.textContent).toBe('Back to torrents')
-        expect(back.getAttribute('href')).toBe('/')
-        expect(back.getAttribute('aria-current')).toBeNull()
+        const first = w.get('nav').element.firstElementChild!
+        expect(first.getAttribute('role')).toBe('group')
+        expect(first.querySelector('.nav-group')?.textContent).toBe('Transmission')
+        expect(w.find('a[href="/"]').exists()).toBe(false)
+        expect(w.find('[data-test="nav-back"]').exists()).toBe(false)
     })
 
     // LOOM-81: a navigation waiting for a Save marks the row that leads where it goes.
-    it('marks the row a navigation waits on as busy, the way back too', async () => {
+    it('marks the row a navigation waits on as busy', async () => {
         const w = await mountSidebar('/settings/speed')
-        const back = w.get('[data-test="nav-back"]')
-        expect(back.attributes('aria-busy')).toBeUndefined()
+        const peers = w.get('[data-test="nav-peers"]')
+        expect(peers.attributes('aria-busy')).toBeUndefined()
 
+        useUiStore().setNavAwaitingSave('/settings/peers')
+        await w.vm.$nextTick()
+        expect(peers.attributes('aria-busy')).toBe('true')
+        expect(peers.get('i').classes()).toEqual(['pi', 'pi-spinner', 'pi-spin'])
+        expect(w.findAll('[aria-busy]')).toHaveLength(1)
+
+        // A navigation out of Settings marks no row.
         useUiStore().setNavAwaitingSave('/')
         await w.vm.$nextTick()
-        expect(back.attributes('aria-busy')).toBe('true')
-        expect(back.get('i').classes()).toEqual(['pi', 'pi-spinner', 'pi-spin'])
-        expect(w.findAll('[aria-busy]')).toHaveLength(1)
+        expect(w.findAll('[aria-busy]')).toHaveLength(0)
 
         useUiStore().setNavAwaitingSave(null)
         await w.vm.$nextTick()
-        expect(back.attributes('aria-busy')).toBeUndefined()
-        expect(back.get('i').classes()).toEqual(['pi', 'pi-arrow-left'])
+        expect(peers.attributes('aria-busy')).toBeUndefined()
+        expect(peers.get('i').classes()).toEqual(['pi', 'pi-users'])
     })
 
     it('takes its variant as a class, aside by default', async () => {

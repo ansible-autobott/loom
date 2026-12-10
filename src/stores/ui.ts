@@ -209,7 +209,8 @@ function dragState() {
 }
 
 // The path a navigation waits to open while a settings Save runs (useSessionForm), or null. The
-// settings sidebar marks the row that leads there as busy, so a click on it is seen to be taken.
+// link that leads there (a settings sidebar row, the top bar's way back) is marked as busy
+// (useNavAwaitingSave), so a click on it is seen to be taken.
 function pendingNavState() {
     const navAwaitingSave = ref<string | null>(null)
 

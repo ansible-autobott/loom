@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach, onTestFinished } from 'vitest'
 import { h, type Component } from 'vue'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
@@ -78,7 +78,7 @@ interface MountOptions {
 }
 
 // A settings page as the app draws it: routed (its discard guard hangs on its route), beside the
-// shell's confirm dialog (App.vue's), which the guard asks through. The sidebar links back to the
+// shell's confirm dialog (App.vue's), which the guard asks through. The view's way back leads to the
 // torrents (/), so that route exists. On a memory history unless the test passes one.
 async function mountRouted(
     path: string,
@@ -116,10 +116,19 @@ async function mountSection(component: Component): Promise<VueWrapper> {
     return (await mountRouted('/page', { path: '/page', component })).wrapper
 }
 
-// The whole view.
+// The whole view, beside the top bar's left slot (#topbar-left, as App.vue draws it), where the view
+// puts its way back and its title.
 function mountView(path: string, options: MountOptions = {}) {
+    const topbarLeft = document.createElement('div')
+    topbarLeft.id = 'topbar-left'
+    document.body.appendChild(topbarLeft)
+    onTestFinished(() => topbarLeft.remove())
     return mountRouted(path, { path: '/settings/:section', component: SettingsView }, options)
 }
+
+// What the view puts in the top bar's left slot.
+const topbarLeft = () => new DOMWrapper(document.querySelector<HTMLElement>('#topbar-left')!)
+const backLink = () => topbarLeft().get('[data-test="nav-back"]')
 
 const input = (w: VueWrapper, id: string) => w.find<HTMLInputElement>(`#${id}`)
 const saveButton = (w: VueWrapper) => w.findAll('button').find((b) => b.text() === 'Save')!
@@ -410,9 +419,27 @@ describe('settings', () => {
         expect(router.currentRoute.value.path).toBe('/settings/speed')
     })
 
-    it('titles the page and puts the sidebar beside it on a desktop', async () => {
+    // LOOM-141: the way back, then the title, in the top bar; none of them in the page.
+    it('puts the way back and the title in the top bar, not in the page', async () => {
+        const { wrapper } = await mountView('/settings/speed')
+        const slot = Array.from(topbarLeft().element.children)
+        expect(slot.map((el) => el.tagName)).toEqual(['A', 'H1'])
+        expect(slot[0]!.getAttribute('aria-label')).toBe('Back to torrents')
+        expect(slot[1]!.textContent).toBe('Settings')
+        expect(wrapper.find('h1').exists()).toBe(false)
+        expect(wrapper.find('.settings-head').exists()).toBe(false)
+    })
+
+    it('opens the torrents from the way back while nothing is changed', async () => {
+        const { router } = await mountView('/settings/speed')
+        await backLink().trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.path).toBe('/')
+        expect(topbarLeft().element.children).toHaveLength(0)
+    })
+
+    it('puts the sidebar beside the page on a desktop', async () => {
         const { wrapper } = await mountView('/settings/peers')
-        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
         const aside = wrapper.get('.settings-layout > .settings-sidebar-aside')
         expect(aside.get('[aria-current="page"]').text()).toBe('Peers')
         expect(wrapper.get('.settings-panel .page-head h2').text()).toBe('Peers')
@@ -439,7 +466,7 @@ describe('settings', () => {
         const { wrapper } = await mountView('/settings/network', { attachTo: document.body })
         onTestFinished(() => wrapper.unmount())
         expect(wrapper.find('.settings-sidebar-aside').exists()).toBe(false)
-        expect(wrapper.get('.settings-head h1').text()).toBe('Settings')
+        expect(topbarLeft().get('h1').text()).toBe('Settings')
         const drawer = rail.querySelector('.settings-sidebar-drawer')
         expect(drawer).not.toBeNull()
         expect(drawer!.querySelector('[aria-current="page"]')?.textContent).toBe('Network')
@@ -502,8 +529,8 @@ describe('settings discard guard', () => {
     })
 
     it('asks before leaving Settings with a change', async () => {
-        const { wrapper, router } = await dirtySpeed()
-        await wrapper.get('[data-test="nav-back"]').trigger('click')
+        const { router } = await dirtySpeed()
+        await backLink().trigger('click')
         await flushPromises()
         expect(confirmBox()).not.toBeNull()
         expect(router.currentRoute.value.path).toBe('/settings/speed')
@@ -763,10 +790,13 @@ describe('settings discard guard', () => {
         const settle = holdSave()
         const { wrapper, router } = await dirtySpeed()
         await saveButton(wrapper).trigger('click')
-        await wrapper.get('[data-test="nav-back"]').trigger('click')
+        await backLink().trigger('click')
         await flushPromises()
         expect(confirmBox()).toBeNull()
         expect(router.currentRoute.value.path).toBe('/settings/speed')
+        // LOOM-81: the way back shows it is on its way.
+        expect(backLink().attributes('aria-busy')).toBe('true')
+        expect(backLink().find('.pi-spinner').exists()).toBe(true)
 
         settle().resolve()
         await flushPromises()

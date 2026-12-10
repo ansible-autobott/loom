@@ -48,8 +48,8 @@ export function useSessionForm(keys: (keyof Session)[]) {
     // the draft stays dirty until the refetch after the Save, so asking then would offer to drop
     // what is being saved. These guards run before the discard guard's, as vue-router runs a
     // component's guards in the order they were added.
-    // While one waits, the ui store holds where it goes, so the settings sidebar can mark that row
-    // as busy (LOOM-81). A later navigation takes the mark over; the last to finish clears it.
+    // While one waits, the ui store holds where it goes, so the link that leads there (a sidebar row,
+    // the top bar's way back) can show it is busy (LOOM-81). A later navigation takes the mark over; the last to finish clears it.
     let pendingSave: Promise<void> | null = null
     const ui = useUiStore()
     const awaitSave = async (to: RouteLocationNormalized) => {
