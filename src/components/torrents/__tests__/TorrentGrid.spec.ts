@@ -720,6 +720,32 @@ describe('TorrentGrid', () => {
             expect(selected()).toEqual([5])
         })
 
+        // A click no pointer came down for, as a key or a screen reader sends one, is no tap.
+        it('takes a click with no pointer down before it for a plain click, after any touch', async () => {
+            await mountGrid(torrents(6))
+            pointerdown(2, 'touch')
+            await click(2)
+            await click(4)
+            expect(selected()).toEqual([4])
+
+            // A touch that scrolls ends in no click.
+            pointerdown(2, 'touch')
+            await cell(2).trigger('pointercancel')
+            await click(5)
+            expect(selected()).toEqual([5])
+
+            // A long press swallows the click that ends it.
+            vi.useFakeTimers()
+            pointerdown(3, 'touch')
+            await longPress(3)
+            vi.advanceTimersByTime(500)
+            await cell(3).trigger('touchend')
+            await click(3)
+            expect(selected()).toEqual([3])
+            await click(6)
+            expect(selected()).toEqual([6])
+        })
+
         it('leaves the selection alone on a click outside the rows', async () => {
             await mountGrid(torrents(3))
             useListViewStore().select([2])

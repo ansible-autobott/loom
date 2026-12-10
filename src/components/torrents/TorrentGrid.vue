@@ -184,8 +184,22 @@ function rowIdOf(e: Event): TorrentId | undefined {
     return row ? Number(row.dataset.rowId) : undefined
 }
 
-// What the last pointer to come down was: a tap toggles its row, as a Ctrl+click does.
+// A tap toggles its row, as a Ctrl+click does. The pointer that came down holds only until its
+// press ends: the click that ends it (even one the long press swallows) takes it, a cancel (a touch
+// that scrolls) drops it. So a click no pointer came down for, a key's or a screen reader's, is no
+// tap. `tap` is the click under way's, set in its capture phase.
 let pointerType = ''
+let tap = false
+
+function onClickCapture(e: MouseEvent) {
+    tap = pointerType === 'touch'
+    pointerType = ''
+    press.onClickCapture(e)
+}
+
+function onPointercancel() {
+    pointerType = ''
+}
 
 // The menu key has opened the grid's menu (onKeydown), and its own contextmenu event, which some
 // systems send after the key, aimed at the grid, is still to come. A pointer coming down or another
@@ -209,7 +223,7 @@ function onClick(e: MouseEvent) {
         clickSelect(
             selectionState(),
             id,
-            { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, touch: pointerType === 'touch' },
+            { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, touch: tap },
             props.rows.map((t) => t.id)
         )
     )
@@ -371,6 +385,7 @@ function onKeydown(e: KeyboardEvent) {
         @focus="onFocus"
         @keydown="onKeydown"
         @pointerdown="onPointerdown"
+        @pointercancel="onPointercancel"
         @click="onClick"
         @dblclick="onDblclick"
         @contextmenu="onContextmenu"
@@ -378,7 +393,7 @@ function onKeydown(e: KeyboardEvent) {
         @touchmove.passive="press.onTouchmove"
         @touchend="press.onTouchend"
         @touchcancel="press.onTouchend"
-        @click.capture="press.onClickCapture"
+        @click.capture="onClickCapture"
         @contextmenu.capture="press.onContextmenuCapture"
     >
         <table class="tt-table" role="presentation" :style="tableStyle">
