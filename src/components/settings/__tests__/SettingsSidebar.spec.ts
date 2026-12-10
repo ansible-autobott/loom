@@ -182,6 +182,19 @@ describe("SettingsSidebar's styles", () => {
         w.unmount()
     })
 
+    // LOOM-145: with no way back above it (LOOM-141), the first group label sits flush at the top;
+    // the next keeps its 1rem gap from the group before.
+    it.each(['light', 'drawer'] as const)(
+        'puts no gap above the first group label (%s)',
+        async (where) => {
+            const w = await mountStyled(where)
+            const [first, second] = w.findAll('.nav-group').map((g) => getComputedStyle(g.element))
+            expect(first!.marginTop).toBe('0px')
+            expect(second!.marginTop).toBe('16px')
+            w.unmount()
+        }
+    )
+
     it('keeps the other entries in the secondary text', async () => {
         const w = await mountStyled('light')
         const speed = w.get('[data-test="nav-speed"]')

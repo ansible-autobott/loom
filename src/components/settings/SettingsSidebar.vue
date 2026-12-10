@@ -94,6 +94,12 @@ const groupId = (group: string) => `${uid}-${group}`
     color: var(--app-text-secondary);
 }
 
+/* The first group label opens the list, beside the page and in the drawer alike, so it sits flush
+   at the top: the gap only parts a group from the one before. */
+.nav-block:first-child .nav-group {
+    margin-top: 0;
+}
+
 .nav-item {
     display: flex;
     align-items: center;
