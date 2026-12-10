@@ -120,6 +120,29 @@ const keydown = (target: Element, key: string, init: KeyboardEventInit = {}) =>
         new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
     )
 
+// The pause, in ms, after a selection change before the open panel follows it (LOOM-140).
+const FOLLOW_MS = 150
+
+// The panel's pause runs on fake timeouts; the promises flushPromises waits on stay real.
+const fakeTimeouts = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+// Lets the watchers see a change first, then lets `ms` pass.
+async function wait(ms: number) {
+    await flushPromises()
+    vi.advanceTimersByTime(ms)
+    await flushPromises()
+}
+
+// The table's scroll container, which keeps the focus while its rows come and go: the table is a
+// stub here, so a stand-in.
+function addGrid(wrapper: VueWrapper) {
+    const grid = document.createElement('div')
+    grid.setAttribute('role', 'grid')
+    grid.tabIndex = 0
+    wrapper.findComponent(TorrentTable).element.appendChild(grid)
+    return grid
+}
+
 describe('TorrentsView', () => {
     beforeEach(() => {
         expect(document.body.innerHTML).toBe('')
@@ -133,6 +156,7 @@ describe('TorrentsView', () => {
         mocks.sessionGeneration.mockReturnValue(0)
     })
     afterEach(() => {
+        vi.useRealTimers()
         mounted.splice(0).forEach((w) => w.unmount())
         document.body.innerHTML = ''
         vi.restoreAllMocks()
@@ -339,25 +363,114 @@ describe('TorrentsView', () => {
             expect(document.querySelector('.p-dialog')).toBeNull()
         })
 
-        it('follows a selection of one row, and keeps its torrent for none or several', async () => {
+        it('follows a selection of one row after a pause, and keeps its torrent for none or several', async () => {
             const wrapper = await mountView()
             const listView = useListViewStore()
             await openPanel(wrapper, 1, 'pointer')
+            fakeTimeouts()
 
             listView.select([2])
-            await flushPromises()
+            await wait(FOLLOW_MS - 1)
+            expect(panelId(wrapper)).toBe(1)
+            await wait(1)
             expect(panelId(wrapper)).toBe(2)
 
             listView.select([1, 3])
-            await flushPromises()
+            await wait(FOLLOW_MS)
             expect(panelId(wrapper)).toBe(2)
             listView.clearSelection()
-            await flushPromises()
+            await wait(FOLLOW_MS)
             expect(panelId(wrapper)).toBe(2)
 
             listView.select([3])
-            await flushPromises()
+            await wait(FOLLOW_MS)
             expect(panelId(wrapper)).toBe(3)
+        })
+
+        // A held arrow passes row after row: the panel, which fetches its torrent, switches once,
+        // where the key stops.
+        it('switches once, to the last row, after quick selection changes', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            await openPanel(wrapper, 1, 'pointer')
+            fakeTimeouts()
+
+            const shown: (number | null)[] = []
+            for (const id of [2, 3, 2, 3]) {
+                listView.select([id])
+                await wait(FOLLOW_MS / 3)
+                shown.push(panelId(wrapper))
+            }
+            expect(shown).toEqual([1, 1, 1, 1])
+
+            await wait(FOLLOW_MS - FOLLOW_MS / 3 - 1)
+            expect(panelId(wrapper)).toBe(1)
+            await wait(1)
+            expect(panelId(wrapper)).toBe(3)
+        })
+
+        // A selection that becomes several rows before the pause ends keeps the panel's torrent.
+        it('keeps its torrent when the selection grows before the pause ends', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            await openPanel(wrapper, 1, 'pointer')
+            fakeTimeouts()
+
+            listView.select([2])
+            await wait(FOLLOW_MS / 3)
+            listView.select([2, 3])
+            await wait(FOLLOW_MS)
+            expect(panelId(wrapper)).toBe(1)
+        })
+
+        // Enter selects the cursor row alone, then opens it: the pause after that selection
+        // shows the torrent the panel opened on.
+        it('shows the torrent opened with Enter once the pause has passed', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            listView.select([1])
+            await flushPromises()
+            fakeTimeouts()
+
+            listView.select([2])
+            await openPanel(wrapper, 2, 'keyboard')
+            expect(panelId(wrapper)).toBe(2)
+            await wait(FOLLOW_MS)
+            expect(panelId(wrapper)).toBe(2)
+        })
+
+        // A pause still running when the panel closes opens nothing.
+        it('drops the pause when it closes, and does not open again', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            await openPanel(wrapper, 1, 'pointer')
+            fakeTimeouts()
+
+            listView.select([2])
+            await flushPromises()
+            await wrapper.find('button[aria-label="Close details"]').trigger('click')
+            expect(panelId(wrapper)).toBeNull()
+            await wait(FOLLOW_MS)
+            expect(panelId(wrapper)).toBeNull()
+        })
+
+        // Real timeouts, watched: an unmounted view keeps nothing running.
+        it('drops the pause on unmount', async () => {
+            const wrapper = await mountView()
+            await openPanel(wrapper, 1, 'pointer')
+            const set = vi.spyOn(globalThis, 'setTimeout')
+            const clear = vi.spyOn(globalThis, 'clearTimeout')
+
+            useListViewStore().select([2])
+            await flushPromises()
+            const at = set.mock.calls.findIndex(([, ms]) => ms === FOLLOW_MS)
+            expect(at).toBeGreaterThanOrEqual(0)
+            const pause = set.mock.results[at].value as ReturnType<typeof setTimeout>
+            expect(clear).not.toHaveBeenCalledWith(pause)
+
+            wrapper.unmount()
+            mounted.splice(0)
+            expect(clear).toHaveBeenCalledWith(pause)
         })
 
         it('does not open on a selection', async () => {
@@ -440,19 +553,10 @@ describe('TorrentsView', () => {
             expect(panelId(wrapper)).toBeNull()
             expect(listView.selection.size).toBe(0)
 
-            // From a row of the list, whose DataTable prevents the keys it does not use.
+            // From the table's grid, which leaves Escape alone.
             listView.select([2])
             await openPanel(wrapper, 2, 'pointer')
-            const row = document.createElement('tr')
-            row.dataset.pIndex = '0'
-            wrapper.findComponent(TorrentTable).element.appendChild(row)
-            const prevented = new KeyboardEvent('keydown', {
-                key: 'Escape',
-                bubbles: true,
-                cancelable: true
-            })
-            prevented.preventDefault()
-            row.dispatchEvent(prevented)
+            keydown(addGrid(wrapper), 'Escape')
             await flushPromises()
             expect(panelId(wrapper)).toBeNull()
             expect(listView.selection.size).toBe(0)
@@ -540,28 +644,41 @@ describe('TorrentsView', () => {
             expect(document.activeElement).toBe(row)
         })
 
-        // The virtual scroller can drop the row focus came from: focus goes to the table's focus
-        // row instead of the page.
-        it("gives focus back to the table's focus row once the row it came from is gone", async () => {
+        // The element focus came from can be gone by then (a header cell, which the phone's layout
+        // drops):
+        // focus goes to the table's grid instead of the page.
+        it("gives focus back to the table's grid once the element it came from is gone", async () => {
             const wrapper = await mountView()
-            const table = wrapper.findComponent(TorrentTable).element
-            const gone = document.createElement('tr')
+            const grid = addGrid(wrapper)
+            const gone = document.createElement('div')
             gone.tabIndex = 0
-            table.appendChild(gone)
+            wrapper.findComponent(TorrentTable).element.appendChild(gone)
             gone.focus()
 
             await openPanel(wrapper, 2, 'keyboard')
             const heading = wrapper.find('aside h2').element
             expect(document.activeElement).toBe(heading)
             gone.remove()
-            const row = document.createElement('tr')
-            row.tabIndex = 0
-            table.appendChild(row)
 
             keydown(heading, 'Escape')
             await flushPromises()
             expect(panelId(wrapper)).toBeNull()
-            expect(document.activeElement).toBe(row)
+            expect(document.activeElement).toBe(grid)
+        })
+
+        it('gives focus back to the grid it came from', async () => {
+            const wrapper = await mountView()
+            const grid = addGrid(wrapper)
+            grid.focus()
+
+            await openPanel(wrapper, 2, 'keyboard')
+            const heading = wrapper.find('aside h2').element
+            expect(document.activeElement).toBe(heading)
+
+            keydown(heading, 'Escape')
+            await flushPromises()
+            expect(panelId(wrapper)).toBeNull()
+            expect(document.activeElement).toBe(grid)
         })
 
         it('leaves focus in the table when opened by a click', async () => {
