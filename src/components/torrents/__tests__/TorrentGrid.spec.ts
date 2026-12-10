@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, type ComponentOptions, type ComponentPublicInstance } from 'vue'
 import type { DraggableEvent, UseDraggableOptions } from 'vue-draggable-plus'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED } from '@/lib/columnLayout'
 import type { ColumnId } from '@/lib/columns'
@@ -1199,6 +1199,68 @@ describe('TorrentGrid', () => {
                 expect(selected()).toEqual([])
                 expect(wrapper!.emitted('open')).toBeUndefined()
             })
+        })
+    })
+
+    // The cause of LOOM-116's scroll stalls: DataTable rendered every kept row again each time its
+    // window moved. A row here renders only when it comes into view or its own props change.
+    describe('re-rendering', () => {
+        // The rows' mounts and updates, by torrent id, counted by a global mixin.
+        let mounts: number[] = []
+        let updates: number[] = []
+        const rowId = (vm: ComponentPublicInstance) =>
+            vm.$options.__name === 'TorrentRow'
+                ? (vm.$props as { torrent: Torrent }).torrent.id
+                : null
+        const countRows: ComponentOptions = {
+            mounted(this: ComponentPublicInstance) {
+                const id = rowId(this)
+                if (id !== null) mounts.push(id)
+            },
+            updated(this: ComponentPublicInstance) {
+                const id = rowId(this)
+                if (id !== null) updates.push(id)
+            }
+        }
+
+        async function mountCounted(rows: Torrent[]) {
+            scrollHeight = rows.length * ROW_HEIGHT
+            wrapper = mount(TorrentGrid, {
+                props: { rows },
+                attachTo: document.body,
+                global: { plugins: [PrimeVue], mixins: [countRows] }
+            })
+            await flushPromises()
+            mounts = []
+            updates = []
+            return wrapper
+        }
+
+        it('mounts only the rows a scroll brings into view, and renders no kept row again', async () => {
+            await mountCounted(torrents(2000))
+            await scrollTo(100 * ROW_HEIGHT)
+            const before = drawnIds()
+            mounts = []
+            updates = []
+
+            await scrollTo(116 * ROW_HEIGHT)
+            const after = drawnIds()
+            const brought = after.filter((id) => !before.includes(id))
+            expect(brought).toHaveLength(16)
+            expect(after.filter((id) => before.includes(id)).length).toBeGreaterThan(0)
+            expect(updates).toEqual([])
+            expect(mounts.sort((a, b) => a - b)).toEqual(brought)
+        })
+
+        it('renders only the row whose torrent a poll changed', async () => {
+            const list = torrents(2000)
+            await mountCounted(list)
+            const polled = list.slice()
+            polled[4] = { ...list[4], percent_done: 0.75 }
+
+            await wrapper!.setProps({ rows: polled })
+            expect(updates).toEqual([5])
+            expect(mounts).toEqual([])
         })
     })
 
