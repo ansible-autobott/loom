@@ -1,84 +1,62 @@
 import { definePreset } from '@primeuix/themes'
 import Aura from '@primeuix/themes/aura'
 
-// Selectable accent palettes (PrimeVue primary ramps). The base preset ships
-// cyan; the ui store swaps the live primary via `updatePrimaryPalette` when the
-// theme changes, and the matching --app-* accent tokens live in assets/main.scss
-// under the per-theme class. Keep the two in sync.
-export const primaryPalettes = {
-    cyan: {
-        50: '#ebf7f9',
-        100: '#d2ecef',
-        200: '#a9dbe1',
-        300: '#7fcdd8',
-        400: '#5fb9c6',
-        500: '#3b9ead',
-        600: '#2c8a99',
-        700: '#237180',
-        800: '#1e5c68',
-        900: '#1b4b55',
-        950: '#0e2a30'
-    },
-    amber: {
-        50: '#fdf7ea',
-        100: '#f9ecc9',
-        200: '#f2d792',
-        300: '#ebc25b',
-        400: '#e0a94e',
-        500: '#d1961f',
-        600: '#b57c12',
-        700: '#90600f',
-        800: '#744d10',
-        900: '#614011',
-        950: '#372105'
-    },
-    green: {
-        50: '#eef6ef',
-        100: '#d5ead8',
-        200: '#acd5b2',
-        300: '#80bf8a',
-        400: '#5ea86b',
-        500: '#428f50',
-        600: '#357a42',
-        700: '#2b6336',
-        800: '#244f2d',
-        900: '#1f4127',
-        950: '#0f2414'
-    },
-    violet: {
-        50: '#f3f1fb',
-        100: '#e3def6',
-        200: '#c7bdec',
-        300: '#aa9ce1',
-        400: '#9180d6',
-        500: '#7663c6',
-        600: '#634fb0',
-        700: '#513f91',
-        800: '#433576',
-        900: '#382d60',
-        950: '#211a3a'
-    },
-    rose: {
-        50: '#fcf0f3',
-        100: '#f8dae2',
-        200: '#f0b4c4',
-        300: '#e78ba4',
-        400: '#dc6987',
-        500: '#c94a6c',
-        600: '#b03a5a',
-        700: '#912e4a',
-        800: '#77283f',
-        900: '#622337',
-        950: '#39101d'
-    }
+// The Nordic palette's primary ramp, on the hue of Fjord Slate and Harbor Mist: Frost Glow at 200,
+// Harbor Mist at 400 (the dark primary), Fjord Slate at 600 (the light primary), the light
+// primary's hover at 700 and Nordic Moon at 950; the steps between spaced in lightness. The
+// canvas's --app-primary tokens in assets/main.scss are drawn from it; theme.spec.ts holds the two
+// in step.
+const PRIMARY_RAMP = {
+    50: '#eff6fb',
+    100: '#deecf6',
+    200: '#c6dceb',
+    300: '#a1c1d8',
+    400: '#7ea5c1',
+    500: '#60859f',
+    600: '#46677d',
+    700: '#34505f',
+    800: '#223a49',
+    900: '#172b39',
+    950: '#0b1e2a'
 } as const
 
-// The two orthogonal axes the user controls (see stores/ui.ts):
-//   mode  = brightness  (light | dark | auto — auto tracks the OS)
-//   theme = accent identity (which colour the shell + PrimeVue primary use)
-// They compose: any theme works in either mode.
+// The neutrals of the canvas, as the surface ramps PrimeVue's components read: in light, 0 for
+// content, 100 for hover, 200 for borders, 300 for input edges, 500 for muted text and 700 for
+// text; in dark, 950 for inputs, 900 for content, 700 for borders, 600 for input edges, 400 for
+// muted text and 0 for text. The steps that share a role with an --app-* token hold its value.
+const LIGHT_SURFACE = {
+    0: '#ffffff', // --app-surface
+    50: '#f5f9fc', // --app-surface-raised
+    100: '#e8f0f6', // --app-background
+    200: '#c6dceb', // --app-border
+    300: '#6a8497', // --app-border-strong
+    400: '#5d788c',
+    500: '#516d80', // --app-dim-text
+    600: '#556570', // --app-text-secondary
+    700: '#364753',
+    800: '#20323e',
+    900: '#132632',
+    950: '#0b1e2a' // --app-text-primary
+} as const
+
+// Step 0 stays white, so PrimeVue's own text in dark mode is white beside the app's Frost Glow.
+const DARK_SURFACE = {
+    0: '#ffffff',
+    50: '#f1f6fa',
+    100: '#e0ecf4',
+    200: '#c6dceb', // --app-text-primary
+    300: '#a9bfcf',
+    400: '#8fa6b6', // --app-text-secondary
+    500: '#7590a3', // --app-text-dim
+    600: '#5a7d94', // --app-border-strong
+    700: '#24394a', // --app-border
+    800: '#132532', // --app-surface-raised
+    900: '#0d1b25', // --app-surface
+    950: '#07121a' // --app-background
+} as const
+
+// The brightness the user picks (see stores/ui.ts): light, dark, or auto, which tracks the OS.
 export type ThemeMode = 'light' | 'dark' | 'auto'
-export type ThemeName = 'glacier' | 'amber' | 'moss' | 'iris' | 'rose'
 
 export interface ThemeModeDef {
     name: ThemeMode
@@ -96,48 +74,39 @@ export const MODES: ThemeModeDef[] = [
 
 export const DEFAULT_MODE: ThemeMode = 'auto'
 
-export interface ThemeDef {
-    name: ThemeName
-    label: string
-    /** Which PrimeVue primary ramp the theme uses. */
-    primary: keyof typeof primaryPalettes
-    /** Representative accent colour for the settings swatch. */
-    swatch: string
-}
-
-// Glacier (cool cyan on a fixed petrol chrome) is the default identity; Amber is
-// its warm brass sibling (gold accent, espresso chrome), Moss a fern green on a
-// forest chrome, Iris a soft violet on an indigo-night chrome and Rose a
-// raspberry on a wine chrome. Each re-tints only the
-// accent + the chrome frame — the neutral surfaces are shared and follow mode.
-export const THEMES: ThemeDef[] = [
-    { name: 'glacier', label: 'Glacier', primary: 'cyan', swatch: '#5fb9c6' },
-    { name: 'amber', label: 'Amber', primary: 'amber', swatch: '#d99a2b' },
-    { name: 'moss', label: 'Moss', primary: 'green', swatch: '#5ea86b' },
-    { name: 'iris', label: 'Iris', primary: 'violet', swatch: '#9180d6' },
-    { name: 'rose', label: 'Rose', primary: 'rose', swatch: '#dc6987' }
-]
-
-export const DEFAULT_THEME: ThemeName = 'glacier'
-
-// A stored theme name, or the default for none and for a name this UI does not know.
-export function parseTheme(raw: string | null | undefined): ThemeName {
-    return THEMES.find((t) => t.name === raw)?.name ?? DEFAULT_THEME
-}
-
 // A stored mode name, or the default (auto) for none and for a name this UI does not know.
 export function parseMode(raw: string | null | undefined): ThemeMode {
     return MODES.find((m) => m.name === raw)?.name ?? DEFAULT_MODE
 }
 
-// A light customisation of PrimeVue's Aura preset: a calm glacier-cyan primary
-// on a tinted slate surface in dark mode. Keep these values in sync with the
-// --app-* tokens in assets/main.scss; the bespoke shell reads those, PrimeVue
-// components read this.
-const CustomTheme = definePreset(Aura, {
+// PrimeVue's Aura preset on the Nordic palette. Keep these values in sync with the --app-*
+// tokens in assets/main.scss: the bespoke shell reads those, PrimeVue components read this.
+const LoomPreset = definePreset(Aura, {
     semantic: {
-        primary: { ...primaryPalettes.cyan }
+        primary: { ...PRIMARY_RAMP },
+        colorScheme: {
+            light: {
+                surface: { ...LIGHT_SURFACE },
+                // Aura's light primary, step 500, takes white ink at only 3.92:1; step 600, 6.01:1.
+                primary: {
+                    color: '{primary.600}',
+                    hoverColor: '{primary.700}',
+                    activeColor: '{primary.800}',
+                    contrastColor: '#ffffff'
+                }
+            },
+            dark: {
+                // Aura's dark primary already fits: Harbor Mist (400), its hover 300, and the
+                // dark surface (900) for ink, 6.70:1.
+                surface: { ...DARK_SURFACE },
+                // The input edges in the canvas's --app-border-strong, 3:1 or more on every dark
+                // ground (D1); the hover keeps Aura's {surface.500}.
+                formField: {
+                    borderColor: '#5a7d94'
+                }
+            }
+        }
     }
 })
 
-export default CustomTheme
+export default LoomPreset

@@ -8,15 +8,16 @@ import SettingsSidebar from '@/components/settings/SettingsSidebar.vue'
 import SpeedSettings from '@/components/settings/SpeedSettings.vue'
 import TorrentsSettings from '@/components/settings/TorrentsSettings.vue'
 import UiSettings from '@/components/settings/UiSettings.vue'
+import TorrentsLink from '@/components/topbar/TorrentsLink.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { isSettingsSection, type SettingsSection } from '@/lib/settings'
 
-// The settings page, in codex's shell: a centered column with the page title, then the sidebar
-// beside the open section. The route is railless (router/index.ts), so no app rail sits beside it;
-// on a phone the sidebar is not beside the page but in the sheet the top bar's hamburger opens
-// (App.vue moves #rail there). The section is the route's. Each section keeps its own draft, so
-// leaving a section discards what was not saved, once its discard guard has asked
-// (useSessionForm).
+// The settings page, in codex's shell: a centered column with the sidebar beside the open section.
+// The way back to the torrents and the page title sit in the top bar (LOOM-141), after the phone's
+// hamburger. The route is railless (router/index.ts), so no app rail sits beside it; on a phone the
+// sidebar is not beside the page but in the sheet the top bar's hamburger opens (App.vue moves #rail
+// there). The section is the route's. Each section keeps its own draft, so leaving a section
+// discards what was not saved, once its discard guard has asked (useSessionForm).
 const route = useRoute()
 const router = useRouter()
 const { isMobile } = useBreakpoints()
@@ -32,11 +33,11 @@ watchEffect(() => {
 
 <template>
     <div class="settings-view">
+        <Teleport to="#topbar-left" defer>
+            <TorrentsLink />
+            <h1 class="settings-title">Settings</h1>
+        </Teleport>
         <div class="settings-page">
-            <header class="settings-head">
-                <h1>Settings</h1>
-            </header>
-
             <div class="settings-layout">
                 <SettingsSidebar v-if="!isMobile" variant="aside" />
                 <div class="settings-panel">
@@ -68,24 +69,25 @@ watchEffect(() => {
     scroll-padding-bottom: calc(2 * 0.75rem + 1px + 2 * 0.5rem + 2px + 1.25rem);
 }
 
-/* One centered column holding the page title, then a sidebar / page split, as codex's
-   SettingsShell. The inset is codex's content inset, inside the scroller; content-box keeps codex's
-   66rem for the column itself. */
+/* The page title, in the top bar beside the way back: the size of a section's own title
+   (SettingsPageHeader), on one line and never cut short (LOOM-147). Just above the phone
+   breakpoint a desktop bar's left slot is narrower than the title (118px at 780px), so the title
+   runs on into the centre slot, which Settings leaves empty, as it leaves the right slot. */
+.settings-title {
+    flex-shrink: 0;
+    margin: 0;
+    font-size: 1.25rem;
+    white-space: nowrap;
+}
+
+/* One centered column holding a sidebar / page split, as codex's SettingsShell. The inset is
+   codex's content inset, inside the scroller; content-box keeps codex's 66rem for the column
+   itself. */
 .settings-page {
     box-sizing: content-box;
     max-width: 66rem;
     margin: 0 auto;
     padding: 2rem;
-}
-
-.settings-head {
-    padding: 0.25rem 0 1rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 1px solid var(--app-border);
-
-    h1 {
-        font-size: 1.5rem;
-    }
 }
 
 .settings-layout {

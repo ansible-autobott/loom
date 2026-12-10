@@ -139,6 +139,19 @@ export const COLUMNS: ColumnDef[] = [
     def('percent', 'Percent Complete', ['percent_done'], num('percent_done'), 'right')
 ]
 
+// The columns whose table header shows a PrimeIcons icon in place of its label (LOOM-114). The
+// label stays the column's name everywhere else: the header's tooltip, its accessible name, the
+// settings and the config file.
+export const HEADER_ICONS: Partial<Record<ColumnId, string>> = {
+    'downloading-from': 'pi-cloud-download',
+    'seeding-to': 'pi-cloud-upload',
+    private: 'pi-lock',
+    seeders: 'pi-user-plus',
+    leechers: 'pi-user-minus',
+    error: 'pi-exclamation-triangle',
+    queue: 'pi-sort-numeric-down'
+}
+
 export function listFields(enabled: ColumnId[]): string[] {
     const fields = new Set(BASE_LIST_FIELDS)
     for (const c of COLUMNS) if (enabled.includes(c.id)) c.fields.forEach((f) => fields.add(f))

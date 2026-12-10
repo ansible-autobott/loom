@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isAllowed, packageNotice, verdict } from './licenses.mjs'
+import { inlinedNotices, isAllowed, packageNotice, verdict } from './licenses.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const allowed = ['MIT', 'ISC', 'Apache-2.0', 'OFL-1.1']
 
@@ -75,5 +80,20 @@ describe('packageNotice', () => {
 
     it('throws for a package that is not installed', () => {
         expect(() => packageNotice('no-such-package-loom')).toThrow(/no-such-package-loom/)
+    })
+})
+
+describe('inlinedNotices', () => {
+    // vue-draggable-plus ships SortableJS inside its own dist, under a banner that names the version.
+    it('carries the SortableJS version that vue-draggable-plus bundles', () => {
+        const dist = readFileSync(
+            join(root, 'node_modules/vue-draggable-plus/dist/vue-draggable-plus.js'),
+            'utf8'
+        )
+        const banner = dist.match(/^ \* Sortable (\d+\.\d+\.\d+)$/m)
+        expect(banner).not.toBeNull()
+        const sortable = inlinedNotices.find((n) => n.name === 'sortablejs')
+        expect(sortable).toMatchObject({ version: banner![1], license: 'MIT' })
+        expect(sortable!.licenseText).toContain('Copyright (c) 2019 All contributors to Sortable')
     })
 })

@@ -38,6 +38,7 @@ describe('AppRail', () => {
         expect(wrapper.find('[role="separator"]').exists()).toBe(true)
     })
 
+    // Collapsed is hidden: the class draws the rail 0px wide (CSS).
     it('collapses the rail', () => {
         const wrapper = mountRail(true)
         expect(wrapper.classes()).toContain('collapsed')
@@ -78,7 +79,7 @@ describe('AppRail', () => {
         const handle = wrapper.find('[role="separator"]')
         handle.element.dispatchEvent(pointer('pointerdown', { clientX: 264 }))
         // The drag is the page's: the shell draws the resize cursor everywhere while it lasts. The
-        // accent line is the dragged handle's alone.
+        // primary line is the dragged handle's alone.
         expect(ui.resizing).toBe(true)
         await wrapper.vm.$nextTick()
         expect(handle.classes()).toContain('dragging')

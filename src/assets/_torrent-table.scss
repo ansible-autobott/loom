@@ -1,101 +1,203 @@
-// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows.
-// The rules sit under .torrent-table .p-datatable so they outrank the theme's own,
-// whatever order they load in.
+// The torrent table: TorrentGrid's scroll container around a plain table, its header drawn by
+// TorrentTableHeader and its rows by TorrentRow, under the table root (.torrent-table, and
+// .stacked on a phone). Its own class names (.tt-*), so none of PrimeVue's DataTable rules, which
+// PeersTab keeps loaded, reach it. The rows have no line between them (LOOM-142): they sit on the
+// plain surface, and only the header keeps a line under it.
 @use 'list-row' as lr;
+// Mixins only: it emits no CSS of its own.
+@use 'settings-table' as st;
 
 .torrent-table {
-    // The rows' text, in Flood's colours on the light canvas: one slate blue for the name and
-    // the figures of a row. A stopped torrent's is the dim text, which follows the mode itself:
-    // 4.88 / 5.43:1 on a row, 4.62 / 4.67:1 on a hovered row, light / dark.
-    --row-name: #4c677e;
-    --row-text: #4c677e;
-    --row-text-stopped: var(--app-dim-text);
+    // The rows' text on the light canvas, in the slate blues of the palette: the name a step
+    // darker than the figures, 8.54:1 and 6.01:1 on a row. A stopped torrent's is a pale grey, as
+    // Transmission's web UI greys out a paused one, so the active rows stand out: 3.70:1 against
+    // an active row's figures light, 3.29:1 dark, at least as far apart as LOOM-96 left them
+    // (3.60:1 and 2.09:1). It falls below 4.5:1 on its row on purpose, that contrast traded for
+    // the difference: 1.62 / 2.80:1 on a row, 1.53 / 2.51:1 on a hovered row, light / dark.
+    --row-name: #34505f;
+    --row-text: #46677d;
+    --row-text-stopped: #c0cdd7;
 
-    // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
+    // The grid scrolls itself: it needs a bounded height to fill.
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
     height: 100%;
 
-    // The dark canvas keeps its own text colours.
+    // The dark canvas's own: Frost Glow for the name, a paler mist for the figures (12.36:1 and
+    // 9.20:1 on a row), and a deep slate for a stopped torrent.
     .dark-mode & {
-        --row-name: var(--app-text-primary);
-        --row-text: var(--app-text-secondary);
+        --row-name: #c6dceb;
+        --row-text: #a9bfcf;
+        --row-text-stopped: #4f6372;
     }
 
-    .p-datatable {
+    // The grid scrolls its rows itself, both ways, in the box the table root gives it. Below a
+    // short list it shows the plain surface.
+    .tt-scroller {
         flex: 1;
         min-height: 0;
+        overflow: auto;
         background: var(--app-surface);
     }
 
-    .p-datatable .p-datatable-thead > tr > th {
+    // Separate borders: collapsed ones belong to the table, so a sticky header cell would leave its
+    // line behind as the rows scroll under it.
+    .tt-table {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    // The header stays at the top of the scroller, over the rows. Small text, so in the text
+    // tokens made for it (main.scss), the sorted header's too. Only the sorted header is bold, in
+    // the primary text; the rest are plain and dim (LOOM-113).
+    .tt-head th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        overflow: hidden;
         background: var(--app-surface);
-        // Small text, so in the text tokens made for it (main.scss), the sorted header's too.
         color: var(--app-dim-text);
         border: 0 solid var(--app-border);
         border-bottom-width: 1px;
         padding: 0.55rem 0.6rem;
         font-size: 0.7rem;
-        font-weight: 600;
+        font-weight: 400;
         letter-spacing: 0.04em;
+        text-align: start;
         text-transform: uppercase;
         white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
 
-        &:not(.p-datatable-column-sorted):hover {
+        &:not(.is-sorted):hover {
             background: var(--app-surface-raised);
             color: var(--app-text-secondary);
         }
 
-        &.p-datatable-column-sorted {
-            color: var(--app-accent-text);
+        &.is-sorted {
+            color: var(--app-text-primary);
+            font-weight: 600;
         }
 
-        .p-datatable-sort-icon {
-            color: inherit;
-            width: 0.65rem;
-            height: 0.65rem;
+        // The keyboard's focus: a 1px outline in the primary, inside the cell's edges.
+        &:focus-visible {
+            outline: 1px solid var(--app-primary);
+            outline-offset: -1px;
         }
 
-        &.align-right .p-datatable-column-header-content {
+        &.align-right .tt-header-content {
             justify-content: flex-end;
         }
+
+        // The sorted header's arrow (LOOM-134): at the cell's right end on a left-aligned column,
+        // as in the user's image; before the title on a right-aligned one, so the title stays
+        // flush with the values below it.
+        &.is-sorted:not(.align-right) .tt-sort-icon {
+            margin-inline-start: auto;
+        }
+
+        &.align-right .tt-sort-icon {
+            order: -1;
+        }
     }
 
-    .p-datatable .p-datatable-column-title {
+    // A column's resize handle (LOOM-143), at the right edge of every header: a 6px strip inside
+    // the column, as the app's other edge handles are, with the resize cursor. Its line is faint
+    // at rest, --app-border at half opacity, so it shows where to press without reading as a
+    // divider; under the pointer, and while dragged (a class: the captured pointer may not keep
+    // :hover), it is the primary. The header cell, sticky, places it.
+    .tt-resizer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 6px;
+        cursor: col-resize;
+        touch-action: none;
+
+        // The last column's line is hidden at rest: after the last column it would read as a
+        // divider. It ties with the lit line below, which comes after it to win under the pointer
+        // and while dragged.
+        &.is-last .tt-resizer-line {
+            opacity: 0;
+        }
+
+        &:hover .tt-resizer-line,
+        &.is-resizing .tt-resizer-line {
+            background: var(--app-primary);
+            opacity: 1;
+        }
+    }
+
+    // About 60% of the header's height, centred.
+    .tt-resizer-line {
+        position: absolute;
+        top: 20%;
+        right: 0;
+        bottom: 20%;
+        width: 1px;
+        background: var(--app-border);
+        opacity: 0.5;
+    }
+
+    .tt-header-content {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .tt-title {
         @include lr.clip;
-        font-weight: 600;
     }
 
-    &.wrap-header .p-datatable .p-datatable-thead > tr > th {
+    // The sorted header's arrow, a primeicons glyph, in its header's colour.
+    .tt-sort-icon {
+        font-size: 0.65rem;
+        width: 0.65rem;
+        height: 0.65rem;
+    }
+
+    // An icon column's icon (LOOM-114), in its header's colour.
+    .tt-header-icon {
+        font-size: 0.8rem;
+    }
+
+    .tt-head.wrap-header th {
         white-space: normal;
 
-        .p-datatable-column-title {
+        .tt-title {
             white-space: normal;
             overflow-wrap: anywhere;
         }
     }
 
-    // A row is exactly the virtual scroller's item size (itemSize in TorrentTable.vue), or the
-    // scroller loses its place.
-    .p-datatable .p-datatable-tbody > tr {
-        @include lr.row;
-        height: 32px;
+    // An icon column's header shows its icon: its title is hidden but for screen readers, so the
+    // header keeps its name. After the wrapped title above, to win the tie with it.
+    .tt-head th.is-icon .tt-title {
+        @include st.sr-only;
+    }
+
+    // A row is the grid's --row-height (lib/columnLayout), the height the virtualizer places the
+    // rows by.
+    .tt-row {
+        @include lr.surface;
+        height: var(--row-height);
         color: var(--row-text);
 
-        &:not(.p-datatable-row-selected):hover {
+        &:not(.is-selected):hover {
             background: var(--app-surface-raised);
             color: var(--row-text);
         }
 
-        // Every piece of a selected row takes the on-accent colour, the speeds too whichever way
+        // Every piece of a selected row takes the on-selected colour, the speeds too whichever way
         // switchSpeedColors points them. The rules outrank the cells' own and the scoped styles of
         // ProgressBar and TorrentStackedCell.
-        &.p-datatable-row-selected {
+        &.is-selected {
             --speed-down: var(--app-on-selected);
             --speed-up: var(--app-on-selected);
-            @include lr.selected;
+            @include lr.selected-surface;
 
             .cell-name,
             .cell-private .pi,
@@ -111,51 +213,39 @@
                 color: var(--app-selected-bg);
             }
 
-            // The bar keeps its tone (seeding, error, checking) on a track in the on-accent
-            // colour, framed in it so the fill never touches the accent: each tone is 3.88:1 or
-            // more on the frame, the frame 5.61-9.04:1 light, 6.48-8.29:1 dark on the row's fill.
-            // The frame is the track's own border, outside its 4px (content-box, as main.scss sets
-            // border-box everywhere); the -1px margin keeps the bar's 4px of layout, and the 3px
-            // outer radius keeps the inside's 2px. The track's background runs under the border,
-            // so no accent seam shows between frame and track, as one could where a separate
-            // shadow and the track were each smoothed along the same curve. The track is solid,
-            // under the fill too, so a subpixel gap at the fill's end and the smoothed edges where
-            // the track's clip (overflow hidden, a 2px inner radius) rounds the fill, at its left
-            // end and, at 100%, at its right, show the frame's colour, not the accent. Below 100%
-            // the fill's right end is square, so no rounded corner of track shows beside it. These
-            // rules outrank ProgressBar's scoped gradient and radius.
+            // The bar keeps its tone on a track in the on-selected colour, with no frame around
+            // it, on purpose: the user's call (LOOM-100), as in 7fbe82d.
             .torrent-progress-track {
                 --track: var(--app-on-selected);
-                box-sizing: content-box;
-                margin: -1px;
-                border: 1px solid var(--app-on-selected);
-                border-radius: 3px;
-                background: var(--track);
-            }
-
-            .torrent-progress-fill {
-                border-radius: 0;
             }
         }
 
-        // A stopped torrent is greyed out: every piece of text in the dim colour. Its label chips
-        // keep their full colour, which a fade would take under 4.5:1. Its bar is already grey
-        // (ProgressBar's stopped tone). A selected row keeps the on-accent colours above.
-        &.row-stopped:not(.p-datatable-row-selected) {
+        // A stopped torrent is greyed out: every piece of text and every icon in the pale stopped
+        // colour, and the label chips faded. That includes the status under a phone's bar, whose
+        // own ProgressBar stopped tone these rules override. The pale text and the faded chips
+        // fall below 4.5:1 on purpose, so a stopped row reads as inactive at a glance. Its bar
+        // keeps ProgressBar's grey. A selected row keeps the on-selected colours above.
+        &.is-stopped:not(.is-selected) {
             --row-name: var(--row-text-stopped);
             --speed-down: var(--row-text-stopped);
             --speed-up: var(--row-text-stopped);
             color: var(--row-text-stopped);
 
-            .torrent-progress-percent {
+            .cell-private .pi,
+            .stacked-figure .pi,
+            .torrent-progress-percent,
+            .torrent-progress-status {
                 color: var(--row-text-stopped);
+            }
+
+            .cell-chip {
+                opacity: 0.6;
             }
         }
 
+        // The cells pad the sides only: the row's height is the grid's, whatever the text.
         > td {
             padding: 0 0.6rem;
-            border: 0 solid var(--app-border);
-            border-bottom-width: 1px;
             overflow: hidden;
             white-space: nowrap;
 
@@ -165,16 +255,36 @@
         }
     }
 
-    // A phone's card: taller rows, and no long-press callout or text selection to fight the menu.
-    // Its height is the stacked itemSize in TorrentTable.vue too.
-    &.stacked .p-datatable .p-datatable-tbody > tr {
-        height: 64px;
+    // The keyboard's cursor row (LOOM-140) draws no ring: not on a selected row, and not on a row
+    // that Escape or Ctrl+click took out of the selection. The selected surface is the only mark,
+    // and the arrows select the row they land on.
+    //
+    // The grid holds the focus, and its active row (aria-activedescendant) stands for it, so the
+    // grid draws no ring of its own either. With no row active (no rows, or the cursor's row
+    // scrolled out of the drawn window), the grid rings itself, as a header cell is ringed.
+    .tt-scroller:focus-visible {
+        outline: none;
+
+        &:not([aria-activedescendant]) {
+            outline: 1px solid var(--app-primary);
+            outline-offset: -1px;
+        }
+    }
+
+    // A phone's card: its larger text, and no long-press callout or text selection to fight the
+    // menu. Its height is the grid's --row-height too.
+    &.stacked .tt-row {
         font-size: lr.$text-size-stacked;
         -webkit-touch-callout: none;
 
         > td {
             padding: 0 0.75rem;
         }
+    }
+
+    // A spacer stands in for the rows not drawn, at exactly their height.
+    .tt-spacer > td {
+        padding: 0;
     }
 
     .cell-text {
@@ -200,10 +310,11 @@
     .cell-chip {
         padding: 0.1rem 0.45rem;
         border-radius: 999px;
-        background: var(--app-accent-soft);
-        // The accent's hover, as the accent itself falls under 4.5:1 on its soft fill in some
-        // themes: 4.63-7.54:1 light, 5.07-6.67:1 dark, on a plain or a hovered row.
-        color: var(--app-accent-hover);
+        background: var(--app-primary-soft);
+        // The primary's hover, a step further from the fill than the primary, which reads only
+        // 4.64-5.22:1 on its soft fill: 6.86-7.24:1 light, 8.56-9.64:1 dark, on a plain or a
+        // hovered row.
+        color: var(--app-primary-hover);
         font-size: 0.68rem;
         line-height: 1.2;
         white-space: nowrap;

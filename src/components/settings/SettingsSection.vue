@@ -78,7 +78,7 @@ const titleId = useId()
 .settings-section-badge {
     padding: 0.05rem 0.45rem;
     border-radius: 999px;
-    background: var(--app-accent-soft);
+    background: var(--app-primary-soft);
     color: var(--app-text-secondary);
     font-size: 0.65rem;
     font-weight: 600;

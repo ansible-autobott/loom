@@ -10,34 +10,8 @@ $text-size-stacked: 0.88rem;
 // the stacked size would squeeze the bar on a narrow phone.
 $text-size-compact: 0.8rem;
 
-// A 1px ring around a table row, drawn on its cells: a row's own shadow paints unevenly, its edges
-// of different widths. Each cell takes the top edge, the first and last cells the sides, and the
-// cells' divider turns into the bottom edge.
-@mixin ring($color) {
-    > td {
-        border-bottom-color: $color;
-        box-shadow: inset 0 1px 0 $color;
-    }
-
-    > td:first-child {
-        box-shadow: inset 1px 1px 0 $color;
-    }
-
-    > td:last-child {
-        box-shadow: inset -1px 1px 0 $color;
-    }
-
-    > td:only-child {
-        box-shadow:
-            inset 1px 1px 0 $color,
-            inset -1px 0 0 $color;
-    }
-}
-
-// The row: the surface behind it, a divider under it (a table draws it on its cells), and a 1px
-// ring in the accent inside it for the keyboard's focus.
-@mixin row {
-    border-bottom: 1px solid var(--app-border);
+// A row on its plain surface, with no line under it: rows read apart by their text alone (LOOM-142).
+@mixin surface {
     background: var(--app-surface);
     color: var(--app-text-secondary);
     text-decoration: none;
@@ -46,27 +20,12 @@ $text-size-compact: 0.8rem;
     // A Shift-click picks a range of rows, and would select the text between them as well, as a
     // double click would select a word of a cell.
     user-select: none;
-
-    &:hover {
-        background: var(--app-surface-raised);
-    }
-
-    &:focus-visible {
-        outline: none;
-        @include ring(var(--app-accent));
-    }
 }
 
-// A selected row is filled with the accent, its content in the on-accent colour, and has no ring:
-// the ring is the keyboard's focus alone. On the fill it is drawn in the on-accent colour, so the
-// row the arrow keys are on still shows after Ctrl+A.
-@mixin selected {
+// A selected row is filled with the primary, its content in the on-selected colour.
+@mixin selected-surface {
     background: var(--app-selected-bg);
     color: var(--app-on-selected);
-
-    &:focus-visible {
-        @include ring(var(--app-on-selected));
-    }
 }
 
 // A cell of text cut short with an ellipsis rather than push out the next.

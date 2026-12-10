@@ -17,7 +17,7 @@ import UnsupportedVersion from '@/components/shell/UnsupportedVersion.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { useConnection } from '@/composables/useConnection'
 import { useServerPolling } from '@/composables/useServerPolling'
-import { RAIL_COLLAPSED_WIDTH, useUiStore } from '@/stores/ui'
+import { useUiStore } from '@/stores/ui'
 
 // The shell only: top bar, rail and the routed view. Views fill the bar and the rail through the
 // teleport targets below, so the shell knows nothing of torrents.
@@ -93,33 +93,28 @@ watch(isMobile, (mobile) => {
         v-else
         class="app-container"
         :class="{ resizing: ui.resizing }"
-        :style="{
-            '--app-sidebar-width': `${ui.drawnRailWidth}px`,
-            '--app-sidebar-collapsed-width': `${RAIL_COLLAPSED_WIDTH}px`
-        }"
+        :style="{ '--app-sidebar-width': `${ui.drawnRailWidth}px` }"
     >
-        <AppTopbar
-            :collapsed="ui.railCollapsed"
-            :mobile="isMobile"
-            :railless="railless"
-            @toggle-rail="onToggleRail"
-        >
-            <template #left><div id="topbar-left" class="teleport-target" /></template>
-            <template #center><div id="topbar-center" class="teleport-target" /></template>
-            <template #right><div id="topbar-right" class="teleport-target" /></template>
-        </AppTopbar>
-        <div class="body-row">
-            <AppRail v-show="!isMobile && !railless" :collapsed="ui.railCollapsed">
-                <Teleport :to="sheet" :disabled="!sheet">
-                    <div id="rail" class="rail-target" />
-                </Teleport>
-            </AppRail>
-            <div class="main-column">
-                <ConnectionBanner v-if="lost" :error="error" />
-                <main class="main-content" :class="{ 'main-content--railless': railless }">
-                    <RouterView />
-                </main>
-            </div>
+        <AppRail v-show="!isMobile && !railless" :collapsed="ui.railCollapsed">
+            <Teleport :to="sheet" :disabled="!sheet">
+                <div id="rail" class="rail-target" />
+            </Teleport>
+        </AppRail>
+        <div class="main-column">
+            <AppTopbar
+                :collapsed="ui.railCollapsed"
+                :mobile="isMobile"
+                :railless="railless"
+                @toggle-rail="onToggleRail"
+            >
+                <template #left><div id="topbar-left" class="teleport-target" /></template>
+                <template #center><div id="topbar-center" class="teleport-target" /></template>
+                <template #right><div id="topbar-right" class="teleport-target" /></template>
+            </AppTopbar>
+            <ConnectionBanner v-if="lost" :error="error" />
+            <main class="main-content" :class="{ 'main-content--railless': railless }">
+                <RouterView />
+            </main>
         </div>
         <Drawer
             v-if="isMobile"
@@ -140,11 +135,10 @@ watch(isMobile, (mobile) => {
 </template>
 
 <style scoped lang="scss">
-/* A full-viewport column: the top bar, then the rail beside the one scrolling content area. The
-   dynamic viewport height fits a phone's visible area; 100vh is the fallback. */
+/* A full-viewport row: the rail at full height, then the main column. The dynamic viewport height
+   fits a phone's visible area; 100vh is the fallback. */
 .app-container {
     display: flex;
-    flex-direction: column;
     width: 100%;
     height: 100vh;
     height: 100dvh;
@@ -157,20 +151,13 @@ watch(isMobile, (mobile) => {
     cursor: col-resize;
     user-select: none;
 
-    :deep(.sidebar),
-    :deep(.topbar-brand) {
+    :deep(.sidebar) {
         transition: none;
     }
 }
 
-.body-row {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-}
-
-/* The banner sits above the content only, so it never pushes the rail down. */
+/* The top bar, the banner and the one scrolling content area. The banner sits above the content
+   only, so it never pushes the rail down. */
 .main-column {
     display: flex;
     flex: 1;
@@ -221,11 +208,12 @@ watch(isMobile, (mobile) => {
     --p-button-text-secondary-hover-background: var(--app-hover-strong);
     --p-button-text-secondary-active-background: var(--app-hover-strong);
     /* The sort Select's field wears the chrome too; its option list, portaled to <body>, keeps the
-       canvas look like the app's other overlays. */
+       canvas look like the app's other overlays. Its edge is a control's, 3:1 or more on the
+       frame. */
     --p-select-background: var(--app-surface);
-    --p-select-border-color: var(--app-border);
-    --p-select-hover-border-color: var(--app-accent);
-    --p-select-focus-border-color: var(--app-accent);
+    --p-select-border-color: var(--app-border-strong);
+    --p-select-hover-border-color: var(--app-primary);
+    --p-select-focus-border-color: var(--app-primary);
     --p-select-color: var(--app-text-primary);
     --p-select-dropdown-color: var(--app-text-secondary);
     --p-select-placeholder-color: var(--app-text-secondary);

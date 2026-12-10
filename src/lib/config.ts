@@ -12,6 +12,8 @@ export interface UiPrefs {
     wrapHeader: boolean
     commonPaths: string[]
     columns: ColumnPref[]
+    // Name takes the spare width; when false (after a Name drag) the last enabled column does.
+    nameFills: boolean
     sortColumn: ColumnId
     sortDirection: 'asc' | 'desc'
     showDiskUsage: boolean
@@ -60,6 +62,7 @@ export const BUILTIN_DEFAULTS: UiPrefs = {
     wrapHeader: false,
     commonPaths: [],
     columns: completeColumns(DEFAULT_ON.map(([id, width]) => ({ id, width, enabled: true }))),
+    nameFills: true,
     sortColumn: 'progress',
     sortDirection: 'desc',
     showDiskUsage: true,
@@ -98,6 +101,7 @@ const VALIDATORS: { [K in keyof UiPrefs]: (v: unknown) => UiPrefs[K] | undefined
     wrapHeader: (v) => (isBool(v) ? v : undefined),
     showDiskUsage: (v) => (isBool(v) ? v : undefined),
     peerCountryLookup: (v) => (isBool(v) ? v : undefined),
+    nameFills: (v) => (isBool(v) ? v : undefined),
     // A tiny interval would flood the daemon; a huge one looks like a frozen list.
     pollIntervalMs: (v) =>
         isPositive(v) ? clamp(v, POLL_INTERVAL_MIN, POLL_INTERVAL_MAX) : undefined,

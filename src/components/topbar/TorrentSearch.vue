@@ -134,7 +134,8 @@ onBeforeUnmount(cancel)
     width: 100%;
     height: 2rem;
     padding: 0 2.25rem;
-    border: 1px solid var(--app-border);
+    // A control's edge, not a divider: 3:1 or more on the frame.
+    border: 1px solid var(--app-border-strong);
     border-radius: var(--app-radius);
     background: var(--app-surface);
     color: var(--app-text-primary);
@@ -155,7 +156,7 @@ onBeforeUnmount(cancel)
     }
 
     &:focus {
-        border-color: var(--app-accent);
+        border-color: var(--app-primary);
         box-shadow: 0 0 0 3px var(--app-focus-ring);
     }
 }
@@ -178,7 +179,7 @@ onBeforeUnmount(cancel)
     cursor: pointer;
 
     &:hover {
-        color: var(--app-accent);
+        color: var(--app-primary);
     }
 
     &:focus-visible {

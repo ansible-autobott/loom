@@ -88,6 +88,11 @@ const hidden = computed(() => props.items.length - shown.value.length)
 .filter-row {
     &.active {
         @include rail.row-active;
+
+        // Its count in the row's own tone, on the count's track (5.08:1 in the frame).
+        .filter-count {
+            color: var(--app-primary-text);
+        }
     }
 
     &.empty:not(.active) {

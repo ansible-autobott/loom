@@ -103,3 +103,41 @@ export function packageNotice(name) {
     const licenseText = file ? readFileSync(join(dir, file), 'utf8') : undefined
     return { name: pkg.name, version: pkg.version, license: pkg.license, licenseText }
 }
+
+/**
+ * The notices of packages the build ships inside another package's dist, so neither rollup-plugin-license nor
+ * packageNotice can find them: SortableJS, which vue-draggable-plus bundles into its own dist with no LICENSE file of
+ * its own. Its version follows the "Sortable x.y.z" banner of node_modules/vue-draggable-plus/dist/vue-draggable-plus.js
+ * (licenses.spec.ts checks it), so a vue-draggable-plus upgrade that bundles another SortableJS fails the tests.
+ *
+ * @type {{ name: string, version: string, license: string, licenseText: string }[]}
+ */
+export const inlinedNotices = [
+    {
+        name: 'sortablejs',
+        version: '1.15.2',
+        license: 'MIT',
+        licenseText: `MIT License
+
+Copyright (c) 2019 All contributors to Sortable
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`
+    }
+]

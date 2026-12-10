@@ -51,24 +51,27 @@ describe('UiSettings', () => {
             .findAll('section.settings-section')
             .find((s) => s.find('.settings-section-title').text() === 'Columns')!
         const table = section.get('table')
-        expect(table.findAll('th').map((th) => th.text())).toEqual([
-            'Show',
-            'Column',
-            'Width',
-            'Order'
-        ])
+        expect(section.get('.settings-section-desc').text()).toBe(
+            'Which columns the table shows, and their order.'
+        )
+        expect(table.findAll('th').map((th) => th.text())).toEqual(['Order', 'Show', 'Column'])
         expect(table.get('th .sr-only').text()).toBe('Order')
         expect(table.find('#col-enabled-ratio').exists()).toBe(true)
     })
 
-    // Drawn as every other settings field: PrimeVue's checkbox, and a native number input in
-    // PrimeVue's text-field look.
-    it("draws the column fields in PrimeVue's look", () => {
+    // Widths are set by dragging column edges in the table, not here.
+    it('sets no column width in the editor', () => {
+        const { w } = mountUi()
+        const table = w.get('table[aria-label="Columns"]')
+        expect(table.findAll('input[type="number"]')).toHaveLength(0)
+        expect(table.text()).not.toContain('px')
+        expect(w.text()).not.toContain('narrowest width')
+    })
+
+    // Drawn as every other settings field: PrimeVue's checkbox.
+    it("draws the column checkbox in PrimeVue's look", () => {
         const { w } = mountUi()
         expect(w.get('#col-enabled-ratio').element.closest('.p-checkbox')).not.toBeNull()
-        expect(w.get('#col-width-eta').classes()).toEqual(
-            expect.arrayContaining(['p-inputtext', 'p-component'])
-        )
     })
 
     it('stacks the common paths row', () => {
@@ -84,14 +87,17 @@ describe('UiSettings', () => {
         expect(w.get('.settings-card.danger').find('[data-test="reset-prefs"]').exists()).toBe(true)
     })
 
-    // Its section says what its row says: theme and mode stay.
-    it('says the Reset section leaves theme and mode', () => {
+    // Its section says what its row says: the mode stays.
+    it('says the Reset section leaves the mode', () => {
         const { w } = mountUi()
         const section = w
             .findAll('section.settings-section')
             .find((s) => s.find('.settings-section-title').text() === 'Reset')!
         expect(section.get('.settings-section-desc').text()).toBe(
-            'Return the preferences on this page to their defaults, except theme and mode.'
+            'Return the preferences on this page to their defaults, except the mode.'
+        )
+        expect(section.get('.settings-row-desc').text()).toBe(
+            'Restores every preference on this page to its default. The mode is not reset.'
         )
     })
 
@@ -116,34 +122,21 @@ describe('UiSettings', () => {
         expect(box.element.disabled).toBe(true)
     })
 
-    it('moves a column up and down', async () => {
+    // A Name drag in the table turns the fill off (the last column takes the spare width); this
+    // switch turns it back on.
+    it('lets Name fill the spare space from a switch in its row', async () => {
         const { w, prefs } = mountUi()
-        const ids = () => prefs.prefs.columns.map((c) => c.id)
-        const [first, second] = ids()
-        await w.get(`[data-test="col-down-${first}"]`).trigger('click')
-        expect(ids().slice(0, 2)).toEqual([second, first])
-        await w.get(`[data-test="col-up-${first}"]`).trigger('click')
-        expect(ids().slice(0, 2)).toEqual([first, second])
-    })
+        const box = () => w.get<HTMLInputElement>('#col-name-fills')
+        expect(box().element.closest('tr')!.querySelector('#col-enabled-name')).not.toBeNull()
+        expect(w.get('label[for="col-name-fills"]').text()).toBe('Name fills spare space')
+        expect(box().element.checked).toBe(true)
 
-    // The table stretches Name over the spare width: its stored width is only its narrowest.
-    it("says what the Name column's width means", () => {
-        const { w } = mountUi()
-        const hintId = w.get('#col-width-name').attributes('aria-describedby')
-        expect(hintId).toBeTruthy()
-        expect(w.get(`#${hintId}`).text()).toBe(
-            'Name fills spare space; this is its narrowest width.'
-        )
-        const described = w
-            .findAll('.columns-width')
-            .filter((i) => i.attributes('aria-describedby'))
-        expect(described.map((i) => i.attributes('id'))).toEqual(['col-width-name'])
-    })
+        prefs.set('nameFills', false)
+        await w.vm.$nextTick()
+        expect(box().element.checked).toBe(false)
 
-    it('sets a column width within its limits', async () => {
-        const { w, prefs } = mountUi()
-        await w.get('#col-width-eta').setValue('5000')
-        expect(prefs.prefs.columns.find((c) => c.id === 'eta')!.width).toBe(1000)
+        await box().setValue(true)
+        expect(prefs.prefs.nameFills).toBe(true)
     })
 
     it('shows the geojs note next to peer country lookup', () => {
@@ -151,28 +144,39 @@ describe('UiSettings', () => {
         expect(w.text()).toContain('Sends peer IP addresses to get.geojs.io.')
     })
 
-    it('picks a theme and a mode', async () => {
+    // One palette is left, so Appearance holds the mode alone.
+    it('shows the mode as the only Appearance row', () => {
+        const { w } = mountUi()
+        const section = w
+            .findAll('section.settings-section')
+            .find((s) => s.find('.settings-section-title').text() === 'Appearance')!
+        expect(section.get('.settings-section-desc').text()).toBe('Brightness.')
+        expect(section.findAll('.settings-row-name').map((n) => n.text())).toEqual(['Mode'])
+        expect(w.find('[role="radiogroup"][aria-label="Theme"]').exists()).toBe(false)
+    })
+
+    it('picks a mode', async () => {
         const { w } = mountUi()
         const ui = useUiStore()
-        await w.get('[data-test="theme-moss"]').trigger('click')
         await w.get('[data-test="mode-dark"]').trigger('click')
-        expect(ui.theme).toBe('moss')
         expect(ui.mode).toBe('dark')
     })
 
-    it('resets to defaults after a second click, leaving theme and mode', async () => {
+    it('resets to defaults after a second click, leaving the mode', async () => {
         vi.useFakeTimers()
         const { w, prefs } = mountUi()
         const ui = useUiStore()
-        ui.setTheme('moss')
+        ui.setMode('dark')
         prefs.set('notation24h', false)
+        prefs.set('nameFills', false)
         const btn = () => w.get('[data-test="reset-prefs"]')
         await btn().trigger('click')
         expect(btn().text()).toBe('Click again to reset')
         expect(prefs.prefs.notation24h).toBe(false)
         await btn().trigger('click')
         expect(prefs.prefs.notation24h).toBe(true)
-        expect(ui.theme).toBe('moss')
+        expect(prefs.prefs.nameFills).toBe(true)
+        expect(ui.mode).toBe('dark')
     })
 
     it('drops the reset confirmation after 3 s', async () => {

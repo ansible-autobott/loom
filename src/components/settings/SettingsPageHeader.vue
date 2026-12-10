@@ -50,7 +50,7 @@ defineProps<{
     align-items: center;
     justify-content: center;
     border-radius: var(--app-radius);
-    background: var(--app-accent);
+    background: var(--app-primary);
     color: var(--app-background);
     font-weight: 700;
     font-size: 1.1rem;
@@ -65,8 +65,8 @@ defineProps<{
     align-items: center;
     justify-content: center;
     border-radius: var(--app-radius);
-    background: var(--app-accent-soft);
-    color: var(--app-accent);
+    background: var(--app-primary-soft);
+    color: var(--app-primary);
     font-size: 1.1rem;
 }
 

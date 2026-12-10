@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { useNavAwaitingSave } from '@/composables/useNavAwaitingSave'
 import { SETTINGS_GROUPS, type SettingsSection } from '@/lib/settings'
-import { useUiStore } from '@/stores/ui'
 
-// The settings sidebar, adapted from codex's: a way back to the torrents, then every section in
-// its group (lib/settings.ts). It works out its state from the route alone and takes no props from
-// the pages, so it mounts the same beside them (`aside`) and in the phone's drawer (`drawer`).
+// The settings sidebar, adapted from codex's: every section in its group (lib/settings.ts). The way
+// back to the torrents is the top bar's (TorrentsLink, LOOM-141). It works out its state from the
+// route alone and takes no props from the pages, so it mounts the same beside them (`aside`) and in
+// the phone's drawer (`drawer`).
 const props = withDefaults(defineProps<{ variant?: 'aside' | 'drawer' }>(), {
     variant: 'aside'
 })
@@ -18,11 +19,7 @@ const current = (open: boolean) => (open ? 'page' : undefined)
 
 // A click on a row waits while a Save runs (useSessionForm): that row shows a spinner in place of
 // its icon until the Save settles (LOOM-81).
-const ui = useUiStore()
-const waiting = (path: string) => ui.navAwaitingSave === path
-const busy = (path: string) => (waiting(path) ? 'true' : undefined)
-const icon = (path: string, fallback: string) =>
-    waiting(path) ? 'pi pi-spinner pi-spin' : fallback
+const { busy, icon } = useNavAwaitingSave()
 
 // The groups' names, by id: unique, in case the sidebar is mounted twice.
 const uid = useId()
@@ -35,12 +32,6 @@ const groupId = (group: string) => `${uid}-${group}`
         :class="`settings-sidebar-${props.variant}`"
         aria-label="Settings"
     >
-        <RouterLink to="/" class="nav-item nav-back" :aria-busy="busy('/')" data-test="nav-back">
-            <i :class="icon('/', 'pi pi-arrow-left')" aria-hidden="true" /><span class="nav-label"
-                >Back to torrents</span
-            >
-        </RouterLink>
-
         <div
             v-for="g in SETTINGS_GROUPS"
             :key="g.id"
@@ -72,9 +63,9 @@ const groupId = (group: string) => `${uid}-${group}`
 @use '@/assets/rail';
 
 /* A plain vertical list, its entries drawn as the rail's rows (assets/_rail.scss): square, one
-   against the next, the entry of the page open lit as a selected tag is. Its small text (the group
-   labels, the way back, the icons) uses --app-text-secondary, which keeps its contrast on the page
-   and in the phone's drawer alike. */
+   against the next, the entry of the page open lit as a selected tag is, with a coral bar. Its
+   small text (the group labels, the icons) uses --app-text-secondary, which keeps its
+   contrast on the page and in the phone's drawer alike. */
 .settings-sidebar {
     display: flex;
     flex-direction: column;
@@ -101,6 +92,12 @@ const groupId = (group: string) => `${uid}-${group}`
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--app-text-secondary);
+}
+
+/* The first group label opens the list, beside the page and in the drawer alike, so it sits flush
+   at the top: the gap only parts a group from the one before. */
+.nav-block:first-child .nav-group {
+    margin-top: 0;
 }
 
 .nav-item {
@@ -131,12 +128,14 @@ const groupId = (group: string) => `${uid}-${group}`
         @include rail.row-focus;
     }
 
+    /* The open page's entry: the rail's current row, its coral bar and icon marking where the user
+       is, its label in the row's primary text tone (6.36:1 on the tint, the plain primary 4.47:1). */
     &.active {
-        @include rail.row-active;
+        @include rail.row-current;
         font-weight: 600;
 
         i {
-            color: var(--app-accent);
+            color: var(--app-accent-text);
         }
     }
 }

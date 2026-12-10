@@ -61,6 +61,21 @@ describe('usePrefsStore', () => {
         expect(rest.filter((c) => c.enabled).map((c) => c.id)).toEqual(['name'])
     })
 
+    it('keeps nameFills false and the Name width over a reload', () => {
+        const s = usePrefsStore()
+        s.init({})
+        s.set('nameFills', false)
+        s.set(
+            'columns',
+            s.prefs.columns.map((c) => (c.id === 'name' ? { ...c, width: 800 } : c))
+        )
+        setActivePinia(createPinia())
+        const reloaded = usePrefsStore()
+        reloaded.init({})
+        expect(reloaded.prefs.nameFills).toBe(false)
+        expect(reloaded.prefs.columns.find((c) => c.id === 'name')!.width).toBe(800)
+    })
+
     it('reset removes local overrides', () => {
         const s = usePrefsStore()
         s.init({ wrapHeader: true })

@@ -2,26 +2,45 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
-import DataTable from 'primevue/datatable'
-import Column from 'primevue/column'
+import { nextTick, ref } from 'vue'
+import type { DraggableEvent, UseDraggableOptions } from 'vue-draggable-plus'
+import { ROW_HEIGHT, ROW_HEIGHT_STACKED } from '@/lib/columnLayout'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from '@/lib/config'
+import type { ColumnPref } from '@/lib/config'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import { useListViewStore } from '@/stores/listView'
 import TorrentTable from '../TorrentTable.vue'
 import TorrentStackedCell from '../TorrentStackedCell.vue'
+import ProgressBar from '../ProgressBar.vue'
+import { parseColor, tokenColor } from '@/__tests__/colors'
+import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
+import { sizeTheScroller, stubPointerCapture } from '@/__tests__/virtualGrid'
 
-const viewport = vi.hoisted(() => ({ mobile: false }))
+// The torrent table through its public face: the torrents in, `open` and `context` out, the prefs
+// and the selection in their stores. How the grid draws, selects and scrolls is TorrentGrid.spec's,
+// its header TorrentTableHeader.spec's, its rows TorrentRow.spec's; here is one case of each
+// feature, end to end.
 
-vi.mock('@/composables/useBreakpoints', async () => {
-    const { ref } = await import('vue')
+const viewport = vi.hoisted(() => ({ mobile: undefined as unknown as { value: boolean } }))
+
+vi.mock('@/composables/useBreakpoints', () => ({
+    useBreakpoints: () => ({ isMobile: viewport.mobile })
+}))
+
+// SortableJS runs as it is; what the header hands it is kept, so a test can play a drop SortableJS
+// cannot perform in jsdom.
+const sortable = vi.hoisted(() => ({
+    options: undefined as UseDraggableOptions<unknown> | undefined
+}))
+vi.mock('vue-draggable-plus', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('vue-draggable-plus')>()
     return {
-        useBreakpoints: () => ({
-            isMobile: ref(viewport.mobile),
-            isTablet: ref(false),
-            isDesktop: ref(!viewport.mobile)
-        })
+        ...actual,
+        useDraggable: (...args: Parameters<typeof actual.useDraggable>) => {
+            sortable.options = args[1] as UseDraggableOptions<unknown>
+            return actual.useDraggable(...args)
+        }
     }
 })
 
@@ -41,600 +60,359 @@ const TORRENTS: Torrent[] = [
 
 const fresh = () => TORRENTS.map((t) => ({ ...t }))
 
-// Attached, so the stylesheet below reaches it: the virtual scroller reads the content's padding.
-// Each test unmounts its own and leaves an empty body. The rows settle a tick after mounting.
-const mounted: VueWrapper[] = []
-let layoutStyle: HTMLStyleElement
+const many = (count: number): Torrent[] =>
+    Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
 
+// The scroller's height in px: 20 desktop rows, 10 stacked ones.
+const VIEW_HEIGHT = 640
+
+let wrapper: VueWrapper | undefined
+let scrollHeight = 0
+let unsizeTheScroller: () => void
+
+// Attached, so focus and the real styles reach it. The rows settle a tick after mounting.
 async function mountTable(torrents: Torrent[] = fresh(), listeners: Record<string, unknown> = {}) {
-    const wrapper = mount(TorrentTable, {
+    scrollHeight = torrents.length * (viewport.mobile.value ? ROW_HEIGHT_STACKED : ROW_HEIGHT)
+    wrapper = mount(TorrentTable, {
         props: { torrents, ...listeners },
         attachTo: document.body,
         global: { plugins: [PrimeVue] }
     })
-    mounted.push(wrapper)
     await flushPromises()
     return wrapper
 }
 
-type Wrapper = VueWrapper<InstanceType<typeof TorrentTable>>
-
-// Which DataTable instance the table shows, to tell a new table from the old one. By id: `expect(a).not.toBe(b)`
-// deep-compares two different values for its failure message, and deep-comparing two component instances lists their
-// keys, which makes Vue warn in development mode.
-const tableId = (wrapper: Wrapper) => wrapper.findComponent(DataTable).vm.$.uid
-
-const headerTitles = (wrapper: Wrapper) =>
-    wrapper.findAll('thead th .p-datatable-column-title').map((th) => th.text())
-
-const rowNames = (wrapper: Wrapper) =>
-    wrapper.findAll('tbody tr[data-p-index]').map((tr) => tr.find('td').text())
-
-const rowOf = (wrapper: Wrapper, name: string) => {
-    const row = wrapper.findAll('tbody tr[data-p-index]').find((tr) => tr.text().includes(name))
+const scroller = () => wrapper!.get<HTMLElement>('.tt-scroller')
+const headerTitles = () => wrapper!.findAll('thead th .tt-title').map((th) => th.text())
+const header = (id: ColumnId) => wrapper!.get<HTMLElement>(`thead th[data-column="${id}"]`)
+const rows = () => wrapper!.findAll('tbody tr.tt-row')
+const rowNames = () => rows().map((tr) => tr.find('td').text())
+const rowOf = (name: string) => {
+    const row = rows().find((tr) => tr.text().includes(name))
     if (!row) throw new Error(`no row for ${name}`)
     return row
 }
+// A click lands on a row's cell, or on what the cell holds.
+const cellOf = (name: string) => rowOf(name).get('td')
+const selected = () => [...useListViewStore().selection].sort((a, b) => a - b)
 
 const enabledIds = (columns: ColumnPref[]) => columns.filter((c) => c.enabled).map((c) => c.id)
-
 const labelOf = (id: ColumnId) => COLUMNS.find((c) => c.id === id)!.label
+
+// A key pressed on the grid, which holds the keyboard's focus.
+async function hit(key: string, init: KeyboardEventInit = {}) {
+    scroller().element.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    )
+    await nextTick()
+}
 
 describe('TorrentTable', () => {
     beforeEach(() => {
         localStorage.clear()
-        viewport.mobile = false
         setActivePinia(createPinia())
-        // jsdom lays nothing out; the virtual scroller draws rows only into a visible, sized box
-        // whose padding it can read.
-        layoutStyle = document.createElement('style')
-        layoutStyle.textContent = '* { padding: 0px }'
-        document.head.appendChild(layoutStyle)
-        vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body)
-        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
-        vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000)
+        viewport.mobile = ref(false)
+        unsizeTheScroller = sizeTheScroller({
+            width: 1000,
+            height: VIEW_HEIGHT,
+            scrollHeight: () => scrollHeight
+        })
     })
     afterEach(() => {
         vi.useRealTimers()
+        wrapper?.unmount()
+        wrapper = undefined
         vi.restoreAllMocks()
-        mounted.splice(0).forEach((w) => w.unmount())
+        unsizeTheScroller()
         document.body.innerHTML = ''
-        layoutStyle.remove()
     })
 
-    it('renders enabled columns in prefs order', async () => {
-        const prefs = usePrefsStore()
-        prefs.set('columns', [
+    it('heads its grid with the enabled columns, in prefs order', async () => {
+        await mountTable()
+        expect(headerTitles()).toEqual(enabledIds(usePrefsStore().prefs.columns).map(labelOf))
+
+        usePrefsStore().set('columns', [
             { id: 'name', width: 300, enabled: true },
             { id: 'hash', width: 100, enabled: false },
             { id: 'ratio', width: 80, enabled: true },
             { id: 'status', width: 120, enabled: true }
         ] as ColumnPref[])
-        const wrapper = await mountTable()
-        expect(headerTitles(wrapper)).toEqual(['Name', 'Ratio', 'Status'])
+        await nextTick()
+        expect(headerTitles()).toEqual(['Name', 'Ratio', 'Status'])
+        expect(rowOf('alpha').findAll('td')).toHaveLength(3)
     })
 
-    it('renders the default columns from the built-in prefs', async () => {
-        const wrapper = await mountTable()
-        expect(headerTitles(wrapper)).toEqual(
-            enabledIds(usePrefsStore().prefs.columns).map(labelOf)
-        )
+    it('orders the rows by the sort prefs', async () => {
+        await mountTable()
+        // Default: Progress, descending.
+        expect(rowNames()).toEqual(['bravo', 'alpha', 'charlie'])
+
+        const prefs = usePrefsStore()
+        prefs.set('sortColumn', 'name')
+        prefs.set('sortDirection', 'asc')
+        await nextTick()
+        expect(rowNames()).toEqual(['alpha', 'bravo', 'charlie'])
+
+        prefs.set('sortDirection', 'desc')
+        await nextTick()
+        expect(rowNames()).toEqual(['charlie', 'bravo', 'alpha'])
+
+        // An unknown ETA (-1) sorts last, as sortTorrents says, not first as a plain number would.
+        prefs.set('sortColumn', 'eta')
+        prefs.set('sortDirection', 'asc')
+        await nextTick()
+        expect(rowNames()).toEqual(['bravo', 'alpha', 'charlie'])
     })
 
-    it('writes the new order to prefs after a reorder', async () => {
+    it('sorts by a clicked header, and flips the direction on a second click', async () => {
+        await mountTable()
+        const prefs = usePrefsStore()
+
+        await header('name').trigger('click')
+        expect([prefs.prefs.sortColumn, prefs.prefs.sortDirection]).toEqual(['name', 'asc'])
+        expect(rowNames()).toEqual(['alpha', 'bravo', 'charlie'])
+        expect(header('name').attributes('aria-sort')).toBe('ascending')
+
+        await header('name').trigger('click')
+        expect(prefs.prefs.sortDirection).toBe('desc')
+        expect(rowNames()).toEqual(['charlie', 'bravo', 'alpha'])
+        expect(header('name').attributes('aria-sort')).toBe('descending')
+    })
+
+    it('wraps the header text when the prefs say so', async () => {
+        await mountTable()
+        expect(wrapper!.get('thead').classes()).not.toContain('wrap-header')
+        usePrefsStore().set('wrapHeader', true)
+        await nextTick()
+        expect(wrapper!.get('thead').classes()).toContain('wrap-header')
+    })
+
+    // The rules of what a drag stores are lib/columnLayout's resizedWidth.
+    it('stores a dragged column width, keeping the scroll position and the focused header', async () => {
+        const restoreCapture = stubPointerCapture()
+        try {
+            usePrefsStore().set('columns', [
+                { id: 'name', width: 300, enabled: true },
+                { id: 'eta', width: 100, enabled: true },
+                { id: 'ratio', width: 80, enabled: true }
+            ] as ColumnPref[])
+            await mountTable(many(60))
+            const el = scroller().element
+            el.scrollTop = 320
+            el.scrollLeft = 150
+            el.dispatchEvent(new Event('scroll'))
+            await nextTick()
+            header('eta').element.focus()
+            Object.defineProperty(header('eta').element, 'offsetWidth', { value: 100 })
+            const handle = header('eta').get('.tt-resizer').element
+            const send = (type: string, clientX: number) =>
+                handle.dispatchEvent(
+                    new PointerEvent(type, { pointerId: 1, button: 0, clientX, bubbles: true })
+                )
+            send('pointerdown', 500)
+            send('pointermove', 560)
+            send('pointerup', 560)
+            await flushPromises()
+
+            expect(usePrefsStore().prefs.columns.find((c) => c.id === 'eta')!.width).toBe(160)
+            expect(scroller().element).toBe(el)
+            expect([el.scrollTop, el.scrollLeft]).toEqual([320, 150])
+            expect(document.activeElement).toBe(header('eta').element)
+        } finally {
+            restoreCapture()
+        }
+    })
+
+    // What SortableJS does to the DOM on a drop, then its report of it. The rules of what is stored
+    // are lib/columnLayout's reorderColumns.
+    it('stores a new column order after a header drop, a hidden column keeping its slot', async () => {
         const prefs = usePrefsStore()
         prefs.set('columns', [
             { id: 'name', width: 300, enabled: true },
             { id: 'hash', width: 100, enabled: false },
             { id: 'progress', width: 200, enabled: true },
-            { id: 'eta', width: 80, enabled: true },
-            { id: 'ratio', width: 80, enabled: true }
+            { id: 'eta', width: 80, enabled: true }
         ] as ColumnPref[])
-        const wrapper = await mountTable()
+        await mountTable()
 
         // Name dropped after ETA.
-        wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
-            originalEvent: new Event('drop'),
-            dragIndex: 0,
-            dropIndex: 2
-        })
-        await wrapper.vm.$nextTick()
+        const row = wrapper!.get<HTMLElement>('thead tr').element
+        const item = header('name').element
+        const event = (e: Partial<Omit<DraggableEvent, 'item'>>) =>
+            ({ item, ...e }) as DraggableEvent
+        sortable.options!.onChoose!(event({ from: row, oldIndex: 0 }))
+        row.appendChild(item)
+        sortable.options!.onUpdate!(event({ from: row, to: row, oldIndex: 0, newIndex: 2 }))
+        await flushPromises()
 
-        expect(enabledIds(prefs.prefs.columns)).toEqual(['progress', 'eta', 'name', 'ratio'])
-        // A hidden column keeps its slot.
-        expect(prefs.prefs.columns[1].id).toBe('hash')
-        expect(headerTitles(wrapper)).toEqual(['Progress', 'ETA', 'Name', 'Ratio'])
+        expect(prefs.prefs.columns.map((c) => c.id)).toEqual(['progress', 'hash', 'eta', 'name'])
+        expect(headerTitles()).toEqual(['Progress', 'ETA', 'Name'])
+        expect(rowOf('alpha').findAll('td')[2].text()).toBe('alpha')
+        expect(document.activeElement).toBe(header('name').element)
     })
 
-    describe('after a resize', () => {
-        const STORED: ColumnPref[] = [
-            { id: 'name', width: 300, enabled: true },
-            { id: 'hash', width: 100, enabled: false },
-            { id: 'eta', width: 100, enabled: true },
-            { id: 'ratio', width: 80, enabled: true }
-        ]
-        const widths = () =>
-            usePrefsStore()
-                .prefs.columns.slice(0, 4)
-                .map((c) => [c.id, c.width])
-
-        // The DataTable has drawn the dragged column at its new width when it reports the resize.
-        // The other headers report 1000 px (beforeEach), as a stretched column would. One table
-        // per test: each resize looks the table up again, so a second one goes through the table
-        // the first one rebuilt.
-        let table: Wrapper | undefined
-        async function resize(id: ColumnId, delta: number, drawn: number) {
-            table ??= await mountTable()
-            const th = table.get(`thead th[data-column="${id}"]`).element
-            Object.defineProperty(th, 'offsetWidth', { value: drawn })
-            table.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
-            await flushPromises()
-        }
-
-        beforeEach(() => {
-            table = undefined
-            usePrefsStore().set('columns', STORED)
-        })
-
-        it('stores a widened column at its stored width plus the drag', async () => {
-            await resize('eta', 80, 180)
-            expect(widths()).toEqual([
-                ['name', 300],
-                ['hash', 100],
-                ['eta', 180],
-                ['ratio', 80]
-            ])
-        })
-
-        // A drag of a fraction of a pixel: the drawn width is rounded.
-        it('stores a column widened by a fraction of a pixel', async () => {
-            await resize('eta', 30.5, 131)
-            expect(widths()[2]).toEqual(['eta', 131])
-        })
-
-        it('stores a widened Name drawn at its stored width at that width plus the drag', async () => {
-            await resize('name', 20, 320)
-            expect(widths()[0]).toEqual(['name', 320])
-        })
-
-        // LOOM-77: Name is drawn with the spare width in it. Storing what is drawn would lock that
-        // spare into its narrowest width, and the stored width plus the drag would draw it no
-        // wider, so the drag would seem to do nothing while it raised the narrowest width.
-        it('ignores a widening drag of a stretched Name', async () => {
-            await resize('name', 20, 920)
-            expect(widths()[0]).toEqual(['name', 300])
-        })
-
-        it('stores a narrowed column as drawn', async () => {
-            await resize('eta', -30, 70)
-            expect(widths()[2]).toEqual(['eta', 70])
-        })
-
-        // Narrowed, a stretched Name may still be drawn wider than its narrowest width.
-        it('keeps the stored width of a narrowed Name still drawn wider', async () => {
-            await resize('name', -100, 800)
-            expect(widths()[0]).toEqual(['name', 300])
-        })
-
-        it('keeps a stored width within its limits', async () => {
-            await resize('eta', -70, 30)
-            expect(widths()[2]).toEqual(['eta', COLUMN_WIDTH_MIN])
-            await resize('name', 900, 1200)
-            expect(widths()[0]).toEqual(['name', COLUMN_WIDTH_MAX])
-        })
-
-        // Before it reports a resize, PrimeVue fixes the table at the width it drew during the drag
-        // (and every column, in a style element of its own). Only a new table drops that, so one
-        // comes even when no stored width changes.
-        it.each([
-            ['a narrowed Name still drawn wider', 'name', -100, 800, 300],
-            ['a widened Name still stretched', 'name', 50, 550, 200],
-            ['a drag back to where it started', 'eta', 0, 100, 100],
-            ['a drag past the narrowest width', 'eta', -70, 30, COLUMN_WIDTH_MIN]
-        ] as const)('mounts a new table after %s', async (_, id, delta, drawn, stored) => {
-            const prefs = usePrefsStore()
-            prefs.set(
-                'columns',
-                STORED.map((c) => (c.id === id ? { ...c, width: stored } : c))
-            )
-            const wrapper = await mountTable()
-            const before = tableId(wrapper)
-            wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width = '1234px'
-            const th = wrapper.get(`thead th[data-column="${id}"]`).element
-            Object.defineProperty(th, 'offsetWidth', { value: drawn })
-
-            wrapper.findComponent(DataTable).vm.$emit('column-resize-end', { element: th, delta })
-            await flushPromises()
-
-            expect(prefs.prefs.columns.find((c) => c.id === id)?.width).toBe(stored)
-            expect(tableId(wrapper)).not.toBe(before)
-            expect(
-                wrapper.get<HTMLTableElement>('table.p-datatable-table').element.style.width
-            ).toBe('100%')
-        })
-
-        it('leaves the columns not dragged alone over repeated resizes', async () => {
-            await resize('eta', 50, 150)
-            await resize('ratio', -20, 60)
-            expect(widths()).toEqual([
-                ['name', 300],
-                ['hash', 100],
-                ['eta', 150],
-                ['ratio', 60]
-            ])
-        })
-    })
-
-    // PrimeVue 4.5.5 removes them as the event 'document', which leaves them on the document,
-    // and with them the table they belong to. A real drag: the resizer's mousedown adds them.
-    describe('the listeners a column resize adds', () => {
-        const listeners = (spy: { mock: { calls: unknown[][] } }) =>
-            spy.mock.calls
-                .filter(([type]) => type === 'mousemove' || type === 'mouseup')
-                .map(([type, listener]) => ({ type, listener }))
-
-        function unmount(wrapper: Wrapper) {
-            mounted.splice(mounted.indexOf(wrapper), 1)
-            wrapper.unmount()
-        }
-
-        it.each([
-            ['the drag ends', () => document.dispatchEvent(new MouseEvent('mouseup'))],
-            ['the table unmounts during the drag', unmount]
-        ])('are all removed when %s', async (_, end) => {
-            const wrapper = await mountTable()
-            const added = vi.spyOn(document, 'addEventListener')
-            const removed = vi.spyOn(document, 'removeEventListener')
-
-            await wrapper
-                .get('thead th[data-column="eta"] [data-pc-section="columnresizer"]')
-                .trigger('mousedown', { clientX: 300 })
-            end(wrapper)
-            await flushPromises()
-
-            expect(listeners(added).map((l) => l.type)).toEqual(['mousemove', 'mouseup'])
-            expect(listeners(removed)).toEqual(expect.arrayContaining(listeners(added)))
-        })
-    })
-
-    describe('a new table for new widths', () => {
-        const scroller = (wrapper: Wrapper) =>
-            wrapper.get<HTMLElement>('.p-virtualscroller').element
-        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-        const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
-
-        function resizeEta(wrapper: Wrapper) {
-            const th = wrapper.get('thead th[data-column="eta"]').element
-            Object.defineProperty(th, 'offsetWidth', { value: 150 })
-            wrapper
-                .findComponent(DataTable)
-                .vm.$emit('column-resize-end', { element: th, delta: 50 })
-        }
-
-        // A drag back to where it started stores no new width.
-        function resizeEtaInPlace(wrapper: Wrapper) {
-            const th = wrapper.get('thead th[data-column="eta"]').element
-            Object.defineProperty(th, 'offsetWidth', { value: 1000 })
-            wrapper
-                .findComponent(DataTable)
-                .vm.$emit('column-resize-end', { element: th, delta: 0 })
-        }
-
-        function moveName(wrapper: Wrapper) {
-            wrapper.findComponent(DataTable).vm.$emit('column-reorder', {
-                originalEvent: new Event('drop'),
-                dragIndex: 0,
-                dropIndex: 2
-            })
-        }
-
-        // The old one would keep the widths PrimeVue drew during the drag.
-        it('mounts a new table drawn at the stored widths after a resize', async () => {
-            const wrapper = await mountTable()
-            const before = tableId(wrapper)
-            resizeEta(wrapper)
-            await flushPromises()
-            expect(tableId(wrapper)).not.toBe(before)
-            expect(
-                wrapper.get<HTMLElement>('thead th[data-column="eta"]').element.style.width
-            ).toBe('150px')
-        })
-
-        it.each([
-            ['resize', resizeEta],
-            ['resize that stores no new width', resizeEtaInPlace],
-            ['reorder', moveName]
-        ])('keeps the scroll position over a %s', async (_, change) => {
-            const wrapper = await mountTable(many)
-            const old = scroller(wrapper)
-            old.scrollTop = 320
-            old.scrollLeft = 150
-
-            change(wrapper)
-            await flushPromises()
-            await nextFrame()
-
-            const now = scroller(wrapper)
-            expect(now).not.toBe(old)
-            expect([now.scrollTop, now.scrollLeft]).toEqual([320, 150])
-        })
-
-        // The drag's mousedown focuses the header cell, which goes with the old table.
-        it.each([
-            ['resize', resizeEta],
-            ['reorder', moveName]
-        ])('keeps focus on the same column header over a %s', async (_, change) => {
-            const wrapper = await mountTable()
-            const header = () => wrapper.get<HTMLElement>('thead th[data-column="eta"]').element
-            const old = header()
-            old.focus()
-            expect(document.activeElement).toBe(old)
-
-            change(wrapper)
-            await flushPromises()
-
-            expect(header()).not.toBe(old)
-            expect(document.activeElement).toBe(header())
-        })
-    })
-
-    // The stored widths are the narrowest each column is drawn; Name takes the spare width.
-    it('fills its box, scrolling sideways below the stored widths', async () => {
-        const wrapper = await mountTable()
-        const columns = usePrefsStore().prefs.columns.filter((c) => c.enabled)
-        const sum = columns.reduce((total, c) => total + c.width, 0)
-        const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
-        expect(table.style.tableLayout).toBe('fixed')
-        expect(table.style.width).toBe('100%')
-        expect(table.style.minWidth).toBe(`${sum}px`)
-
-        const header = (id: string) =>
-            wrapper.get<HTMLElement>(`thead th[data-column="${id}"]`).element
-        expect(header('name').style.width).toBe('')
-        for (const c of columns.filter((c) => c.id !== 'name')) {
-            expect(header(c.id).style.width).toBe(`${c.width}px`)
-        }
-    })
-
-    it('orders the rows by the sort prefs', async () => {
-        const wrapper = await mountTable()
-        // Default: Progress, descending.
-        expect(rowNames(wrapper)).toEqual(['bravo', 'alpha', 'charlie'])
-
-        const prefs = usePrefsStore()
-        prefs.set('sortColumn', 'name')
-        prefs.set('sortDirection', 'asc')
-        await wrapper.vm.$nextTick()
-        expect(rowNames(wrapper)).toEqual(['alpha', 'bravo', 'charlie'])
-
-        prefs.set('sortDirection', 'desc')
-        await wrapper.vm.$nextTick()
-        expect(rowNames(wrapper)).toEqual(['charlie', 'bravo', 'alpha'])
-
-        // An unknown ETA (-1) sorts last, as sortTorrents says, not first as a plain number would.
-        prefs.set('sortColumn', 'eta')
-        prefs.set('sortDirection', 'asc')
-        await wrapper.vm.$nextTick()
-        expect(rowNames(wrapper)).toEqual(['bravo', 'alpha', 'charlie'])
-    })
-
-    it('sorts by a clicked header, and flips the direction on a second click', async () => {
-        const wrapper = await mountTable()
-        const prefs = usePrefsStore()
-        const nameHeader = () => wrapper.find('thead th[data-column="name"]')
-
-        await nameHeader().find('.p-datatable-column-title').trigger('click')
-        expect(prefs.prefs.sortColumn).toBe('name')
-        expect(prefs.prefs.sortDirection).toBe('asc')
-        expect(rowNames(wrapper)).toEqual(['alpha', 'bravo', 'charlie'])
-        expect(nameHeader().attributes('aria-sort')).toBe('ascending')
-
-        await nameHeader().find('.p-datatable-column-title').trigger('click')
-        expect(prefs.prefs.sortDirection).toBe('desc')
-        expect(rowNames(wrapper)).toEqual(['charlie', 'bravo', 'alpha'])
-        expect(nameHeader().attributes('aria-sort')).toBe('descending')
-    })
-
-    it('shows the sort indicator on the prefs sort column', async () => {
-        const wrapper = await mountTable()
-        expect(wrapper.find('thead th[data-column="progress"]').attributes('aria-sort')).toBe(
-            'descending'
-        )
-        expect(wrapper.find('thead th[data-column="name"]').attributes('aria-sort')).toBe('none')
-    })
-
-    it('selects rows by id and keeps them selected across a poll', async () => {
-        const wrapper = await mountTable()
-        const listView = useListViewStore()
-
-        await rowOf(wrapper, 'alpha').trigger('click')
-        expect([...listView.selection]).toEqual([1])
-        await rowOf(wrapper, 'charlie').trigger('click', { ctrlKey: true })
-        expect([...listView.selection].sort()).toEqual([1, 3])
+    it('selects rows by id with modifier clicks, and keeps them selected across a poll', async () => {
+        await mountTable()
+        // The rows in the default order: bravo, alpha, charlie.
+        await cellOf('bravo').trigger('click')
+        await cellOf('charlie').trigger('click', { ctrlKey: true })
+        expect(selected()).toEqual([2, 3])
+        // From the last clicked row, charlie.
+        await cellOf('alpha').trigger('click', { shiftKey: true })
+        expect(selected()).toEqual([1, 3])
 
         // A poll hands over new objects for the same torrents.
-        await wrapper.setProps({ torrents: fresh() })
-        expect(rowOf(wrapper, 'alpha').attributes('data-p-selected')).toBe('true')
-        expect(rowOf(wrapper, 'charlie').attributes('data-p-selected')).toBe('true')
-        expect(rowOf(wrapper, 'bravo').attributes('data-p-selected')).toBe('false')
+        await wrapper!.setProps({ torrents: fresh() })
+        expect(rows().map((tr) => tr.attributes('aria-selected'))).toEqual([
+            'false',
+            'true',
+            'true'
+        ])
     })
 
     it('drops the selection of torrents that have left the list', async () => {
-        const wrapper = await mountTable()
-        const listView = useListViewStore()
-        listView.select([1, 2])
-        await wrapper.setProps({ torrents: fresh().filter((t) => t.id !== 2) })
-        expect([...listView.selection]).toEqual([1])
+        await mountTable()
+        useListViewStore().select([1, 2])
+        await wrapper!.setProps({ torrents: fresh().filter((t) => t.id !== 2) })
+        expect(selected()).toEqual([1])
     })
 
-    it('selects every row with Ctrl+A, drawn or not', async () => {
-        // More rows than the virtual scroller draws into its 600 px.
-        const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, name: `t${i + 1}` }))
-        const wrapper = await mountTable(many)
-        expect(wrapper.findAll('tbody tr[data-p-index]').length).toBeLessThan(60)
-
-        const listView = useListViewStore()
-        await wrapper
-            .find('tbody tr[data-p-index]')
-            .trigger('keydown', { code: 'KeyA', key: 'a', ctrlKey: true })
-        expect(listView.selection.size).toBe(60)
+    it('draws a long list as a window of rows, and selects every row with Ctrl+A', async () => {
+        await mountTable(many(60))
+        expect(rows().length).toBeLessThan(60)
+        await hit('a', { code: 'KeyA', ctrlKey: true })
+        expect(useListViewStore().selection.size).toBe(60)
     })
 
-    it('emits open on double click', async () => {
-        const wrapper = await mountTable()
-        await rowOf(wrapper, 'bravo').trigger('dblclick')
-        expect(wrapper.emitted('open')).toEqual([[2, 'pointer']])
+    it('selects the next row alone with the arrow keys, and opens it on Enter', async () => {
+        await mountTable()
+        await cellOf('bravo').trigger('click')
+        await hit('ArrowDown')
+        expect(selected()).toEqual([1])
+        expect(scroller().attributes('aria-activedescendant')).toBe('torrent-row-1')
+        expect(wrapper!.emitted('open')).toBeUndefined()
+
+        await hit('Enter')
+        expect(wrapper!.emitted('open')).toEqual([[1, 'keyboard']])
     })
 
-    it('emits open on Enter in a focused row', async () => {
-        const wrapper = await mountTable()
-        await rowOf(wrapper, 'charlie').trigger('keydown', { code: 'Enter', key: 'Enter' })
-        expect(wrapper.emitted('open')).toEqual([[3, 'keyboard']])
+    it('opens a double-clicked row, and not a clicked one', async () => {
+        await mountTable()
+        await cellOf('charlie').trigger('click')
+        expect(wrapper!.emitted('open')).toBeUndefined()
+        await cellOf('bravo').trigger('dblclick')
+        expect(wrapper!.emitted('open')).toEqual([[2, 'pointer']])
     })
 
-    it('does not open on a plain click', async () => {
-        const wrapper = await mountTable()
-        await rowOf(wrapper, 'charlie').trigger('click')
-        expect(wrapper.emitted('open')).toBeUndefined()
-    })
-
-    it('selects the row on right click before emitting context', async () => {
+    it('selects a right-clicked row before asking for its menu', async () => {
         const listView = useListViewStore()
         listView.select([2])
         let selectionAtEmit: number[] = []
-        const wrapper = await mountTable(fresh(), {
+        await mountTable(fresh(), {
             onContext: () => (selectionAtEmit = [...listView.selection])
         })
 
-        await rowOf(wrapper, 'alpha').trigger('contextmenu')
+        await cellOf('alpha').trigger('contextmenu')
 
         expect(selectionAtEmit).toEqual([1])
-        expect([...listView.selection]).toEqual([1])
-        const emitted = wrapper.emitted('context')!
+        const emitted = wrapper!.emitted('context')!
         expect(emitted).toHaveLength(1)
         expect((emitted[0][0] as Event).type).toBe('contextmenu')
     })
 
-    it('keeps a multiple selection when right-clicking one of its rows', async () => {
-        const wrapper = await mountTable()
-        const listView = useListViewStore()
-        listView.select([1, 3])
-        await rowOf(wrapper, 'charlie').trigger('contextmenu')
-        expect([...listView.selection]).toEqual([1, 3])
-        expect(wrapper.emitted('context')).toHaveLength(1)
-    })
-
-    it('swaps the speed colors when the prefs say so', async () => {
-        const wrapper = await mountTable()
-        const row = () => rowOf(wrapper, 'alpha')
-        const cell = (id: string) =>
-            row().findAll('td')[enabledIds(usePrefsStore().prefs.columns).indexOf(id as ColumnId)]
-
-        expect(cell('download-speed').find('.speed-down').exists()).toBe(true)
-        expect(cell('upload-speed').find('.speed-up').exists()).toBe(true)
-
-        usePrefsStore().set('switchSpeedColors', true)
-        await wrapper.vm.$nextTick()
-        expect(cell('download-speed').find('.speed-up').exists()).toBe(true)
-        expect(cell('upload-speed').find('.speed-down').exists()).toBe(true)
-    })
-
-    it('wraps the header text when the prefs say so', async () => {
-        const wrapper = await mountTable()
-        expect(wrapper.find('.torrent-table').classes()).not.toContain('wrap-header')
-        usePrefsStore().set('wrapHeader', true)
-        await wrapper.vm.$nextTick()
-        expect(wrapper.find('.torrent-table').classes()).toContain('wrap-header')
-    })
-
-    it('uses virtual scrolling with 32 px rows on a desktop', async () => {
-        const table = (await mountTable()).findComponent(DataTable)
-        expect(table.props('virtualScrollerOptions')).toEqual({ itemSize: 32 })
-        expect(table.props('dataKey')).toBe('id')
-        expect(table.props('scrollHeight')).toBe('flex')
-    })
-
     describe('on a phone', () => {
         beforeEach(() => {
-            viewport.mobile = true
+            viewport.mobile.value = true
         })
 
-        it('renders one stacked column on mobile', async () => {
-            const wrapper = await mountTable()
-            expect(wrapper.findAllComponents(Column)).toHaveLength(1)
-            expect(wrapper.findAllComponents(TorrentStackedCell)).toHaveLength(3)
-            expect(wrapper.findComponent(DataTable).props('virtualScrollerOptions')).toEqual({
-                itemSize: 64
-            })
+        it('draws each torrent as a stacked card, with no header', async () => {
+            await mountTable()
+            expect(wrapper!.get('.torrent-table').classes()).toContain('stacked')
+            expect(wrapper!.find('thead').exists()).toBe(false)
+            expect(rows().map((tr) => tr.findAll('td').length)).toEqual([1, 1, 1])
+            expect(wrapper!.findAllComponents(TorrentStackedCell)).toHaveLength(3)
+            expect(scroller().element.style.getPropertyValue('--row-height')).toBe(
+                `${ROW_HEIGHT_STACKED}px`
+            )
         })
 
-        it('fits the table to its box', async () => {
-            const wrapper = await mountTable()
-            const table = wrapper.get<HTMLTableElement>('table.p-datatable-table').element
-            expect(table.style.width).toBe('100%')
-            expect(table.style.minWidth).toBe('')
+        it('opens a tapped torrent', async () => {
+            await mountTable()
+            await cellOf('alpha').trigger('click')
+            expect(wrapper!.emitted('open')).toEqual([[1, 'pointer']])
         })
 
-        it('opens a torrent on tap', async () => {
-            const wrapper = await mountTable()
-            await rowOf(wrapper, 'alpha').trigger('click')
-            expect(wrapper.emitted('open')).toEqual([[1, 'pointer']])
-        })
-
-        it('selects the row and emits context on a long press', async () => {
+        // The press is handled once: the click that ends it opens nothing.
+        it('selects a long-pressed torrent and asks for its menu once', async () => {
+            await mountTable()
             vi.useFakeTimers()
-            const wrapper = await mountTable()
-            const listView = useListViewStore()
-            listView.select([2])
-            const name = rowOf(wrapper, 'charlie').find('.stacked-name')
-
+            const name = rowOf('charlie').get('.stacked-name')
             await name.trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
             vi.advanceTimersByTime(500)
 
-            expect([...listView.selection]).toEqual([3])
-            const emitted = wrapper.emitted('context')!
+            expect(selected()).toEqual([3])
+            const emitted = wrapper!.emitted('context')!
             expect(emitted).toHaveLength(1)
             expect((emitted[0][0] as Event).type).toBe('touchstart')
 
-            // The click that ends the press does not open the torrent.
             await name.trigger('touchend')
             await name.trigger('click')
-            expect(wrapper.emitted('open')).toBeUndefined()
+            expect(wrapper!.emitted('open')).toBeUndefined()
         })
+    })
 
-        it('keeps to the pressed torrent when a poll reorders the rows', async () => {
-            vi.useFakeTimers()
-            const wrapper = await mountTable()
-            const listView = useListViewStore()
-
-            await rowOf(wrapper, 'charlie')
-                .find('.stacked-name')
-                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
-            // charlie finishes and moves to the top.
-            const polled = fresh().map((t) => (t.id === 3 ? { ...t, percent_done: 1 } : t))
-            polled[1].percent_done = 0
-            await wrapper.setProps({ torrents: polled })
-            vi.advanceTimersByTime(500)
-
-            expect([...listView.selection]).toEqual([3])
-            expect(wrapper.emitted('context')).toHaveLength(1)
+    describe('in the real styles', () => {
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectStyles(
+                compileSheet('assets/main.scss'),
+                compileSheet('assets/_torrent-table.scss'),
+                compileComponentStyles('components/torrents/ProgressBar.vue', ProgressBar),
+                compileComponentStyles(
+                    'components/torrents/TorrentStackedCell.vue',
+                    TorrentStackedCell
+                )
+            )
         })
+        afterEach(() => removeStyles())
 
-        it('does nothing when the pressed torrent leaves the list during the press', async () => {
-            vi.useFakeTimers()
-            const wrapper = await mountTable()
-            const listView = useListViewStore()
-            listView.select([2])
+        const styleOf = (el: { element: Element }) => getComputedStyle(el.element)
 
-            // alpha is the middle row: its stale index would now point at charlie.
-            await rowOf(wrapper, 'alpha')
-                .find('.stacked-name')
-                .trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
-            await wrapper.setProps({ torrents: fresh().filter((t) => t.id !== 1) })
-            vi.advanceTimersByTime(500)
+        const PLACES = [
+            ['a desktop', false],
+            ['a phone', true]
+        ] as const
 
-            expect([...listView.selection]).toEqual([2])
-            expect(wrapper.emitted('context')).toBeUndefined()
+        // LOOM-142: the rows sit on the plain surface, no line between them and no pattern
+        // behind them (LOOM-115's empty-row lines are gone with the gap they masked).
+        it.each(PLACES)(
+            'draws no row border and no background pattern on %s',
+            async (_, mobile) => {
+                viewport.mobile.value = mobile
+                await mountTable()
+                for (const row of rows()) {
+                    expect(styleOf(row).borderBottomWidth).toBe('0px')
+                    for (const td of row.findAll('td'))
+                        expect(styleOf(td).borderBottomWidth).toBe('0px')
+                }
+                expect(parseColor(styleOf(rowOf('alpha')).backgroundColor)).toEqual(
+                    tokenColor('--app-surface')
+                )
+                expect(styleOf(wrapper!.get('table')).backgroundImage).toBe('none')
+                expect(styleOf(wrapper!.get('tbody')).backgroundImage).toBe('none')
+            }
+        )
+
+        // With no torrents, no row: the body is empty, and the grid shows its plain surface.
+        it.each(PLACES)('draws an empty body on the plain surface on %s', async (_, mobile) => {
+            viewport.mobile.value = mobile
+            await mountTable([])
+            expect(wrapper!.findAll('tbody tr')).toHaveLength(0)
+            expect(parseColor(styleOf(scroller()).backgroundColor)).toEqual(
+                tokenColor('--app-surface')
+            )
+            expect(styleOf(wrapper!.get('table')).backgroundImage).toBe('none')
+            expect(styleOf(wrapper!.get('tbody')).backgroundImage).toBe('none')
         })
     })
 })

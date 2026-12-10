@@ -42,10 +42,12 @@ const summary = computed(() =>
 @use '@/assets/list-row' as lr;
 
 // Each tone has a bar colour (--tone) and a text colour (--tone-text) for the status, which is
-// small and needs 4.5:1 on the row (the --app-*-text tokens in assets/main.scss).
+// small and needs 4.5:1 on the row (the --app-*-text tokens in assets/main.scss). A stopped,
+// unselected table row overrides the status label's colour (.torrent-progress-status), not
+// --tone-text or the bar's --tone, to its pale stopped colour on purpose (_torrent-table.scss).
 .torrent-progress {
-    --tone: var(--app-accent);
-    --tone-text: var(--app-accent-text);
+    --tone: var(--app-primary);
+    --tone-text: var(--app-primary-text);
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -105,11 +107,9 @@ const summary = computed(() =>
 }
 
 // The track is drawn only to the right of the fill (--fill), never under it: under the fill's
-// anti-aliased rounded ends it would show as a fringe. A selected row draws it solid all the same,
-// under the fill too, in the on-accent colour, and frames it in that colour
-// (assets/_torrent-table.scss). There the fringe does no harm: it is in the on-accent colour, the
-// frame's own, which it touches. It shows at the fill's rounded left end, and at its squared right
-// end only at 100%, where the track's clip rounds that end too.
+// anti-aliased rounded ends it would show as a fringe, plain to see when a selected row turns the
+// track to the on-selected colour. A selected row sets --track alone, and draws no frame around the
+// bar, on purpose (assets/_torrent-table.scss).
 .torrent-progress-track {
     --track: var(--app-border);
     height: 4px;

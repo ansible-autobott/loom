@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#141a22"/>
+  <rect width="512" height="512" rx="96" fill="#0b1e2a"/>
   <!-- Vertical warp threads, with horizontal weft threads passing over and under them. -->
-  <g stroke="#5aa9e6" stroke-width="28" stroke-linecap="round">
+  <g stroke="#e1543b" stroke-width="28" stroke-linecap="round">
     <path d="M148 96V416M256 96V416M364 96V416"/>
   </g>
-  <g stroke="#e8eef5" stroke-width="28" stroke-linecap="round">
+  <g stroke="#c6dceb" stroke-width="28" stroke-linecap="round">
     <path d="M96 166H202M310 166H416"/>
     <path d="M96 256H148M202 256H310M364 256H416"/>
     <path d="M96 346H202M310 346H416"/>

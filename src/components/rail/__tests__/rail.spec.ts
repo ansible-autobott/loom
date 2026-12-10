@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import type { Component, Plugin } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
+import { parseColor } from '@/__tests__/colors'
+import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
 import { queryKeys } from '@/composables/queryKeys'
 import { resetSpeedHistory, speedSamples } from '@/composables/useSpeedHistory'
 import { UNLABELED } from '@/lib/filters'
@@ -78,6 +80,42 @@ describe('FilterList', () => {
         mountWith(FilterList, { items: items.slice(0, 4), active: 'k4', limit: 3 })
         expect(wrapper.findAll('.filter-row')).toHaveLength(4)
         expect(wrapper.find('.filter-more').exists()).toBe(false)
+    })
+})
+
+describe("FilterList's styles", () => {
+    let removeStyles: () => void
+    beforeAll(() => {
+        removeStyles = injectStyles(
+            compileSheet('assets/main.scss'),
+            compileComponentStyles('components/rail/FilterList.vue', FilterList)
+        )
+    })
+    afterAll(() => removeStyles())
+    afterEach(() => {
+        document.body.innerHTML = ''
+    })
+
+    const colorOf = (el: Element) => parseColor(getComputedStyle(el).color)
+
+    // In the rail (the frame), the active filter's label and count take the primary's text tone,
+    // as the mock draws them, about 6.47:1 on the active tint; the other rows stay in the secondary
+    // text.
+    it("draws the active filter in the primary's text tone, the others in the secondary", () => {
+        const parent = document.body.appendChild(document.createElement('aside'))
+        parent.classList.add('sidebar')
+        wrapper = mount(FilterList, {
+            props: {
+                items: [1, 2].map((n) => ({ key: `k${n}`, label: `${n}`, count: n })),
+                active: 'k1'
+            },
+            attachTo: parent
+        })
+        const [active, other] = wrapper.findAll('.filter-row')
+        for (const part of ['.filter-label', '.filter-count']) {
+            expect(colorOf(active!.get(part).element), part).toEqual(parseColor('#9fbbd0'))
+            expect(colorOf(other!.get(part).element), part).toEqual(parseColor('#c6dceb'))
+        }
     })
 })
 

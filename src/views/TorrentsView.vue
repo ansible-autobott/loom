@@ -83,11 +83,11 @@ function onListFocus(e: FocusEvent) {
     list = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
 }
 
-// Where focus goes back to: the element it came from, or, once the virtual scroller has dropped
-// that row, the row the table's keys are on.
+// Where focus goes back to: the element it came from, or, once that is gone (a header cell the
+// phone's layout drops), the table's grid, which holds the focus for its rows.
 function listReturn(): HTMLElement | null {
-    if (listFocus === null || listFocus.isConnected) return listFocus
-    return list?.querySelector<HTMLElement>('tr[tabindex="0"]') ?? null
+    if (listFocus?.isConnected) return listFocus
+    return list?.querySelector<HTMLElement>('[role="grid"]') ?? null
 }
 
 // Opened by keyboard or the menu (whose focus goes as it closes), focus moves to the panel's
@@ -108,6 +108,7 @@ function closeDetail() {
     const inPanel = active?.closest('.detail-panel') != null
     const lost = active === null || active === document.body
     if (inPanel || lost) listReturn()?.focus()
+    stopFollowing()
     detailId.value = null
 }
 
@@ -116,8 +117,23 @@ function closeDetail() {
 const soleSelectedId = computed(() =>
     selectedIds.value.length === 1 ? selectedIds.value[0] : null
 )
+
+// It follows once the selection has rested this long (LOOM-140): the panel fetches its torrent, and
+// an arrow key held down the list selects row after row. A click waits the same, as the watch
+// cannot tell the two apart. A panel closed during the pause stays closed when it ends.
+const DETAIL_FOLLOW_MS = 150
+let followTimer: ReturnType<typeof setTimeout> | undefined
+
+function stopFollowing() {
+    clearTimeout(followTimer)
+}
+
 watch(soleSelectedId, (id) => {
-    if (id !== null && detailId.value !== null) detailId.value = id
+    stopFollowing()
+    if (id === null || detailId.value === null) return
+    followTimer = setTimeout(() => {
+        if (detailId.value !== null) detailId.value = id
+    }, DETAIL_FOLLOW_MS)
 })
 
 // A torrent the daemon no longer has closes its panel; one the filters hide does not.
@@ -150,13 +166,10 @@ function onDelete(e: KeyboardEvent) {
 
 // Escape clears the selection and closes the panel, unless a field, a dialog, a sheet (which closes
 // itself), the menu or a component has handled it. It listens on the window, so it works wherever
-// focus is. A DataTable's row prevents every key it has no use for, Escape too: from a row it is
-// still ours.
+// focus is. The table's grid leaves Escape alone.
 function onEscape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || openDialog.value !== null) return
+    if (e.key !== 'Escape' || openDialog.value !== null || e.defaultPrevented) return
     const target = e.target instanceof Element ? e.target : null
-    const fromRow = target?.closest('tr[data-p-index]') != null
-    if (e.defaultPrevented && !fromRow) return
     if (target?.closest(`${FIELD}, .p-dialog, .p-drawer, .p-contextmenu`)) return
     listView.clearSelection()
     closeDetail()
@@ -169,6 +182,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('keydown', onDelete)
     window.removeEventListener('keydown', onEscape)
+    stopFollowing()
 })
 </script>
 
@@ -258,7 +272,7 @@ onBeforeUnmount(() => {
     padding: 0.75rem rail.$row-inset;
 }
 
-// A bounded column the table fills: its DataTable scrolls itself (scrollHeight="flex").
+// A bounded column the table fills: its grid scrolls itself, drawing only the rows in view.
 .torrents-view {
     display: flex;
     flex-direction: column;

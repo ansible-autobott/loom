@@ -1,17 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, onScopeDispose, ref, type Ref } from 'vue'
-import { updatePrimaryPalette } from '@primeuix/themes'
-import {
-    THEMES,
-    parseMode,
-    parseTheme,
-    primaryPalettes,
-    type ThemeMode,
-    type ThemeName
-} from '@/theme'
+import { parseMode, type ThemeMode } from '@/theme'
 
 const MODE_KEY = 'loom-mode'
-const THEME_KEY = 'loom-theme'
+// The colour theme was a choice once and is a single palette now; its stored name is dropped.
+const LEGACY_THEME_KEY = 'loom-theme'
 const RAIL_WIDTH_KEY = 'loom-rail-width'
 const RAIL_COLLAPSED_KEY = 'loom-rail-collapsed'
 const DETAIL_WIDTH_KEY = 'loom-detail-width'
@@ -23,9 +16,6 @@ export const RAIL_WIDTH_DEFAULT = 264
 export const RAIL_WIDTH_MIN = 200
 export const RAIL_WIDTH_MAX = 480
 export const RAIL_WIDTH_STEP = 16
-// The collapsed rail's width. The shell (App.vue) draws it through --app-sidebar-collapsed-width,
-// and the detail panel's cap counts it.
-export const RAIL_COLLAPSED_WIDTH = 60
 
 // The torrent detail panel's width in px, dragged by its left edge (TorrentDetailPanel) and kept
 // per device, as the rail's is.
@@ -68,41 +58,30 @@ function write(key: string, value: string) {
     }
 }
 
+function dropLegacyThemeKey() {
+    try {
+        localStorage.removeItem(LEGACY_THEME_KEY)
+    } catch {
+        // ignored on purpose: a key left behind is read by nothing
+    }
+}
+
 const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches === true
 
-// Mode (brightness) and theme (accent), applied as classes on <html>, which index.html also sets
-// before the first paint. PrimeVue's primary palette follows the theme.
-function themeState() {
+// The mode (brightness), applied as the dark-mode class on <html>, which index.html also sets
+// before the first paint.
+function modeState() {
     const mode = ref<ThemeMode>(parseMode(read(MODE_KEY)))
-    const theme = ref<ThemeName>(parseTheme(read(THEME_KEY)))
 
     function applyMode() {
         const dark = mode.value === 'dark' || (mode.value === 'auto' && prefersDark())
         document.documentElement.classList.toggle('dark-mode', dark)
     }
 
-    function applyTheme() {
-        for (const t of THEMES) {
-            document.documentElement.classList.toggle(`theme-${t.name}`, t.name === theme.value)
-        }
-        const def = THEMES.find((t) => t.name === theme.value)!
-        try {
-            updatePrimaryPalette(primaryPalettes[def.primary])
-        } catch {
-            // PrimeVue's theme service is not up yet; the CSS classes still apply.
-        }
-    }
-
     function setMode(m: ThemeMode) {
         mode.value = m
         write(MODE_KEY, m)
         applyMode()
-    }
-
-    function setTheme(t: ThemeName) {
-        theme.value = t
-        write(THEME_KEY, t)
-        applyTheme()
     }
 
     // In auto, the OS can flip brightness while the app is open. The listener goes with the store.
@@ -113,10 +92,10 @@ function themeState() {
     osScheme?.addEventListener?.('change', onOsSchemeChange)
     onScopeDispose(() => osScheme?.removeEventListener?.('change', onOsSchemeChange))
 
+    dropLegacyThemeKey()
     applyMode()
-    applyTheme()
 
-    return { mode, theme, setMode, setTheme }
+    return { mode, setMode }
 }
 
 // What storage holds may not be a width: anything that is not a finite number (an empty string
@@ -145,8 +124,8 @@ function windowWidth() {
     return width
 }
 
-// The rail: collapsed or not and its width, both kept per device, and the phone's bottom sheet.
-// It is drawn no wider than half the window (railWidthCap).
+// The rail: collapsed (hidden) or not and its width, both kept per device, and the phone's bottom
+// sheet. It is drawn no wider than half the window (railWidthCap).
 function railState(viewportWidth: Ref<number>) {
     const railCollapsed = ref(read(RAIL_COLLAPSED_KEY) === 'true')
     const railWidth = ref(loadWidth(RAIL_WIDTH_KEY, RAIL_LIMITS))
@@ -194,16 +173,14 @@ function railState(viewportWidth: Ref<number>) {
 }
 
 // The detail panel beside the list, drawn no wider than half the main column (the window less the
-// rail: detailWidthCap), so the list always keeps at least half of it. That cap wins over the
-// panel's least width: a narrow main column draws the panel narrower than DETAIL_WIDTH_MIN. The
-// stored width (already within the limits) is not cut.
+// rail, none of it while hidden: detailWidthCap), so the list always keeps at least half of it.
+// That cap wins over the panel's least width: a narrow main column draws the panel narrower than
+// DETAIL_WIDTH_MIN. The stored width (already within the limits) is not cut.
 function detailState(viewportWidth: Ref<number>, rail: ReturnType<typeof railState>) {
     const detailWidth = ref(loadWidth(DETAIL_WIDTH_KEY, DETAIL_LIMITS))
 
     const detailWidthCap = computed(() => {
-        const railDrawn = rail.railCollapsed.value
-            ? RAIL_COLLAPSED_WIDTH
-            : rail.drawnRailWidth.value
+        const railDrawn = rail.railCollapsed.value ? 0 : rail.drawnRailWidth.value
         return Math.floor((viewportWidth.value - railDrawn) / 2)
     })
     const drawnDetailWidth = computed(() => Math.min(detailWidth.value, detailWidthCap.value))
@@ -232,7 +209,8 @@ function dragState() {
 }
 
 // The path a navigation waits to open while a settings Save runs (useSessionForm), or null. The
-// settings sidebar marks the row that leads there as busy, so a click on it is seen to be taken.
+// link that leads there (a settings sidebar row, the top bar's way back) is marked as busy
+// (useNavAwaitingSave), so a click on it is seen to be taken.
 function pendingNavState() {
     const navAwaitingSave = ref<string | null>(null)
 
@@ -247,7 +225,7 @@ export const useUiStore = defineStore('ui', () => {
     const viewportWidth = windowWidth()
     const rail = railState(viewportWidth)
     return {
-        ...themeState(),
+        ...modeState(),
         ...rail,
         ...detailState(viewportWidth, rail),
         ...dragState(),
