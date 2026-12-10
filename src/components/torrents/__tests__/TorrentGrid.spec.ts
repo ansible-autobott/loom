@@ -1016,7 +1016,7 @@ describe('TorrentGrid', () => {
             await hit('ф', { code: 'KeyA', ctrlKey: true })
             expect(selected()).toEqual(all)
             await click(5)
-            await hit('A', { code: 'KeyA', metaKey: true, shiftKey: true })
+            await hit('a', { code: 'KeyA', metaKey: true })
             expect(selected()).toEqual(all)
 
             // An "a" typed on another key is no Ctrl+A, as before.
@@ -1064,6 +1064,8 @@ describe('TorrentGrid', () => {
             ['Delete', 'Delete', {}],
             ['a letter', 'x', {}],
             ['A without Ctrl', 'a', { code: 'KeyA' }],
+            // The browser's shortcut: tab search in Chrome, the add-ons manager in Firefox.
+            ['Ctrl+Shift+A', 'A', { code: 'KeyA', ctrlKey: true, shiftKey: true }],
             ['Alt+Down', 'ArrowDown', { altKey: true }]
         ])('lets %s pass, selecting nothing', async (_, key, init) => {
             await mountGrid(torrents(6))

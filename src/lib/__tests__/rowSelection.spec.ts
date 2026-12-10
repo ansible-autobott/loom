@@ -316,10 +316,10 @@ describe('keySelect', () => {
             3
         ],
         [
-            'Ctrl+Shift+A selects every row',
+            'Ctrl+A with Caps Lock selects every row',
             state([], null, null),
             'A',
-            { ctrl: true, shift: true },
+            { ctrl: true },
             [1, 2, 3, 4, 5, 6],
             null,
             null
@@ -336,7 +336,10 @@ describe('keySelect', () => {
         ['Tab', 'Tab', {}],
         ['Delete', 'Delete', {}],
         ['A without Ctrl', 'a', {}],
-        ['Shift+A without Ctrl', 'A', { shift: true }]
+        ['Shift+A without Ctrl', 'A', { shift: true }],
+        // The browser's shortcut: tab search in Chrome, the add-ons manager in Firefox.
+        ['Ctrl+Shift+A', 'A', { ctrl: true, shift: true }],
+        ['Ctrl+Shift+A with Caps Lock', 'a', { ctrl: true, shift: true }]
     ])('leaves %s to the caller', (_, key, mods) => {
         expect(press(state([2], 2), key, mods)).toBeNull()
     })
