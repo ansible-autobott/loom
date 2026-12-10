@@ -1729,10 +1729,8 @@ describe('TorrentGrid', () => {
                 }
             })
 
-            // LOOM-140: the keyboard's cursor row is the only row with a focus marker, a 1px ring
-            // inside it while the grid has the keyboard's focus: in the on-selected colour on a
-            // selected row, so the moving end of a selection shows; in the primary on a row that
-            // Ctrl+click took out of the selection, which then has the ring alone.
+            // LOOM-140: the keyboard's cursor row draws no ring, selected or not. The selected
+            // surface is the only mark, so Escape or Ctrl+click leaves no border behind.
             describe('the cursor ring', () => {
                 const ringOf = (name: string) => {
                     const style = styleOf(rowOf(name))
@@ -1764,8 +1762,10 @@ describe('TorrentGrid', () => {
                 })
                 afterEach(() => removeFocus())
 
+                const noRings = { alpha: null, bravo: null, charlie: null }
+
                 it.each(LOOKS)(
-                    'rings the cursor row alone, after Shift+arrows and Ctrl+A, in %s mode',
+                    'rings no row after Shift+arrows, Ctrl+A and an emptied selection, in %s mode',
                     async (_, dark) => {
                         await mountStyled(fresh(), { dark })
                         scroller().element.focus()
@@ -1774,30 +1774,27 @@ describe('TorrentGrid', () => {
                         await key('ArrowDown', { shiftKey: true })
                         await key('ArrowDown', { shiftKey: true })
                         expect(useListViewStore().selection.size).toBe(3)
-                        const onSelected = {
-                            alpha: null,
-                            bravo: null,
-                            charlie: ring('--app-on-selected')
-                        }
-                        expect(rings()).toEqual(onSelected)
+                        expect(rings()).toEqual(noRings)
                         await key('a', { code: 'KeyA', ctrlKey: true })
-                        expect(rings()).toEqual(onSelected)
+                        expect(rings()).toEqual(noRings)
+                        // What Escape does, from TorrentsView: the cursor stays on charlie.
+                        useListViewStore().clearSelection()
+                        await nextTick()
+                        expect(rowOf('charlie').classes()).toContain('is-cursor')
+                        expect(rings()).toEqual(noRings)
                     }
                 )
 
                 it.each(LOOKS)(
-                    'rings a cursor row Ctrl+click unselected in the primary, unfilled, in %s mode',
+                    'rings no cursor row Ctrl+click unselected, and leaves it unfilled, in %s mode',
                     async (_, dark) => {
                         await mountStyled(fresh(), { dark })
                         scroller().element.classList.add('focused')
                         await rowOf('alpha').get('td').trigger('click')
                         await rowOf('bravo').get('td').trigger('click', { ctrlKey: true })
                         await rowOf('bravo').get('td').trigger('click', { ctrlKey: true })
-                        expect(rings()).toEqual({
-                            alpha: null,
-                            bravo: ring('--app-primary'),
-                            charlie: null
-                        })
+                        expect(rowOf('bravo').classes()).toContain('is-cursor')
+                        expect(rings()).toEqual(noRings)
                         expect(parseColor(styleOf(rowOf('bravo')).backgroundColor)).toEqual(
                             tokenColor('--app-surface')
                         )

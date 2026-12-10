@@ -255,23 +255,13 @@
         }
     }
 
-    // The keyboard's cursor row (LOOM-140), the only row with a focus marker: a 1px ring inside it
-    // while the grid has the keyboard's focus. An outline, which forced-colors mode keeps and the
-    // scroller cannot clip. On a selected row it is in the on-selected colour, so the moving end of
-    // a selection still shows; a row Ctrl+click took out of the selection has the ring alone.
-    .tt-scroller:focus-visible .tt-row.is-cursor {
-        outline: 1px solid var(--app-primary);
-        outline-offset: -1px;
-
-        &.is-selected {
-            outline-color: var(--app-on-selected);
-        }
-    }
-
-    // The grid holds the focus, and its active row (aria-activedescendant) shows it, as WAI-ARIA's
-    // grid has it: the grid draws no ring of its own around the row's. With no row active (no
-    // rows, or the cursor's row scrolled out of the drawn window), the grid rings itself, as a
-    // header cell is ringed, so the focus always shows.
+    // The keyboard's cursor row (LOOM-140) draws no ring: not on a selected row, and not on a row
+    // that Escape or Ctrl+click took out of the selection. The selected surface is the only mark,
+    // and the arrows select the row they land on.
+    //
+    // The grid holds the focus, and its active row (aria-activedescendant) stands for it, so the
+    // grid draws no ring of its own either. With no row active (no rows, or the cursor's row
+    // scrolled out of the drawn window), the grid rings itself, as a header cell is ringed.
     .tt-scroller:focus-visible {
         outline: none;
 
