@@ -1,8 +1,9 @@
 import type { ColumnId } from './columns'
 import { COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, type ColumnPref } from './config'
 
-// The torrent table's row height, in px: desktop rows and the phone's stacked rows. The virtual
-// scroller places rows by it, so it must match the height the stylesheet draws them at.
+// The torrent table's row height, in px: desktop rows and the phone's stacked rows. The one source:
+// the virtualizer places rows by it, and the stylesheet draws them at it (TorrentGrid's
+// --row-height).
 export const ROW_HEIGHT = 32
 export const ROW_HEIGHT_STACKED = 64
 

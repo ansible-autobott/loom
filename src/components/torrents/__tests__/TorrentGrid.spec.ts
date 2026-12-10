@@ -1718,6 +1718,38 @@ describe('TorrentGrid', () => {
                     await rowOf('bravo').get('td').trigger('click')
                     expect(rings()).toEqual({ alpha: null, bravo: null, charlie: null })
                 })
+
+                // WAI-ARIA's grid: the active row shows the focus the grid holds, so the grid
+                // draws no ring of its own around it. With no row active, as with no rows, the
+                // grid rings itself, as the header cells are ringed: the focus always shows.
+                const gridRing = () => {
+                    const style = styleOf(scroller())
+                    return style.outlineStyle === 'solid'
+                        ? {
+                              width: style.outlineWidth,
+                              offset: style.outlineOffset,
+                              color: parseColor(style.outlineColor)
+                          }
+                        : style.outlineStyle
+                }
+
+                it('draws no ring around the grid while a row is active', async () => {
+                    await mountStyled()
+                    scroller().element.focus()
+                    scroller().element.classList.add('focused')
+                    await nextTick()
+                    expect(scroller().attributes('aria-activedescendant')).toBe('torrent-row-1')
+                    expect(gridRing()).toBe('none')
+                })
+
+                it('rings the grid itself while no row is active, as with no rows', async () => {
+                    await mountStyled([])
+                    scroller().element.focus()
+                    scroller().element.classList.add('focused')
+                    await nextTick()
+                    expect(scroller().attributes('aria-activedescendant')).toBeUndefined()
+                    expect(gridRing()).toEqual(ring('--app-primary'))
+                })
             })
         })
 

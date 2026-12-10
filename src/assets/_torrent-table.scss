@@ -1,14 +1,11 @@
-// The torrent table: PrimeVue's DataTable, its rows restyled as the codex list's rows.
-// The rules sit under .torrent-table .p-datatable so they outrank the theme's own,
-// whatever order they load in.
+// The torrent table: TorrentGrid's scroll container around a plain table, its header drawn by
+// TorrentTableHeader and its rows by TorrentRow, under the table root (.torrent-table, and
+// .stacked on a phone). Its own class names (.tt-*), so none of PrimeVue's DataTable rules, which
+// PeersTab keeps loaded, reach it. The rows have no line between them (LOOM-142): they sit on the
+// plain surface, and only the header keeps a line under it.
 @use 'list-row' as lr;
 // Mixins only: it emits no CSS of its own.
 @use 'settings-table' as st;
-
-// A row's height, on a desktop and on a phone (stacked): the virtual scroller's itemSize in
-// TorrentTable.vue. Change them together, or the scroller loses its place.
-$row-height: 32px;
-$row-height-stacked: 64px;
 
 .torrent-table {
     // The rows' text on the light canvas, in the slate blues of the palette: the name a step
@@ -21,7 +18,7 @@ $row-height-stacked: 64px;
     --row-text: #46677d;
     --row-text-stopped: #c0cdd7;
 
-    // The DataTable scrolls itself (scrollHeight="flex"): it needs a bounded height to fill.
+    // The grid scrolls itself: it needs a bounded height to fill.
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -35,228 +32,6 @@ $row-height-stacked: 64px;
         --row-text: #a9bfcf;
         --row-text-stopped: #4f6372;
     }
-
-    .p-datatable {
-        flex: 1;
-        min-height: 0;
-        background: var(--app-surface);
-    }
-
-    .p-datatable .p-datatable-thead > tr > th {
-        background: var(--app-surface);
-        // Small text, so in the text tokens made for it (main.scss), the sorted header's too. Only
-        // the sorted header is bold, in the primary text; the rest are plain and dim (LOOM-113).
-        color: var(--app-dim-text);
-        border: 0 solid var(--app-border);
-        border-bottom-width: 1px;
-        padding: 0.55rem 0.6rem;
-        font-size: 0.7rem;
-        font-weight: 400;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        white-space: nowrap;
-
-        &:not(.p-datatable-column-sorted):hover {
-            background: var(--app-surface-raised);
-            color: var(--app-text-secondary);
-        }
-
-        &.p-datatable-column-sorted {
-            color: var(--app-text-primary);
-            font-weight: 600;
-        }
-
-        // The sorted header's icon (TorrentTable.vue's #sorticon), a primeicons glyph.
-        .p-datatable-sort-icon {
-            color: inherit;
-            font-size: 0.65rem;
-            width: 0.65rem;
-            height: 0.65rem;
-        }
-
-        // PrimeVue wraps the icon on every sortable header (TorrentTable.vue's pt), an empty
-        // wrapper where #sorticon draws nothing. Left in, the content's gap would set the title
-        // short of its column's edge, a right-aligned one short of the values below it.
-        &:not(.p-datatable-column-sorted) .header-sort {
-            display: none;
-        }
-
-        // The sorted header's arrow (LOOM-134): at the cell's right end on a left-aligned column,
-        // as in the user's image; before the title on a right-aligned one, so the title stays
-        // flush with the values below it.
-        &.p-datatable-column-sorted:not(.align-right) .header-sort {
-            margin-inline-start: auto;
-        }
-
-        &.align-right .header-sort {
-            order: -1;
-        }
-
-        &.align-right .p-datatable-column-header-content {
-            justify-content: flex-end;
-        }
-
-        // An icon column's icon (TorrentTable.vue's #header, LOOM-114), in its header's colour.
-        .header-icon {
-            font-size: 0.8rem;
-        }
-    }
-
-    // The title takes its header's weight, which the theme's own rule would override.
-    .p-datatable .p-datatable-column-title {
-        @include lr.clip;
-        font-weight: inherit;
-    }
-
-    &.wrap-header .p-datatable .p-datatable-thead > tr > th {
-        white-space: normal;
-
-        .p-datatable-column-title {
-            white-space: normal;
-            overflow-wrap: anywhere;
-        }
-    }
-
-    // An icon column's header shows its icon: its title is hidden but for screen readers, so the
-    // header keeps its name. After the wrapped title above, to win the tie with it.
-    .p-datatable .p-datatable-thead > tr > th.icon-header .p-datatable-column-title {
-        @include st.sr-only;
-    }
-
-    // Empty rows behind the rows: the row surface, with a row's divider (its cells' 1px bottom
-    // border) every row height. A fast scroll outruns the rows' render, and the gap shows these
-    // rather than a blank area until the rows arrive. The virtual scroller sizes the table to the
-    // header plus every row, so the pattern, anchored to the table's foot, lands on the rows'
-    // dividers and ends at the last row: no lines below a short list, whatever the header's
-    // height (.wrap-header). The header and the rows paint over it.
-    .p-datatable .p-datatable-table {
-        background: linear-gradient(to top, var(--app-border) 1px, var(--app-surface) 1px) left
-            bottom / 100% $row-height repeat-y;
-    }
-
-    &.stacked .p-datatable .p-datatable-table {
-        background-size: 100% $row-height-stacked;
-    }
-
-    // A row is exactly the virtual scroller's item size, or the scroller loses its place.
-    .p-datatable .p-datatable-tbody > tr {
-        @include lr.row;
-        height: $row-height;
-        color: var(--row-text);
-
-        &:not(.p-datatable-row-selected):hover {
-            background: var(--app-surface-raised);
-            color: var(--row-text);
-        }
-
-        // Every piece of a selected row takes the on-selected colour, the speeds too whichever way
-        // switchSpeedColors points them. The rules outrank the cells' own and the scoped styles of
-        // ProgressBar and TorrentStackedCell.
-        &.p-datatable-row-selected {
-            --speed-down: var(--app-on-selected);
-            --speed-up: var(--app-on-selected);
-            @include lr.selected;
-
-            .cell-name,
-            .cell-private .pi,
-            .stacked-figure .pi,
-            .torrent-progress-percent,
-            .torrent-progress-status {
-                color: var(--app-on-selected);
-            }
-
-            // A label chip inverts: the row's two colours swapped.
-            .cell-chip {
-                background: var(--app-on-selected);
-                color: var(--app-selected-bg);
-            }
-
-            // The bar keeps its tone (seeding, error, checking) on a track in the on-selected
-            // colour, with no frame around it, on purpose: the user's call (LOOM-100), as in
-            // 7fbe82d. A full bar then shows only its tone on the primary, all but invisible for
-            // some tones (about 1.15:1 for a stopped one), and the user accepts that.
-            .torrent-progress-track {
-                --track: var(--app-on-selected);
-            }
-        }
-
-        // A stopped torrent is greyed out: every piece of text and every icon in the pale stopped
-        // colour, and the label chips faded. That includes the status under a phone's bar, whose
-        // own ProgressBar stopped tone these rules override. The pale text and the faded chips
-        // fall below 4.5:1 on purpose, so a stopped row reads as inactive at a glance. Its bar
-        // keeps ProgressBar's grey. A selected row keeps the on-selected colours above. The rules
-        // outrank the cells' own and the scoped styles of ProgressBar and TorrentStackedCell.
-        &.row-stopped:not(.p-datatable-row-selected) {
-            --row-name: var(--row-text-stopped);
-            --speed-down: var(--row-text-stopped);
-            --speed-up: var(--row-text-stopped);
-            color: var(--row-text-stopped);
-
-            .cell-private .pi,
-            .stacked-figure .pi,
-            .torrent-progress-percent,
-            .torrent-progress-status {
-                color: var(--row-text-stopped);
-            }
-
-            .cell-chip {
-                opacity: 0.6;
-            }
-        }
-
-        > td {
-            padding: 0 0.6rem;
-            border: 0 solid var(--app-border);
-            border-bottom-width: 1px;
-            overflow: hidden;
-            white-space: nowrap;
-
-            &.align-right {
-                text-align: right;
-            }
-        }
-    }
-
-    // A phone's card: taller rows, and no long-press callout or text selection to fight the menu.
-    // Its height is the stacked itemSize in TorrentTable.vue too.
-    &.stacked .p-datatable .p-datatable-tbody > tr {
-        height: $row-height-stacked;
-        font-size: lr.$text-size-stacked;
-        -webkit-touch-callout: none;
-
-        > td {
-            padding: 0 0.75rem;
-        }
-    }
-
-    // With no rows, PrimeVue still draws its empty-message row, one cell across the table. It
-    // drops a row's height, divider and padding, so the table shows a plain surface. It keeps the
-    // row surface, so a message put in it later sits on that surface, not on the empty-row lines
-    // under the rows. It undoes the rules above rather than have each skip it, so they keep their
-    // specificity. It comes after them to win the ties: the stacked rules with its base rule, the
-    // row hover with its &:hover.
-    .p-datatable .p-datatable-tbody > tr.p-datatable-empty-message {
-        height: auto;
-        border-bottom: 0;
-
-        // The row hover above ties with this (0,5,1), and this comes after it, so it wins. A
-        // desktop's table is selectable, so PrimeVue's theme lights its rows under the pointer too:
-        // .p-datatable-hoverable .p-datatable-tbody > tr:not(.p-datatable-row-selected):hover
-        // (0,4,1). This outranks it (0,5,1), whichever sheet loads last.
-        &:hover {
-            background: var(--app-surface);
-        }
-
-        > td {
-            padding: 0;
-            border-bottom-width: 0;
-        }
-    }
-
-    // The new table (TorrentGrid, LOOM-116): a scroll container around a plain table, its header
-    // drawn by TorrentTableHeader and its rows by TorrentRow. It takes over from the DataTable
-    // rules above, which go once TorrentTable draws it. The rows have no line between them
-    // (LOOM-142): they sit on the plain surface, and only the header keeps a line under it.
 
     // The grid scrolls its rows itself, both ways, in the box the table root gives it. Below a
     // short list it shows the plain surface.
@@ -490,6 +265,19 @@ $row-height-stacked: 64px;
 
         &.is-selected {
             outline-color: var(--app-on-selected);
+        }
+    }
+
+    // The grid holds the focus, and its active row (aria-activedescendant) shows it, as WAI-ARIA's
+    // grid has it: the grid draws no ring of its own around the row's. With no row active (no
+    // rows, or the cursor's row scrolled out of the drawn window), the grid rings itself, as a
+    // header cell is ringed, so the focus always shows.
+    .tt-scroller:focus-visible {
+        outline: none;
+
+        &:not([aria-activedescendant]) {
+            outline: 1px solid var(--app-primary);
+            outline-offset: -1px;
         }
     }
 
