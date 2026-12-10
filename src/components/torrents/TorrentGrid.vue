@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import TorrentRow from './TorrentRow.vue'
 import TorrentTableHeader from './TorrentTableHeader.vue'
@@ -8,7 +8,7 @@ import { useColumnResize } from '@/composables/useColumnResize'
 import { useLongPress } from '@/composables/useLongPress'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED, fillerColumn, tableMinWidth } from '@/lib/columnLayout'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
-import { clickSelect } from '@/lib/rowSelection'
+import { clickSelect, keySelect, type SelectionState } from '@/lib/rowSelection'
 import type { Torrent, TorrentId } from '@/lib/types'
 import { useListViewStore } from '@/stores/listView'
 import { usePrefsStore } from '@/stores/prefs'
@@ -149,6 +149,30 @@ const rowCount = computed(() => props.rows.length + (isMobile.value ? 0 : 1))
 const anchorId = ref<TorrentId | null>(null)
 const cursorId = ref<TorrentId | null>(null)
 
+const selectionState = (): SelectionState => ({
+    selection: listView.selection,
+    anchorId: anchorId.value,
+    cursorId: cursorId.value
+})
+
+function applySelection(next: SelectionState) {
+    listView.select([...next.selection])
+    anchorId.value = next.anchorId
+    cursorId.value = next.cursorId
+}
+
+// A poll that removes the cursor's row moves the cursor to the row now in its place (the last row
+// when it was last), selecting nothing; no row, no cursor.
+watch(
+    () => props.rows,
+    (rows, old) => {
+        const id = cursorId.value
+        if (id === null || rows.some((t) => t.id === id)) return
+        const at = old.findIndex((t) => t.id === id)
+        cursorId.value = rows.length ? rows[Math.min(Math.max(at, 0), rows.length - 1)].id : null
+    }
+)
+
 // The row events reach the grid, not each row: a row's listeners would be props of its own.
 function rowIdOf(e: Event): TorrentId | undefined {
     const row = (e.target as Element | null)?.closest<HTMLElement>('[data-row-id]')
@@ -158,8 +182,14 @@ function rowIdOf(e: Event): TorrentId | undefined {
 // What the last pointer to come down was: a tap toggles its row, as a Ctrl+click does.
 let pointerType = ''
 
+// The menu key has opened the grid's menu (onKeydown), and its own contextmenu event, which some
+// systems send after the key, aimed at the grid, is still to come. A pointer coming down or another
+// key ends the wait, so a right-click on the grid's empty area keeps the browser's menu.
+let menuKeyPressed = false
+
 function onPointerdown(e: PointerEvent) {
     pointerType = e.pointerType
+    menuKeyPressed = false
 }
 
 // On a phone a tap opens the torrent; its layout selects nothing.
@@ -170,15 +200,14 @@ function onClick(e: MouseEvent) {
         emit('open', id, 'pointer')
         return
     }
-    const next = clickSelect(
-        { selection: listView.selection, anchorId: anchorId.value, cursorId: cursorId.value },
-        id,
-        { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, touch: pointerType === 'touch' },
-        props.rows.map((t) => t.id)
+    applySelection(
+        clickSelect(
+            selectionState(),
+            id,
+            { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, touch: pointerType === 'touch' },
+            props.rows.map((t) => t.id)
+        )
     )
-    listView.select([...next.selection])
-    anchorId.value = next.anchorId
-    cursorId.value = next.cursorId
 }
 
 function onDblclick(e: MouseEvent) {
@@ -197,8 +226,15 @@ function openContext(id: TorrentId, event: MouseEvent | TouchEvent) {
     emit('context', event)
 }
 
-// Outside the rows, the browser's own menu.
+// Outside the rows, the browser's own menu, but for the menu key's event, which has opened the
+// grid's.
 function onContextmenu(e: MouseEvent) {
+    const fromMenuKey = menuKeyPressed
+    menuKeyPressed = false
+    if (fromMenuKey && e.target === scroller.value) {
+        e.preventDefault()
+        return
+    }
     const id = rowIdOf(e)
     if (id !== undefined) openContext(id, e)
 }
@@ -216,6 +252,105 @@ function onTouchstart(e: TouchEvent) {
     pressedId = rowIdOf(e)
     press.onTouchstart(e)
 }
+
+// The keyboard (LOOM-140), on the desktop layout: the keys select the rows (lib/rowSelection), so
+// the cursor row and the selection are one. Focus stays on the grid, not on a row, which a scroll
+// would unmount; aria-activedescendant names the cursor row, only while it is drawn, as an id must
+// name an element in the document.
+const activeDescendant = computed(() => {
+    const id = cursorId.value
+    return !isMobile.value && id !== null && items.value.some((item) => item.key === id)
+        ? `torrent-row-${id}`
+        : undefined
+})
+
+// The cursor's row, when it is among the rows.
+const cursorRow = () => (props.rows.some((t) => t.id === cursorId.value) ? cursorId.value : null)
+
+// The grid taking the focus starts the cursor at the first selected row, in display order, else at
+// the first row. It selects nothing and scrolls nowhere: a click that focuses the grid would jump
+// the view.
+function onFocus() {
+    if (isMobile.value || cursorRow() !== null) return
+    const first = props.rows.find((t) => listView.selection.has(t.id)) ?? props.rows[0]
+    cursorId.value = first?.id ?? null
+}
+
+// A page is the rows fully in view less one, so the row a page leaves stays in view.
+const pageSize = () =>
+    Math.floor(((scroller.value?.clientHeight ?? 0) - headerHeight.value) / rowHeight.value) - 1
+
+// Brings a row into view, below the sticky header, if it is not.
+function scrollToRow(id: TorrentId) {
+    virtualizer.value.scrollToIndex(
+        props.rows.findIndex((t) => t.id === id),
+        { align: 'auto' }
+    )
+}
+
+// The menu key opens the menu as a right-click on the cursor row would, placed under the row at the
+// grid's left edge (TorrentContextMenu takes its position from the event). The row is brought into
+// view first, and drawn.
+async function openMenuAt(id: TorrentId) {
+    scrollToRow(id)
+    await nextTick()
+    const grid = scroller.value
+    const row = grid?.querySelector(`[data-row-id="${id}"]`)
+    if (!grid || !row) return
+    const clientX = grid.getBoundingClientRect().left
+    const clientY = row.getBoundingClientRect().bottom
+    openContext(id, new MouseEvent('contextmenu', { clientX, clientY }))
+}
+
+// The key keySelect is told. Ctrl+A goes by the key's place, as the DataTable's did, so it works on
+// any layout; no other printable key is the grid's.
+function keyOf(e: KeyboardEvent): string | null {
+    if (e.code === 'KeyA') return 'a'
+    return e.key.length === 1 && e.key !== ' ' ? null : e.key
+}
+
+// Only a key on the grid itself: a header cell has its own keys (Enter and Space sort), and Ctrl+A
+// selects rows only from the rows' grid, as before. The default action is kept only from the keys
+// the grid handles: Left and Right scroll a wide grid sideways; Escape, Tab, Delete and Alt's keys
+// reach the view and the browser.
+function onKeydown(e: KeyboardEvent) {
+    menuKeyPressed = false
+    if (e.target !== scroller.value || isMobile.value || e.altKey) return
+    const cursor = cursorRow()
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+        if (cursor === null) return
+        e.preventDefault()
+        menuKeyPressed = true
+        void openMenuAt(cursor)
+        return
+    }
+    const ids = props.rows.map((t) => t.id)
+    // Enter opens the cursor row as a click would select it, alone.
+    if (e.key === 'Enter') {
+        if (cursor === null) return
+        e.preventDefault()
+        applySelection(clickSelect(selectionState(), cursor, {}, ids))
+        emit('open', cursor, 'keyboard')
+        return
+    }
+    const key = keyOf(e)
+    const state = selectionState()
+    const next =
+        key === null
+            ? null
+            : keySelect(
+                  state,
+                  key,
+                  { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey },
+                  { ids, pageSize: pageSize() }
+              )
+    if (!next) return
+    e.preventDefault()
+    if (next === state) return
+    applySelection(next)
+    // Ctrl+A keeps the view where it is.
+    if (key !== 'a' && next.cursorId !== null) scrollToRow(next.cursorId)
+}
 </script>
 
 <template>
@@ -226,7 +361,10 @@ function onTouchstart(e: TouchEvent) {
         tabindex="0"
         :aria-rowcount="rowCount"
         :aria-multiselectable="isMobile ? undefined : 'true'"
+        :aria-activedescendant="activeDescendant"
         :style="{ '--row-height': `${rowHeight}px` }"
+        @focus="onFocus"
+        @keydown="onKeydown"
         @pointerdown="onPointerdown"
         @click="onClick"
         @dblclick="onDblclick"

@@ -866,6 +866,373 @@ describe('TorrentGrid', () => {
         })
     })
 
+    // LOOM-140: the keys select the rows, so the cursor and the selection are one. Focus stays on
+    // the grid; the cursor row is named by aria-activedescendant.
+    describe('the keyboard', () => {
+        const row = (id: number) => wrapper!.get(`tr[data-row-id="${id}"]`)
+        const selected = () => [...useListViewStore().selection].sort((a, b) => a - b)
+        const click = (id: number, init: MouseEventInit = {}) =>
+            row(id).get('td').trigger('click', init)
+        const cursors = () =>
+            wrapper!
+                .findAllComponents(TorrentRow)
+                .filter((r) => r.props('cursor'))
+                .map((r) => r.props('torrent').id)
+        const active = () => scroller().attributes('aria-activedescendant')
+
+        // A key pressed on the grid itself, or on `target` inside it. Returns the event, to read
+        // whether the grid kept its default action.
+        async function hit(
+            key: string,
+            init: KeyboardEventInit = {},
+            target: Element = scroller().element
+        ) {
+            const event = new KeyboardEvent('keydown', {
+                key,
+                bubbles: true,
+                cancelable: true,
+                ...init
+            })
+            target.dispatchEvent(event)
+            await nextTick()
+            return event
+        }
+        const focusGrid = async () => {
+            scroller().element.focus()
+            await nextTick()
+        }
+
+        it('starts at the first selected row on focus, in display order, selecting nothing', async () => {
+            const list = torrents(6)
+            useListViewStore().select([2, 4])
+            await mountGrid([...list].reverse())
+            await focusGrid()
+            expect(cursors()).toEqual([4])
+            expect(active()).toBe('torrent-row-4')
+            expect(selected()).toEqual([2, 4])
+        })
+
+        it('starts at the first row on focus with nothing selected, and does not scroll to it', async () => {
+            await mountGrid(torrents(2000))
+            await scrollTo(100 * ROW_HEIGHT)
+            await focusGrid()
+            expect(scroller().element.scrollTop).toBe(100 * ROW_HEIGHT)
+            expect(selected()).toEqual([])
+            // Row 1 is not drawn: an id must name an element in the document.
+            expect(drawnIds()).not.toContain(1)
+            expect(active()).toBeUndefined()
+
+            // The next key goes on from row 1, and scrolls its row into view.
+            await hit('ArrowDown')
+            expect(selected()).toEqual([2])
+            expect(scroller().element.scrollTop).toBe(ROW_HEIGHT)
+            expect(active()).toBe('torrent-row-2')
+        })
+
+        it('keeps the cursor it has when the grid gets the focus again', async () => {
+            await mountGrid(torrents(6))
+            await click(2)
+            await click(4, { ctrlKey: true })
+            await focusGrid()
+            expect(cursors()).toEqual([4])
+        })
+
+        it('selects the row an arrow moves to alone, and names it active', async () => {
+            await mountGrid(torrents(6))
+            await click(2)
+            await click(4, { ctrlKey: true })
+            const down = await hit('ArrowDown')
+            expect(down.defaultPrevented).toBe(true)
+            expect(selected()).toEqual([5])
+            expect(cursors()).toEqual([5])
+            expect(active()).toBe('torrent-row-5')
+            await hit('ArrowUp')
+            await hit('ArrowUp')
+            expect(selected()).toEqual([3])
+            expect(active()).toBe('torrent-row-3')
+            // Ctrl changes nothing on an arrow ("Contiguous only").
+            await hit('ArrowDown', { ctrlKey: true })
+            expect(selected()).toEqual([4])
+        })
+
+        it('extends the selection from the anchor on Shift+arrows', async () => {
+            await mountGrid(torrents(6))
+            await click(3)
+            await hit('ArrowDown', { shiftKey: true })
+            await hit('ArrowDown', { shiftKey: true })
+            expect(selected()).toEqual([3, 4, 5])
+            expect(cursors()).toEqual([5])
+            await hit('ArrowUp', { shiftKey: true })
+            await hit('ArrowUp', { shiftKey: true })
+            await hit('ArrowUp', { shiftKey: true })
+            expect(selected()).toEqual([2, 3])
+            await hit('End', { ctrlKey: true, shiftKey: true })
+            expect(selected()).toEqual([3, 4, 5, 6])
+        })
+
+        it('selects, extends and toggles the cursor row on Space', async () => {
+            await mountGrid(torrents(6))
+            await click(2)
+            await click(4, { ctrlKey: true })
+            await hit(' ', { ctrlKey: true })
+            expect(selected()).toEqual([2])
+            await hit(' ', { ctrlKey: true })
+            expect(selected()).toEqual([2, 4])
+            await hit(' ')
+            expect(selected()).toEqual([4])
+        })
+
+        it('pages by the rows in view less one, and keeps the cursor row in view', async () => {
+            await mountGrid(torrents(2000))
+            await focusGrid()
+            // 20 rows in view: a page is 19.
+            await hit('PageDown')
+            expect(selected()).toEqual([20])
+            expect(scroller().element.scrollTop).toBe(0)
+            await hit('PageDown')
+            expect(selected()).toEqual([39])
+            expect(scroller().element.scrollTop).toBe(39 * ROW_HEIGHT - VIEW_HEIGHT)
+            await hit('End')
+            expect(selected()).toEqual([2000])
+            expect(drawnIds()).toContain(2000)
+            expect(active()).toBe('torrent-row-2000')
+            await hit('PageUp')
+            expect(selected()).toEqual([1981])
+            await hit('Home')
+            expect(selected()).toEqual([1])
+            expect(scroller().element.scrollTop).toBe(0)
+        })
+
+        it('selects every row on Ctrl+A, drawn or not, by the key under A on any layout', async () => {
+            await mountGrid(torrents(60))
+            await click(5)
+            const all = range(1, 60)
+            expect(drawnIds().length).toBeLessThan(60)
+
+            const ctrlA = await hit('a', { code: 'KeyA', ctrlKey: true })
+            expect(ctrlA.defaultPrevented).toBe(true)
+            expect(selected()).toEqual(all)
+            // The cursor and the anchor stay.
+            expect(cursors()).toEqual([5])
+
+            await click(5)
+            // A Cyrillic layout's letter on that key, and Meta on a Mac.
+            await hit('ф', { code: 'KeyA', ctrlKey: true })
+            expect(selected()).toEqual(all)
+            await click(5)
+            await hit('A', { code: 'KeyA', metaKey: true, shiftKey: true })
+            expect(selected()).toEqual(all)
+
+            // An "a" typed on another key is no Ctrl+A, as before.
+            await click(5)
+            const other = await hit('a', { code: 'KeyQ', ctrlKey: true })
+            expect(other.defaultPrevented).toBe(false)
+            expect(selected()).toEqual([5])
+        })
+
+        it('opens the cursor row on Enter, selecting it alone', async () => {
+            await mountGrid(torrents(6))
+            await click(1)
+            await click(3, { shiftKey: true })
+            const enter = await hit('Enter')
+            expect(enter.defaultPrevented).toBe(true)
+            expect(selected()).toEqual([3])
+            expect(wrapper!.emitted('open')).toEqual([[3, 'keyboard']])
+            // It is the anchor now.
+            await click(5, { shiftKey: true })
+            expect(selected()).toEqual([3, 4, 5])
+        })
+
+        it.each([
+            ['Down', 'ArrowDown', {}],
+            ['Up', 'ArrowUp', {}],
+            ['Home', 'Home', {}],
+            ['End', 'End', {}],
+            ['PageUp', 'PageUp', {}],
+            ['PageDown', 'PageDown', {}],
+            ['Space', ' ', {}],
+            ['Enter', 'Enter', {}],
+            ['Ctrl+A', 'a', { code: 'KeyA', ctrlKey: true }]
+        ])('keeps the default action of %s, which it handles', async (_, key, init) => {
+            await mountGrid(torrents(6))
+            await click(3)
+            expect((await hit(key, init)).defaultPrevented).toBe(true)
+        })
+
+        // Left and Right scroll a wide grid sideways; Escape, Tab and Delete reach the view.
+        it.each([
+            ['Left', 'ArrowLeft', {}],
+            ['Right', 'ArrowRight', {}],
+            ['Escape', 'Escape', {}],
+            ['Tab', 'Tab', {}],
+            ['Delete', 'Delete', {}],
+            ['a letter', 'x', {}],
+            ['A without Ctrl', 'a', { code: 'KeyA' }],
+            ['Alt+Down', 'ArrowDown', { altKey: true }]
+        ])('lets %s pass, selecting nothing', async (_, key, init) => {
+            await mountGrid(torrents(6))
+            await click(3)
+            expect((await hit(key, init)).defaultPrevented).toBe(false)
+            expect(selected()).toEqual([3])
+            expect(wrapper!.emitted('open')).toBeUndefined()
+        })
+
+        // A header cell has its own keys (Enter and Space sort), and Ctrl+A selects rows only from
+        // the rows' grid, as before.
+        it.each([
+            ['Down', 'ArrowDown', {}],
+            ['Ctrl+A', 'a', { code: 'KeyA', ctrlKey: true }]
+        ])('leaves %s on a header cell to the header', async (_, key, init) => {
+            await mountGrid(torrents(6))
+            await click(3)
+            const th = wrapper!.get('thead th').element
+            expect((await hit(key, init, th)).defaultPrevented).toBe(false)
+            expect(selected()).toEqual([3])
+        })
+
+        it('moves the cursor to the row now in its place when a poll removes its row, selecting nothing', async () => {
+            const list = torrents(6)
+            await mountGrid(list)
+            await click(3)
+            await wrapper!.setProps({ rows: list.filter((t) => t.id !== 3) })
+            expect(cursors()).toEqual([4])
+            expect(active()).toBe('torrent-row-4')
+            expect(selected()).toEqual([3])
+            await hit('ArrowDown')
+            expect(selected()).toEqual([5])
+
+            // The last row goes: the cursor takes the new last one.
+            await click(6)
+            await wrapper!.setProps({ rows: list.filter((t) => t.id < 6) })
+            expect(cursors()).toEqual([5])
+
+            await wrapper!.setProps({ rows: [] })
+            expect(active()).toBeUndefined()
+            await wrapper!.setProps({ rows: list })
+            expect(cursors()).toEqual([])
+        })
+
+        it('keeps the cursor on its row when a poll sorts the rows again', async () => {
+            const list = torrents(6)
+            await mountGrid(list)
+            await click(2)
+            await wrapper!.setProps({ rows: [...list].reverse() })
+            expect(cursors()).toEqual([2])
+            // 6 5 4 3 2 1: Down goes to row 1.
+            await hit('ArrowDown')
+            expect(selected()).toEqual([1])
+        })
+
+        describe('the menu key', () => {
+            // Where a row and the grid sit on the screen.
+            const place = (el: Element, rect: Partial<DOMRect>) =>
+                vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect as DOMRect)
+            const contextmenu = (target: Element = scroller().element) => {
+                const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+                target.dispatchEvent(event)
+                return event
+            }
+            const menus = () => (wrapper!.emitted('context') ?? []) as [MouseEvent][]
+
+            it.each([
+                ['the menu key', 'ContextMenu', {}],
+                ['Shift+F10', 'F10', { shiftKey: true }]
+            ])(
+                'opens the menu for a selected cursor row on %s, under the row',
+                async (_, key, init) => {
+                    await mountGrid(torrents(6))
+                    await click(2)
+                    await click(4, { ctrlKey: true })
+                    place(scroller().element, { left: 40, top: 0, bottom: 640 })
+                    place(row(4).element, { left: -100, top: 96, bottom: 128 })
+                    const event = await hit(key, init)
+                    await flushPromises()
+                    expect(event.defaultPrevented).toBe(true)
+                    expect(selected()).toEqual([2, 4])
+                    expect(menus()).toHaveLength(1)
+                    const [[menu]] = menus()
+                    expect([menu.type, menu.clientX, menu.clientY]).toEqual([
+                        'contextmenu',
+                        40,
+                        128
+                    ])
+                }
+            )
+
+            it('selects an unselected cursor row first', async () => {
+                const seen: number[][] = []
+                await mountGrid(torrents(6), { onContext: () => seen.push(selected()) })
+                await click(2)
+                await click(4, { ctrlKey: true })
+                await click(4, { ctrlKey: true })
+                await hit('ContextMenu')
+                await flushPromises()
+                expect(seen).toEqual([[4]])
+            })
+
+            it('scrolls the cursor row into view first', async () => {
+                await mountGrid(torrents(2000))
+                await focusGrid()
+                await scrollTo(100 * ROW_HEIGHT)
+                await hit('ContextMenu')
+                await flushPromises()
+                expect(scroller().element.scrollTop).toBe(0)
+                expect(drawnIds()).toContain(1)
+                expect(selected()).toEqual([1])
+                expect(menus()).toHaveLength(1)
+            })
+
+            // The key's own contextmenu event follows on some systems, at the grid: the browser's
+            // menu would open over the grid's.
+            it("keeps the browser's menu off once after the key", async () => {
+                await mountGrid(torrents(6))
+                await click(2)
+                await hit('ContextMenu')
+                expect(contextmenu().defaultPrevented).toBe(true)
+                expect(contextmenu().defaultPrevented).toBe(false)
+                await flushPromises()
+                expect(menus()).toHaveLength(1)
+            })
+
+            // A right-click on the grid's empty area keeps the browser's menu.
+            it.each([
+                ['a pointer comes down', () => scroller().trigger('pointerdown')],
+                ['another key is pressed', () => hit('Shift', { shiftKey: true })]
+            ])("lets the browser's menu open once %s", async (_, after) => {
+                await mountGrid(torrents(6))
+                await click(2)
+                await hit('ContextMenu')
+                await after()
+                expect(contextmenu().defaultPrevented).toBe(false)
+            })
+
+            it('lets the key pass with no row to open', async () => {
+                await mountGrid([])
+                await focusGrid()
+                expect((await hit('ContextMenu')).defaultPrevented).toBe(false)
+                expect(contextmenu().defaultPrevented).toBe(false)
+                expect(menus()).toEqual([])
+            })
+        })
+
+        describe('on a phone', () => {
+            beforeEach(() => {
+                viewport.mobile.value = true
+            })
+
+            it('has no cursor, and leaves every key alone', async () => {
+                await mountGrid(torrents(6))
+                await focusGrid()
+                expect(cursors()).toEqual([])
+                for (const key of ['ArrowDown', 'Enter', ' ']) {
+                    expect((await hit(key)).defaultPrevented).toBe(false)
+                }
+                expect(selected()).toEqual([])
+                expect(wrapper!.emitted('open')).toBeUndefined()
+            })
+        })
+    })
+
     // The app's real styles (assets/_torrent-table.scss), which reach the grid inside the torrent
     // table's root, as TorrentTable draws it: `.torrent-table`, and `.stacked` on a phone.
     describe('in the real styles', () => {
@@ -1300,6 +1667,88 @@ describe('TorrentGrid', () => {
                 } finally {
                     removeHover()
                 }
+            })
+
+            // LOOM-140: the keyboard's cursor row is the only row with a focus marker, a 1px ring
+            // inside it while the grid has the keyboard's focus: in the on-selected colour on a
+            // selected row, so the moving end of a selection shows; in the primary on a row that
+            // Ctrl+click took out of the selection, which then has the ring alone.
+            describe('the cursor ring', () => {
+                const ringOf = (name: string) => {
+                    const style = styleOf(rowOf(name))
+                    return style.outlineStyle === 'solid'
+                        ? {
+                              width: style.outlineWidth,
+                              offset: style.outlineOffset,
+                              color: parseColor(style.outlineColor)
+                          }
+                        : null
+                }
+                const rings = () =>
+                    Object.fromEntries(['alpha', 'bravo', 'charlie'].map((n) => [n, ringOf(n)]))
+                const ring = (token: string) => ({
+                    width: '1px',
+                    offset: '-1px',
+                    color: tokenColor(token)
+                })
+                const key = async (key: string, init: KeyboardEventInit = {}) => {
+                    scroller().element.dispatchEvent(
+                        new KeyboardEvent('keydown', { key, bubbles: true, ...init })
+                    )
+                    await nextTick()
+                }
+
+                let removeFocus: () => void
+                beforeEach(() => {
+                    removeFocus = injectState(':focus-visible', '.focused')
+                })
+                afterEach(() => removeFocus())
+
+                it.each(LOOKS)(
+                    'rings the cursor row alone, after Shift+arrows and Ctrl+A, in %s mode',
+                    async (_, dark) => {
+                        await mountStyled(fresh(), { dark })
+                        scroller().element.focus()
+                        scroller().element.classList.add('focused')
+                        await key('Home')
+                        await key('ArrowDown', { shiftKey: true })
+                        await key('ArrowDown', { shiftKey: true })
+                        expect(useListViewStore().selection.size).toBe(3)
+                        const onSelected = {
+                            alpha: null,
+                            bravo: null,
+                            charlie: ring('--app-on-selected')
+                        }
+                        expect(rings()).toEqual(onSelected)
+                        await key('a', { code: 'KeyA', ctrlKey: true })
+                        expect(rings()).toEqual(onSelected)
+                    }
+                )
+
+                it.each(LOOKS)(
+                    'rings a cursor row Ctrl+click unselected in the primary, unfilled, in %s mode',
+                    async (_, dark) => {
+                        await mountStyled(fresh(), { dark })
+                        scroller().element.classList.add('focused')
+                        await rowOf('alpha').get('td').trigger('click')
+                        await rowOf('bravo').get('td').trigger('click', { ctrlKey: true })
+                        await rowOf('bravo').get('td').trigger('click', { ctrlKey: true })
+                        expect(rings()).toEqual({
+                            alpha: null,
+                            bravo: ring('--app-primary'),
+                            charlie: null
+                        })
+                        expect(parseColor(styleOf(rowOf('bravo')).backgroundColor)).toEqual(
+                            tokenColor('--app-surface')
+                        )
+                    }
+                )
+
+                it('draws no ring while the grid does not have the keyboard focus', async () => {
+                    await mountStyled()
+                    await rowOf('bravo').get('td').trigger('click')
+                    expect(rings()).toEqual({ alpha: null, bravo: null, charlie: null })
+                })
             })
         })
 

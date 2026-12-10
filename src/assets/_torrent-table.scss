@@ -480,6 +480,19 @@ $row-height-stacked: 64px;
         }
     }
 
+    // The keyboard's cursor row (LOOM-140), the only row with a focus marker: a 1px ring inside it
+    // while the grid has the keyboard's focus. An outline, which forced-colors mode keeps and the
+    // scroller cannot clip. On a selected row it is in the on-selected colour, so the moving end of
+    // a selection still shows; a row Ctrl+click took out of the selection has the ring alone.
+    .tt-scroller:focus-visible .tt-row.is-cursor {
+        outline: 1px solid var(--app-primary);
+        outline-offset: -1px;
+
+        &.is-selected {
+            outline-color: var(--app-on-selected);
+        }
+    }
+
     // A phone's card: its larger text, and no long-press callout or text selection to fight the
     // menu. Its height is the grid's --row-height too.
     &.stacked .tt-row {
