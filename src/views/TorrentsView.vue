@@ -120,7 +120,7 @@ const soleSelectedId = computed(() =>
 
 // It follows once the selection has rested this long (LOOM-140): the panel fetches its torrent, and
 // an arrow key held down the list selects row after row. A click waits the same, as the watch
-// cannot tell the two apart.
+// cannot tell the two apart. A panel closed during the pause stays closed when it ends.
 const DETAIL_FOLLOW_MS = 150
 let followTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -132,7 +132,7 @@ watch(soleSelectedId, (id) => {
     stopFollowing()
     if (id === null || detailId.value === null) return
     followTimer = setTimeout(() => {
-        detailId.value = id
+        if (detailId.value !== null) detailId.value = id
     }, DETAIL_FOLLOW_MS)
 })
 

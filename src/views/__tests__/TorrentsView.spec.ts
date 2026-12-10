@@ -454,6 +454,24 @@ describe('TorrentsView', () => {
             expect(panelId(wrapper)).toBeNull()
         })
 
+        // The pause looks again when it ends: a panel closed by any way meanwhile stays closed.
+        it('opens nothing when its pause ends on a closed panel', async () => {
+            const wrapper = await mountView()
+            const listView = useListViewStore()
+            await openPanel(wrapper, 1, 'pointer')
+            fakeTimeouts()
+
+            listView.select([2])
+            await flushPromises()
+            // A close that leaves the pause running.
+            const view = wrapper.findComponent(TorrentsView).vm as unknown as {
+                detailId: number | null
+            }
+            view.detailId = null
+            await wait(FOLLOW_MS)
+            expect(panelId(wrapper)).toBeNull()
+        })
+
         // Real timeouts, watched: an unmounted view keeps nothing running.
         it('drops the pause on unmount', async () => {
             const wrapper = await mountView()
