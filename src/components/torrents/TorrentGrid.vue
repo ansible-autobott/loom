@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import TorrentRow from './TorrentRow.vue'
 import TorrentTableHeader from './TorrentTableHeader.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
+import { useColumnResize } from '@/composables/useColumnResize'
 import { useLongPress } from '@/composables/useLongPress'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED, fillerColumn, tableMinWidth } from '@/lib/columnLayout'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
@@ -42,19 +43,30 @@ const columns = computed(() =>
         .map((c) => ({ ...DEFS.get(c.id)!, width: c.width }))
 )
 
+// A column whose edge is dragged is drawn at its live width until the release stores a width
+// (LOOM-143). Only the colgroup and the table's minimum width read it, not `columns`: the rows
+// stay as they are during the drag.
+const resize = useColumnResize(() => columns.value)
+const live = computed(() => resize.live.value ?? undefined)
+
 // The table fills its box, one column taking the spare width (lib/columnLayout). A box narrower
-// than the stored widths scrolls sideways.
-const filler = computed<ColumnId>(() => fillerColumn(prefs.value.nameFills, columns.value))
+// than the stored widths scrolls sideways. A dragged Name fills no more: the release stops it
+// filling (resizedWidth), so the last column shows where the spare width goes.
+const filler = computed<ColumnId>(() =>
+    fillerColumn(prefs.value.nameFills && live.value?.id !== 'name', columns.value)
+)
 
 const tableStyle = computed(() => ({
     tableLayout: 'fixed' as const,
     width: '100%',
-    minWidth: isMobile.value ? undefined : `${tableMinWidth(columns.value)}px`
+    minWidth: isMobile.value ? undefined : `${tableMinWidth(columns.value, live.value)}px`
 }))
 
 // With no width of its own, the filler is the column a fixed-layout table stretches.
 const colStyle = (col: { id: ColumnId; width: number }) =>
-    col.id === filler.value ? undefined : { width: `${col.width}px` }
+    col.id === filler.value
+        ? undefined
+        : { width: `${col.id === live.value?.id ? live.value.width : col.width}px` }
 
 // The one source of the row height: the virtualizer places rows by it, and the stylesheet draws
 // them at it through --row-height.
@@ -108,7 +120,11 @@ const virtualizer = useVirtualizer(
 // The virtualizer caches row placements by count and keys, not by estimateSize. New options build a
 // new getItemKey, which already places the rows again; measure() makes a switch between the
 // desktop and the phone's layout do so whatever the options look like, and drops any size cached.
-watch(isMobile, () => virtualizer.value.measure())
+// The phone's layout has no header: a drag its switch cuts short ends there, storing nothing.
+watch(isMobile, () => {
+    resize.cancel()
+    virtualizer.value.measure()
+})
 
 const items = computed(() => virtualizer.value.getVirtualItems())
 
@@ -231,7 +247,13 @@ function onTouchstart(e: TouchEvent) {
                     :style="colStyle(col)"
                 />
             </colgroup>
-            <TorrentTableHeader v-if="!isMobile" ref="head" :columns="columns" />
+            <TorrentTableHeader
+                v-if="!isMobile"
+                ref="head"
+                :columns="columns"
+                :resizing="live?.id"
+                @resize-start="resize.start"
+            />
             <tbody>
                 <tr v-if="topSpace > 0" class="tt-spacer tt-spacer-top" aria-hidden="true">
                     <td :colspan="span" :style="{ height: `${topSpace}px` }" />

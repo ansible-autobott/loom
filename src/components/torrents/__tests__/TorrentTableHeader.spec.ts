@@ -19,10 +19,15 @@ function mountHeader(columns = COLS) {
     const wrapper = mount(
         {
             components: { TorrentTableHeader },
-            props: ['columns'],
-            template: '<table><TorrentTableHeader :columns="columns" /></table>'
+            props: ['columns', 'resizing'],
+            template:
+                '<table><TorrentTableHeader :columns="columns" :resizing="resizing" /></table>'
         },
-        { props: { columns }, attachTo: document.body, global: { plugins: [PrimeVue] } }
+        {
+            props: { columns, resizing: null },
+            attachTo: document.body,
+            global: { plugins: [PrimeVue] }
+        }
     )
     return wrapper
 }
@@ -217,6 +222,51 @@ describe('TorrentTableHeader', () => {
             expect(seedersTh.find('.tt-header-icon').exists()).toBe(true)
             expect(seedersTh.attributes('aria-sort')).toBe('ascending')
             expect(sortIcons(wrapper)).toEqual({ seeders: 'asc' })
+        })
+    })
+
+    // LOOM-143: the handles a column's edge is dragged by.
+    describe('the resize handles', () => {
+        const handle = (wrapper: VueWrapper, id: ColumnId) => th(wrapper, id).find('.tt-resizer')
+
+        it('sit in every header but the last, hidden from assistive technology', () => {
+            const wrapper = mountHeader()
+            const withHandle = wrapper
+                .findAll('thead th')
+                .filter((cell) => cell.find('.tt-resizer').exists())
+                .map((cell) => cell.attributes('data-column'))
+            expect(withHandle).toEqual(['name', 'progress', 'private', 'seeders'])
+            for (const id of withHandle) {
+                const h = handle(wrapper, id as ColumnId)
+                expect(h.attributes('aria-hidden')).toBe('true')
+                expect(h.find('.tt-resizer-line').exists()).toBe(true)
+            }
+        })
+
+        it('hand a press on one to the grid, with its column', () => {
+            const wrapper = mountHeader()
+            const event = new PointerEvent('pointerdown', { bubbles: true, button: 0 })
+            handle(wrapper, 'progress').element.dispatchEvent(event)
+            const header = wrapper.getComponent(TorrentTableHeader)
+            expect(header.emitted('resizeStart')).toEqual([['progress', event]])
+        })
+
+        it('sort nothing on a click, which ends a drag', async () => {
+            const wrapper = mountHeader()
+            await handle(wrapper, 'name').trigger('click')
+            expect(usePrefsStore().prefs.sortColumn).toBe('progress')
+            expect(usePrefsStore().prefs.sortDirection).toBe('desc')
+        })
+
+        it('mark the one being dragged', async () => {
+            const wrapper = mountHeader()
+            const marked = () =>
+                wrapper
+                    .findAll('.tt-resizer.is-resizing')
+                    .map((h) => h.element.closest('th')!.dataset.column)
+            expect(marked()).toEqual([])
+            await wrapper.setProps({ resizing: 'private' })
+            expect(marked()).toEqual(['private'])
         })
     })
 

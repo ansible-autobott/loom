@@ -394,6 +394,135 @@ describe('TorrentGrid', () => {
         expect(wrapper!.findAll('tr.tt-row')[0].findAll('td')).toHaveLength(2)
     })
 
+    // LOOM-143: a column's edge dragged by its header handle. The rules of what is stored are
+    // lib/columnLayout's resizedWidth, and useColumnResize's spec; these are the grid's part.
+    describe('a column resize', () => {
+        const STORED: ColumnPref[] = [
+            { id: 'name', width: 300, enabled: true },
+            { id: 'hash', width: 100, enabled: false },
+            { id: 'eta', width: 100, enabled: true },
+            { id: 'ratio', width: 80, enabled: true }
+        ]
+
+        // jsdom has no pointer capture.
+        const captured = new Set<number>()
+        beforeEach(() => {
+            usePrefsStore().set('columns', STORED)
+            captured.clear()
+            Object.assign(Element.prototype, {
+                setPointerCapture: (id: number) => void captured.add(id),
+                hasPointerCapture: (id: number) => captured.has(id),
+                releasePointerCapture: (id: number) => void captured.delete(id)
+            })
+        })
+        afterEach(() => {
+            const proto = Element.prototype as Partial<Element>
+            delete proto.setPointerCapture
+            delete proto.hasPointerCapture
+            delete proto.releasePointerCapture
+        })
+
+        const th = (id: ColumnId) => wrapper!.get<HTMLElement>(`thead th[data-column="${id}"]`)
+        const handle = (id: ColumnId) => th(id).get<HTMLElement>('.tt-resizer')
+        const send = (id: ColumnId, type: string, clientX: number) =>
+            handle(id).element.dispatchEvent(
+                new PointerEvent(type, { pointerId: 1, button: 0, clientX, bubbles: true })
+            )
+        // A press on a column's handle, its header drawn `drawn` px wide.
+        function press(id: ColumnId, drawn: number, x: number) {
+            Object.defineProperty(th(id).element, 'offsetWidth', {
+                value: drawn,
+                configurable: true
+            })
+            send(id, 'pointerdown', x)
+        }
+        const widths = () =>
+            Object.fromEntries(
+                wrapper!
+                    .findAll<HTMLElement>('colgroup col')
+                    .map((col) => [col.attributes('data-column'), col.element.style.width])
+            )
+        const minWidth = () => wrapper!.get<HTMLElement>('table.tt-table').element.style.minWidth
+        const stored = (id: ColumnId) =>
+            usePrefsStore().prefs.columns.find((c) => c.id === id)!.width
+
+        it('draws a dragged column at its live width, and stores it on release', async () => {
+            await mountGrid(torrents(3))
+            press('eta', 100, 500)
+            send('eta', 'pointermove', 550)
+            await nextTick()
+            expect(widths()).toEqual({ name: '', eta: '150px', ratio: '80px' })
+            expect(minWidth()).toBe('530px')
+            expect(handle('eta').classes()).toContain('is-resizing')
+            expect(stored('eta')).toBe(100)
+
+            send('eta', 'pointerup', 550)
+            await nextTick()
+            expect(stored('eta')).toBe(150)
+            expect(widths()).toEqual({ name: '', eta: '150px', ratio: '80px' })
+            expect(minWidth()).toBe('530px')
+            expect(handle('eta').classes()).not.toContain('is-resizing')
+        })
+
+        // LOOM-97: Name dropped stays where it was dropped, so while dragged it is drawn at its
+        // live width, and the last column shows where the spare width goes.
+        it('hands the spare width to the last column while the filling Name is dragged', async () => {
+            await mountGrid(torrents(3))
+            press('name', 900, 900)
+            send('name', 'pointermove', 800)
+            await nextTick()
+            expect(widths()).toEqual({ name: '800px', eta: '100px', ratio: '' })
+
+            send('name', 'pointerup', 800)
+            await nextTick()
+            expect(usePrefsStore().prefs.nameFills).toBe(false)
+            expect(stored('name')).toBe(800)
+            expect(widths()).toEqual({ name: '800px', eta: '100px', ratio: '' })
+        })
+
+        it('does not sort the column on the click that ends the drag', async () => {
+            await mountGrid(torrents(3))
+            press('eta', 100, 500)
+            send('eta', 'pointerup', 520)
+            await handle('eta').trigger('click')
+            expect(usePrefsStore().prefs.sortColumn).toBe('progress')
+        })
+
+        // No new table: the scroller, its rows, its scroll position and the focused header stay.
+        it('keeps the rows, the scroll position and the focus over a resize', async () => {
+            await mountGrid(torrents(60))
+            const el = scroller().element
+            el.scrollLeft = 150
+            await scrollTo(320)
+            const firstRow = wrapper!.get('tr.tt-row').element
+            th('eta').element.focus()
+
+            press('eta', 100, 500)
+            send('eta', 'pointermove', 600)
+            send('eta', 'pointerup', 600)
+            await flushPromises()
+
+            expect(stored('eta')).toBe(200)
+            expect(scroller().element).toBe(el)
+            expect([el.scrollTop, el.scrollLeft]).toEqual([320, 150])
+            expect(wrapper!.get('tr.tt-row').element).toBe(firstRow)
+            expect(document.activeElement).toBe(th('eta').element)
+        })
+
+        it('drops a drag the switch to the phone layout cut short', async () => {
+            await mountGrid(torrents(3))
+            press('eta', 100, 500)
+            send('eta', 'pointermove', 550)
+            viewport.mobile.value = true
+            await flushPromises()
+            viewport.mobile.value = false
+            await flushPromises()
+            expect(widths()).toEqual({ name: '', eta: '100px', ratio: '80px' })
+            expect(minWidth()).toBe('480px')
+            expect(stored('eta')).toBe(100)
+        })
+    })
+
     describe('pointer selection and row events', () => {
         const row = (id: number) => wrapper!.get(`tr[data-row-id="${id}"]`)
         // A click lands on a row's cell, or on what the cell holds.
@@ -768,6 +897,74 @@ describe('TorrentGrid', () => {
                 } finally {
                     removeHover()
                 }
+            })
+
+            // LOOM-143: the column edges' resize handles. At rest a faint line (--app-border at
+            // half opacity), so the user knows where to press without reading it as a divider;
+            // under the pointer or while dragged, the primary. The hit area is wider than the line.
+            describe('the resize handles', () => {
+                const lineOf = (id: ColumnId) => {
+                    const style = styleOf(header(id).get('.tt-resizer-line'))
+                    return {
+                        color: parseColor(style.backgroundColor),
+                        opacity: style.opacity,
+                        width: style.width,
+                        top: style.top,
+                        bottom: style.bottom,
+                        right: style.right
+                    }
+                }
+                const rest = () => ({
+                    color: tokenColor('--app-border'),
+                    opacity: '0.5',
+                    width: '1px',
+                    // About 60% of the header's height, centred.
+                    top: '20%',
+                    bottom: '20%',
+                    right: '0px'
+                })
+                const lit = () => ({ color: tokenColor('--app-primary'), opacity: '1' })
+
+                it.each(LOOKS)(
+                    'draw a faint line at the edge of every header but the last, in %s mode',
+                    async (_, dark) => {
+                        await mountStyled(fresh(), { dark })
+                        const headers = wrapper!.findAll('thead th')
+                        const last = headers.at(-1)!
+                        expect(last.find('.tt-resizer').exists()).toBe(false)
+                        for (const th of headers.slice(0, -1)) {
+                            const id = th.attributes('data-column') as ColumnId
+                            expect(lineOf(id)).toEqual(rest())
+                            const area = styleOf(th.get('.tt-resizer'))
+                            expect(area.position).toBe('absolute')
+                            expect(area.right).toBe('0px')
+                            expect(parseFloat(area.width)).toBeGreaterThanOrEqual(6)
+                            expect(area.cursor).toBe('col-resize')
+                        }
+                    }
+                )
+
+                it.each(LOOKS)(
+                    'light the line in the primary under the pointer, in %s mode',
+                    async (_, dark) => {
+                        const removeHover = injectState(':hover', '.hovered')
+                        try {
+                            await mountStyled(fresh(), { dark })
+                            header('eta').get('.tt-resizer').element.classList.add('hovered')
+                            expect(lineOf('eta')).toMatchObject(lit())
+                            expect(lineOf('name')).toEqual(rest())
+                        } finally {
+                            removeHover()
+                        }
+                    }
+                )
+
+                // The pointer is captured during a drag, where :hover may not follow it.
+                it('light the line of the handle being dragged', async () => {
+                    await mountStyled()
+                    header('eta').get('.tt-resizer').element.classList.add('is-resizing')
+                    expect(lineOf('eta')).toMatchObject(lit())
+                })
             })
 
             // The keyboard's focus on a header: a 1px outline in the primary inside its edges.

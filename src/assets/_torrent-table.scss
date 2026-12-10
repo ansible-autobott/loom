@@ -328,6 +328,38 @@ $row-height-stacked: 64px;
         }
     }
 
+    // A column's resize handle (LOOM-143), at the right edge of every header but the last: a 6px
+    // strip inside the column, as the app's other edge handles are, with the resize cursor. Its
+    // line is faint at rest, --app-border at half opacity, so it shows where to press without
+    // reading as a divider; under the pointer, and while dragged (a class: the captured pointer
+    // may not keep :hover), it is the primary. The header cell, sticky, places it.
+    .tt-resizer {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 6px;
+        cursor: col-resize;
+        touch-action: none;
+
+        &:hover .tt-resizer-line,
+        &.is-resizing .tt-resizer-line {
+            background: var(--app-primary);
+            opacity: 1;
+        }
+    }
+
+    // About 60% of the header's height, centred.
+    .tt-resizer-line {
+        position: absolute;
+        top: 20%;
+        right: 0;
+        bottom: 20%;
+        width: 1px;
+        background: var(--app-border);
+        opacity: 0.5;
+    }
+
     .tt-header-content {
         display: flex;
         align-items: center;

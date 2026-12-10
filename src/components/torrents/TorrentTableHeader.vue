@@ -5,10 +5,17 @@ import { HEADER_ICONS, type ColumnDef, type ColumnId } from '@/lib/columns'
 import { usePrefsStore } from '@/stores/prefs'
 
 // The torrent grid's header row: one column header per enabled column, each a tab stop that sorts
-// its column on a click, Enter or Space. The sort lives in the prefs.
+// its column on a click, Enter or Space. The sort lives in the prefs. Every header but the last
+// holds the handle its column's right edge is dragged by (LOOM-143); the grid runs the drag.
 defineProps<{
     // The enabled columns in display order (only id, label and align are read).
     columns: readonly Pick<ColumnDef, 'id' | 'label' | 'align'>[]
+    // The column whose edge is being dragged.
+    resizing?: ColumnId | null
+}>()
+
+const emit = defineEmits<{
+    resizeStart: [id: ColumnId, event: PointerEvent]
 }>()
 
 const vTooltip = Tooltip
@@ -44,7 +51,7 @@ function sort(id: ColumnId) {
     <thead class="tt-head" :class="{ 'wrap-header': prefs.wrapHeader }">
         <tr role="row" aria-rowindex="1">
             <th
-                v-for="col in columns"
+                v-for="(col, i) in columns"
                 :key="col.id"
                 role="columnheader"
                 tabindex="0"
@@ -79,6 +86,18 @@ function sort(id: ColumnId) {
                         :class="sortIcon"
                         aria-hidden="true"
                     />
+                </span>
+                <!-- No keyboard resize: Settings sets the widths. The click that ends a drag does
+                     not reach the header, which would sort. -->
+                <span
+                    v-if="i < columns.length - 1"
+                    class="tt-resizer"
+                    :class="{ 'is-resizing': resizing === col.id }"
+                    aria-hidden="true"
+                    @pointerdown="emit('resizeStart', col.id, $event)"
+                    @click.stop
+                >
+                    <span class="tt-resizer-line" />
                 </span>
             </th>
         </tr>
