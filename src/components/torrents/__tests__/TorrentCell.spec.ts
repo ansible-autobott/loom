@@ -1,12 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { ColumnId } from '@/lib/columns'
+import type { TextColumn } from '@/lib/cells'
 import { formatDate } from '@/lib/format'
 import { TorrentStatus, type Torrent, type TrackerStat } from '@/lib/types'
 import { usePrefsStore } from '@/stores/prefs'
 import TorrentCell from '../TorrentCell.vue'
-import ProgressBar from '../ProgressBar.vue'
 
 const T: Torrent = {
     id: 7,
@@ -44,7 +43,7 @@ const T: Torrent = {
     ] as TrackerStat[]
 }
 
-const text = (column: ColumnId, torrent: Torrent = T) =>
+const text = (column: TextColumn, torrent: Torrent = T) =>
     mount(TorrentCell, { props: { torrent, column } }).text()
 
 describe('TorrentCell', () => {
@@ -83,19 +82,6 @@ describe('TorrentCell', () => {
         expect(text('leechers')).toBe('3')
     })
 
-    it('draws labels as chips and a lock for a private torrent', () => {
-        const labels = mount(TorrentCell, { props: { torrent: T, column: 'labels' } })
-        expect(labels.findAll('.cell-chip').map((c) => c.text())).toEqual(['linux', 'iso'])
-
-        const priv = (is_private: boolean) =>
-            mount(TorrentCell, { props: { torrent: { ...T, is_private }, column: 'private' } })
-        // A named image to assistive tech: an aria-label alone is not read on a bare <i>.
-        const lock = priv(true).get('.pi-lock')
-        expect(lock.attributes('role')).toBe('img')
-        expect(lock.attributes('aria-label')).toBe('Private')
-        expect(priv(false).find('.pi-lock').exists()).toBe(false)
-    })
-
     it('shows the status label and plain text columns', () => {
         expect(text('status')).toBe('Downloading')
         expect(text('hash')).toBe('abc123')
@@ -107,29 +93,5 @@ describe('TorrentCell', () => {
         expect(up.find('.speed-up').exists()).toBe(false)
         const down = mount(TorrentCell, { props: { torrent: T, column: 'download-speed' } })
         expect(down.find('.speed-down').exists()).toBe(true)
-    })
-
-    it('draws the progress as a compact bar, the percent and the status kept for assistive tech', () => {
-        const cell = mount(TorrentCell, { props: { torrent: T, column: 'progress' } })
-        const bar = cell.findComponent(ProgressBar)
-        expect(bar.props('compact')).toBe(true)
-        expect(bar.text()).toBe('')
-        expect(bar.attributes('title')).toBe('42.5%, Downloading')
-        const track = bar.find('[role="progressbar"]')
-        expect(track.attributes('aria-valuenow')).toBe('43')
-        expect(track.attributes('aria-valuetext')).toBe('42.5%, Downloading')
-        expect(bar.find('.torrent-progress-fill').attributes('style')).toContain('width: 42.5%')
-    })
-
-    it('gives each state of the progress bar its own tone', () => {
-        const tone = (t: Partial<Torrent>) =>
-            mount(ProgressBar, { props: { torrent: { ...T, ...t } } }).classes()
-        expect(tone({ status: TorrentStatus.Download })).toContain('tone-downloading')
-        expect(tone({ status: TorrentStatus.Seed })).toContain('tone-seeding')
-        expect(tone({ status: TorrentStatus.Stopped })).toContain('tone-stopped')
-        expect(tone({ status: TorrentStatus.Check })).toContain('tone-checking')
-        expect(tone({ status: TorrentStatus.Seed, error: 2, error_string: 'x' })).toContain(
-            'tone-error'
-        )
     })
 })

@@ -26,7 +26,7 @@ function trackers(t: Torrent): string {
 }
 
 // Every column drawn as text; the type keeps it complete as columns are added.
-type TextColumn = Exclude<ColumnId, 'progress' | 'labels' | 'private'>
+export type TextColumn = Exclude<ColumnId, 'progress' | 'labels' | 'private'>
 const TEXT: Record<TextColumn, (t: Torrent, h24: boolean) => string> = {
     name: (t) => t.name ?? '',
     eta: (t) => formatEta(t.eta ?? -1),

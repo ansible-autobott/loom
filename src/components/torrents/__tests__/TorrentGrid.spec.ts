@@ -17,6 +17,7 @@ import TorrentTableHeader from '../TorrentTableHeader.vue'
 import ProgressBar from '../ProgressBar.vue'
 import { contrast, parseColor, tokenColor } from '@/__tests__/colors'
 import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
+import { sizeTheScroller, stubPointerCapture } from '@/__tests__/virtualGrid'
 
 const viewport = vi.hoisted(() => ({ mobile: undefined as unknown as { value: boolean } }))
 
@@ -52,28 +53,9 @@ const torrents = (count: number): Torrent[] =>
 const VIEW_HEIGHT = 640
 const OVERSCAN = 10
 
-// jsdom lays nothing out. The virtualizer reads the scroller's size from clientWidth and
-// clientHeight, and its scroll range from scrollHeight; the box is given a size, and a scroll range
-// as tall as the rows. Only the scroller: every other element keeps jsdom's zeros.
+// The scroller's size (@/__tests__/virtualGrid), and a scroll range as tall as the rows mounted.
 let scrollHeight = 0
-const ownScrollTo = (Element.prototype as Partial<Element>).scrollTo
-function sizeTheScroller() {
-    const sized = (el: Element) => el.classList.contains('tt-scroller')
-    const size = (name: 'clientWidth' | 'clientHeight' | 'scrollHeight', value: () => number) => {
-        const own = Object.getOwnPropertyDescriptor(Element.prototype, name)!.get!
-        vi.spyOn(Element.prototype, name, 'get').mockImplementation(function (this: Element) {
-            return sized(this) ? value() : own.call(this)
-        })
-    }
-    size('clientWidth', () => 1000)
-    size('clientHeight', () => VIEW_HEIGHT)
-    size('scrollHeight', () => scrollHeight)
-    // jsdom has no Element.scrollTo: the virtualizer calls it on mount to keep its place.
-    Element.prototype.scrollTo = function (this: Element, options?: ScrollToOptions | number) {
-        if (typeof options === 'object' && options.top !== undefined) this.scrollTop = options.top
-        this.dispatchEvent(new Event('scroll'))
-    } as Element['scrollTo']
-}
+let unsizeTheScroller: () => void
 
 // A ResizeObserver a test can fire: jsdom has none, and test-setup's never calls back. The
 // virtualizer observes the scroller with one too.
@@ -103,22 +85,6 @@ class FiringResizeObserver {
     }
     static watching = (el: Element) =>
         [...FiringResizeObserver.live].some((ro) => ro.targets.includes(el))
-}
-
-// jsdom has no pointer capture: a resize handle's is kept in a set. Returns the undo.
-function stubPointerCapture() {
-    const captured = new Set<number>()
-    Object.assign(Element.prototype, {
-        setPointerCapture: (id: number) => void captured.add(id),
-        hasPointerCapture: (id: number) => captured.has(id),
-        releasePointerCapture: (id: number) => void captured.delete(id)
-    })
-    return () => {
-        const proto = Element.prototype as Partial<Element>
-        delete proto.setPointerCapture
-        delete proto.hasPointerCapture
-        delete proto.releasePointerCapture
-    }
 }
 
 let wrapper: VueWrapper | undefined
@@ -161,7 +127,11 @@ describe('TorrentGrid', () => {
         localStorage.clear()
         setActivePinia(createPinia())
         viewport.mobile = ref(false)
-        sizeTheScroller()
+        unsizeTheScroller = sizeTheScroller({
+            width: 1000,
+            height: VIEW_HEIGHT,
+            scrollHeight: () => scrollHeight
+        })
         vi.stubGlobal('ResizeObserver', FiringResizeObserver)
     })
     afterEach(() => {
@@ -171,8 +141,7 @@ describe('TorrentGrid', () => {
         vi.unstubAllGlobals()
         FiringResizeObserver.live.clear()
         vi.restoreAllMocks()
-        if (ownScrollTo) Element.prototype.scrollTo = ownScrollTo
-        else delete (Element.prototype as Partial<Element>).scrollTo
+        unsizeTheScroller()
         document.body.innerHTML = ''
     })
 

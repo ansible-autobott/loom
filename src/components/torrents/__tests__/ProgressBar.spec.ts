@@ -30,4 +30,16 @@ describe('ProgressBar', () => {
         expect(track.attributes('aria-valuetext')).toBe('42.5%, Seeding')
         expect(bar.classes()).toContain('tone-seeding')
     })
+
+    it('gives each state of the progress bar its own tone', () => {
+        const tone = (t: Partial<Torrent>) =>
+            mount(ProgressBar, { props: { torrent: { ...T, ...t } } }).classes()
+        expect(tone({ status: TorrentStatus.Download })).toContain('tone-downloading')
+        expect(tone({ status: TorrentStatus.Seed })).toContain('tone-seeding')
+        expect(tone({ status: TorrentStatus.Stopped })).toContain('tone-stopped')
+        expect(tone({ status: TorrentStatus.Check })).toContain('tone-checking')
+        expect(tone({ status: TorrentStatus.Seed, error: 2, error_string: 'x' })).toContain(
+            'tone-error'
+        )
+    })
 })

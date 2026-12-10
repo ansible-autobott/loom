@@ -144,6 +144,7 @@ describe('TorrentRow', () => {
         const track = bar.get('[role="progressbar"]')
         expect(track.attributes('aria-valuenow')).toBe('43')
         expect(track.attributes('aria-valuetext')).toBe('42.5%, Downloading')
+        expect(bar.get('.torrent-progress-fill').attributes('style')).toContain('width: 42.5%')
     })
 
     it('marks a stopped torrent', () => {
