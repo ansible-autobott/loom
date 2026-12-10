@@ -85,10 +85,10 @@ class FiringResizeObserver {
 
 let wrapper: VueWrapper | undefined
 
-async function mountGrid(rows: Torrent[]) {
+async function mountGrid(rows: Torrent[], listeners: Record<string, unknown> = {}) {
     scrollHeight = rows.length * (viewport.mobile.value ? ROW_HEIGHT_STACKED : ROW_HEIGHT)
     wrapper = mount(TorrentGrid, {
-        props: { rows },
+        props: { rows, ...listeners },
         attachTo: document.body,
         global: { plugins: [PrimeVue] }
     })
@@ -123,6 +123,7 @@ describe('TorrentGrid', () => {
         vi.stubGlobal('ResizeObserver', FiringResizeObserver)
     })
     afterEach(() => {
+        vi.useRealTimers()
         wrapper?.unmount()
         wrapper = undefined
         vi.unstubAllGlobals()
@@ -382,5 +383,219 @@ describe('TorrentGrid', () => {
             ['name', '']
         ])
         expect(wrapper!.findAll('tr.tt-row')[0].findAll('td')).toHaveLength(2)
+    })
+
+    describe('pointer selection and row events', () => {
+        const row = (id: number) => wrapper!.get(`tr[data-row-id="${id}"]`)
+        // A click lands on a row's cell, or on what the cell holds.
+        const cell = (id: number) => row(id).get('td')
+        const selected = () => [...useListViewStore().selection].sort((a, b) => a - b)
+        const click = (id: number, init: MouseEventInit = {}) => cell(id).trigger('click', init)
+        const pointerdown = (id: number, pointerType: string) =>
+            cell(id).element.dispatchEvent(
+                new PointerEvent('pointerdown', { pointerType, bubbles: true })
+            )
+        const longPress = (id: number) =>
+            cell(id).trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+
+        it('selects a clicked row alone, and makes it the cursor', async () => {
+            useListViewStore().select([2, 3])
+            await mountGrid(torrents(6))
+            await click(5)
+            expect(selected()).toEqual([5])
+            expect(row(5).attributes('aria-selected')).toBe('true')
+            expect(row(2).attributes('aria-selected')).toBe('false')
+            const cursors = wrapper!
+                .findAllComponents(TorrentRow)
+                .filter((r) => r.props('cursor'))
+                .map((r) => r.props('torrent').id)
+            expect(cursors).toEqual([5])
+        })
+
+        it('toggles a row on Ctrl or Meta+click, and Shift+click selects from the last clicked', async () => {
+            await mountGrid(torrents(6))
+            await click(2)
+            await click(4, { ctrlKey: true })
+            expect(selected()).toEqual([2, 4])
+            await click(2, { metaKey: true })
+            expect(selected()).toEqual([4])
+            // The Meta+click moved the anchor to row 2, out of the selection as it now is.
+            await click(6, { shiftKey: true })
+            expect(selected()).toEqual([2, 3, 4, 5, 6])
+            // The anchor stays where it was.
+            await click(1, { shiftKey: true })
+            expect(selected()).toEqual([1, 2])
+        })
+
+        it('selects a Shift+clicked row alone when no row was clicked before', async () => {
+            await mountGrid(torrents(6))
+            await click(3, { shiftKey: true })
+            expect(selected()).toEqual([3])
+            await click(5, { shiftKey: true })
+            expect(selected()).toEqual([3, 4, 5])
+        })
+
+        it('keeps the selection when a poll brings new copies of the rows', async () => {
+            const list = torrents(6)
+            await mountGrid(list)
+            await click(2)
+            await click(4, { ctrlKey: true })
+            await wrapper!.setProps({ rows: list.map((t) => ({ ...t, percent_done: 0.9 })) })
+            expect(selected()).toEqual([2, 4])
+            expect(row(4).attributes('aria-selected')).toBe('true')
+        })
+
+        it('keeps the anchor on its row when the rows are sorted again', async () => {
+            const list = torrents(6)
+            await mountGrid(list)
+            // Row 2, second from the top.
+            await click(2)
+            await wrapper!.setProps({ rows: [...list].reverse() })
+            // Now 6 5 4 3 2 1: the range runs from row 2, not from the second row (5).
+            await click(3, { shiftKey: true })
+            expect(selected()).toEqual([2, 3])
+        })
+
+        it('selects a Shift+clicked row alone once the anchor row is gone', async () => {
+            const list = torrents(6)
+            await mountGrid(list)
+            await click(2)
+            await wrapper!.setProps({ rows: list.filter((t) => t.id !== 2) })
+            await click(5, { shiftKey: true })
+            expect(selected()).toEqual([5])
+            await click(3, { shiftKey: true })
+            expect(selected()).toEqual([3, 4, 5])
+        })
+
+        it('toggles a tapped row on a touch screen, as a mouse click does not', async () => {
+            await mountGrid(torrents(6))
+            pointerdown(2, 'touch')
+            await click(2)
+            pointerdown(4, 'touch')
+            await click(4)
+            expect(selected()).toEqual([2, 4])
+            pointerdown(2, 'touch')
+            await click(2)
+            expect(selected()).toEqual([4])
+
+            pointerdown(5, 'mouse')
+            await click(5)
+            expect(selected()).toEqual([5])
+        })
+
+        it('leaves the selection alone on a click outside the rows', async () => {
+            await mountGrid(torrents(3))
+            useListViewStore().select([2])
+            await scroller().trigger('click')
+            await scroller().trigger('dblclick')
+            await scroller().trigger('contextmenu')
+            expect(selected()).toEqual([2])
+            expect(wrapper!.emitted('open')).toBeUndefined()
+            expect(wrapper!.emitted('context')).toBeUndefined()
+        })
+
+        it('opens a double-clicked row', async () => {
+            await mountGrid(torrents(3))
+            await cell(3).trigger('dblclick')
+            expect(wrapper!.emitted('open')).toEqual([[3, 'pointer']])
+        })
+
+        it('selects a right-clicked row first, then asks for its menu', async () => {
+            const seen: number[][] = []
+            useListViewStore().select([1, 2])
+            await mountGrid(torrents(6), { onContext: () => seen.push(selected()) })
+            await cell(4).trigger('contextmenu')
+            expect(seen).toEqual([[4]])
+            const [[event]] = wrapper!.emitted('context')! as [[Event]]
+            expect(event.type).toBe('contextmenu')
+
+            // It is the anchor now.
+            await click(6, { shiftKey: true })
+            expect(selected()).toEqual([4, 5, 6])
+        })
+
+        it('keeps a selection of several rows a right-click lands in', async () => {
+            useListViewStore().select([1, 2, 3])
+            await mountGrid(torrents(6))
+            await cell(2).trigger('contextmenu')
+            expect(selected()).toEqual([1, 2, 3])
+            expect(wrapper!.emitted('context')).toHaveLength(1)
+        })
+
+        it('selects the pressed row and asks for its menu on a long press', async () => {
+            useListViewStore().select([2])
+            await mountGrid(torrents(3))
+            vi.useFakeTimers()
+            await longPress(3)
+            vi.advanceTimersByTime(500)
+            expect(selected()).toEqual([3])
+            const emitted = wrapper!.emitted('context')!
+            expect(emitted).toHaveLength(1)
+            expect((emitted[0][0] as Event).type).toBe('touchstart')
+
+            // The click that ends the press neither selects nor opens.
+            await cell(3).trigger('touchend')
+            await click(3, { ctrlKey: true })
+            expect(selected()).toEqual([3])
+            expect(wrapper!.emitted('open')).toBeUndefined()
+        })
+
+        it('keeps a long press on its torrent when a poll sorts the rows again', async () => {
+            const list = torrents(3)
+            await mountGrid(list)
+            vi.useFakeTimers()
+            await longPress(1)
+            await wrapper!.setProps({ rows: [...list].reverse() })
+            vi.advanceTimersByTime(500)
+            expect(selected()).toEqual([1])
+            expect(wrapper!.emitted('context')).toHaveLength(1)
+        })
+
+        it('does nothing when the pressed torrent leaves the list during the press', async () => {
+            const list = torrents(3)
+            useListViewStore().select([2])
+            await mountGrid(list)
+            vi.useFakeTimers()
+            await longPress(1)
+            await wrapper!.setProps({ rows: list.filter((t) => t.id !== 1) })
+            vi.advanceTimersByTime(500)
+            expect(selected()).toEqual([2])
+            expect(wrapper!.emitted('context')).toBeUndefined()
+        })
+
+        it('gives up a long press when the finger moves away or the touch is cancelled', async () => {
+            await mountGrid(torrents(3))
+            vi.useFakeTimers()
+            await longPress(1)
+            await cell(1).trigger('touchmove', { touches: [{ clientX: 50, clientY: 5 }] })
+            vi.advanceTimersByTime(500)
+            await longPress(2)
+            await cell(2).trigger('touchcancel')
+            vi.advanceTimersByTime(500)
+            expect(selected()).toEqual([])
+            expect(wrapper!.emitted('context')).toBeUndefined()
+        })
+
+        it('ignores a long press outside the rows', async () => {
+            await mountGrid(torrents(3))
+            vi.useFakeTimers()
+            await scroller().trigger('touchstart', { touches: [{ clientX: 5, clientY: 5 }] })
+            vi.advanceTimersByTime(500)
+            expect(wrapper!.emitted('context')).toBeUndefined()
+        })
+
+        describe('on a phone', () => {
+            beforeEach(() => {
+                viewport.mobile.value = true
+            })
+
+            it('opens a tapped row, selecting nothing', async () => {
+                await mountGrid(torrents(3))
+                pointerdown(2, 'touch')
+                await click(2)
+                expect(wrapper!.emitted('open')).toEqual([[2, 'pointer']])
+                expect(selected()).toEqual([])
+            })
+        })
     })
 })
