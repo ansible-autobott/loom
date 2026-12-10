@@ -4,13 +4,18 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { nextTick, ref } from 'vue'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED } from '@/lib/columnLayout'
+import type { ColumnId } from '@/lib/columns'
 import type { ColumnPref } from '@/lib/config'
 import { TorrentStatus, type Torrent } from '@/lib/types'
 import { useListViewStore } from '@/stores/listView'
 import { usePrefsStore } from '@/stores/prefs'
 import TorrentGrid from '../TorrentGrid.vue'
 import TorrentRow from '../TorrentRow.vue'
+import TorrentStackedCell from '../TorrentStackedCell.vue'
 import TorrentTableHeader from '../TorrentTableHeader.vue'
+import ProgressBar from '../ProgressBar.vue'
+import { contrast, parseColor, tokenColor } from '@/__tests__/colors'
+import { compileComponentStyles, compileSheet, injectStyles } from '@/__tests__/styles'
 
 const viewport = vi.hoisted(() => ({ mobile: undefined as unknown as { value: boolean } }))
 
@@ -85,11 +90,15 @@ class FiringResizeObserver {
 
 let wrapper: VueWrapper | undefined
 
-async function mountGrid(rows: Torrent[], listeners: Record<string, unknown> = {}) {
+async function mountGrid(
+    rows: Torrent[],
+    listeners: Record<string, unknown> = {},
+    attachTo: Element = document.body
+) {
     scrollHeight = rows.length * (viewport.mobile.value ? ROW_HEIGHT_STACKED : ROW_HEIGHT)
     wrapper = mount(TorrentGrid, {
         props: { rows, ...listeners },
-        attachTo: document.body,
+        attachTo,
         global: { plugins: [PrimeVue] }
     })
     await flushPromises()
@@ -596,6 +605,506 @@ describe('TorrentGrid', () => {
                 expect(wrapper!.emitted('open')).toEqual([[2, 'pointer']])
                 expect(selected()).toEqual([])
             })
+        })
+    })
+
+    // The app's real styles (assets/_torrent-table.scss), which reach the grid inside the torrent
+    // table's root, as TorrentTable draws it: `.torrent-table`, and `.stacked` on a phone.
+    describe('in the real styles', () => {
+        const TORRENTS: Torrent[] = [
+            {
+                id: 1,
+                name: 'alpha',
+                status: TorrentStatus.Download,
+                percent_done: 0.5,
+                rate_download: 2000,
+                rate_upload: 1000,
+                eta: 90
+            },
+            {
+                id: 2,
+                name: 'bravo',
+                status: TorrentStatus.Seed,
+                percent_done: 1,
+                rate_upload: 3000
+            },
+            { id: 3, name: 'charlie', status: TorrentStatus.Stopped, percent_done: 0.1, eta: -1 }
+        ]
+        const fresh = () => TORRENTS.map((t) => ({ ...t }))
+
+        let removeStyles: () => void
+        beforeEach(() => {
+            removeStyles = injectStyles(
+                compileSheet('assets/main.scss'),
+                compileSheet('assets/_torrent-table.scss'),
+                compileComponentStyles('components/torrents/ProgressBar.vue', ProgressBar),
+                compileComponentStyles(
+                    'components/torrents/TorrentStackedCell.vue',
+                    TorrentStackedCell
+                )
+            )
+        })
+        afterEach(() => {
+            removeStyles()
+            document.documentElement.classList.remove('dark-mode')
+        })
+
+        // The grid in the table's root, on a phone too when `mobile`, in dark mode when `dark`.
+        async function mountStyled(
+            rows: Torrent[] = fresh(),
+            { mobile = false, dark = false } = {}
+        ) {
+            viewport.mobile.value = mobile
+            document.documentElement.classList.toggle('dark-mode', dark)
+            const root = document.createElement('div')
+            root.className = mobile ? 'torrent-table stacked' : 'torrent-table'
+            document.body.appendChild(root)
+            return mountGrid(rows, {}, root)
+        }
+
+        // The sheet once more with a state jsdom never matches read as a class, which the test then
+        // gives an element: `:hover` as `hovered`, `:focus-visible` as `focused`. The two weigh the
+        // same, and the copy repeats the real rules in their order.
+        const injectState = (state: string, as: string) =>
+            injectStyles(compileSheet('assets/_torrent-table.scss').replaceAll(state, as))
+
+        const rowOf = (name: string) => {
+            const row = wrapper!.findAll('tr.tt-row').find((tr) => tr.text().includes(name))
+            if (!row) throw new Error(`no row for ${name}`)
+            return row
+        }
+        const styleOf = (el: { element: Element }) => getComputedStyle(el.element)
+        const header = (id: ColumnId) => wrapper!.get(`thead th[data-column="${id}"]`)
+
+        const LOOKS = [
+            ['light', false],
+            ['dark', true]
+        ] as const
+        const PLACES = [
+            ['a desktop', false],
+            ['a phone', true]
+        ] as const
+
+        it('scrolls its rows itself, filling the box on the surface', async () => {
+            await mountStyled()
+            const style = styleOf(scroller())
+            expect(style.overflow).toBe('auto')
+            expect(style.flexGrow).toBe('1')
+            expect(style.minHeight).toBe('0px')
+            expect(parseColor(style.backgroundColor)).toEqual(tokenColor('--app-surface'))
+        })
+
+        describe('the header', () => {
+            // A header's colour and the weights of the header and its title.
+            const lookOf = (id: ColumnId) => {
+                const style = styleOf(header(id))
+                return {
+                    color: parseColor(style.color),
+                    weight: style.fontWeight,
+                    titleWeight: styleOf(header(id).get('.tt-title')).fontWeight
+                }
+            }
+
+            // --app-text-primary for the sorted header, --app-dim-text for the rest (LOOM-113).
+            it.each(LOOKS)(
+                'draws the sorted header bold in the primary text, the rest plain and dim, in %s mode',
+                async (_, dark) => {
+                    await mountStyled(fresh(), { dark })
+                    const sorted = tokenColor('--app-text-primary')
+                    const unsorted = tokenColor('--app-dim-text')
+                    // The two tones differ, or the colours below could not tell the headers apart.
+                    expect(sorted).not.toEqual(unsorted)
+                    expect(lookOf('progress')).toEqual({
+                        color: sorted,
+                        weight: '600',
+                        titleWeight: '600'
+                    })
+                    expect(lookOf('name')).toEqual({
+                        color: unsorted,
+                        weight: '400',
+                        titleWeight: '400'
+                    })
+                }
+            )
+
+            // The header separates the header from the rows, not one row from the next: it keeps
+            // its line (LOOM-142). It stays at the top of the scroller, over the rows.
+            it.each(LOOKS)(
+                'stays at the top on the surface, a 1px line under it, in %s mode',
+                async (_, dark) => {
+                    await mountStyled(fresh(), { dark })
+                    for (const th of wrapper!.findAll('thead th')) {
+                        const style = styleOf(th)
+                        expect(style.position).toBe('sticky')
+                        expect(style.top).toBe('0px')
+                        expect(parseColor(style.backgroundColor)).toEqual(
+                            tokenColor('--app-surface')
+                        )
+                        expect(style.borderBottomWidth).toBe('1px')
+                        expect(style.borderBottomStyle).toBe('solid')
+                        expect(parseColor(style.borderBottomColor)).toEqual(
+                            tokenColor('--app-border')
+                        )
+                        expect(style.borderTopWidth).toBe('0px')
+                    }
+                }
+            )
+
+            it('lights an unsorted header under the pointer, and leaves the sorted one', async () => {
+                const removeHover = injectState(':hover', '.hovered')
+                try {
+                    await mountStyled()
+                    const surface = tokenColor('--app-surface')
+                    for (const id of ['name', 'progress'] as const) {
+                        expect(parseColor(styleOf(header(id)).backgroundColor)).toEqual(surface)
+                        header(id).element.classList.add('hovered')
+                    }
+                    expect(lookOf('name').color).toEqual(tokenColor('--app-text-secondary'))
+                    expect(parseColor(styleOf(header('name')).backgroundColor)).toEqual(
+                        tokenColor('--app-surface-raised')
+                    )
+                    expect(lookOf('progress').color).toEqual(tokenColor('--app-text-primary'))
+                    expect(parseColor(styleOf(header('progress')).backgroundColor)).toEqual(surface)
+                } finally {
+                    removeHover()
+                }
+            })
+
+            // The keyboard's focus on a header: a 1px outline in the primary inside its edges.
+            it('outlines a header the keyboard focuses', async () => {
+                const removeFocus = injectState(':focus-visible', '.focused')
+                try {
+                    await mountStyled()
+                    const th = header('name')
+                    expect(styleOf(th).outlineStyle).not.toBe('solid')
+                    th.element.classList.add('focused')
+                    const style = styleOf(th)
+                    expect([style.outlineWidth, style.outlineStyle, style.outlineOffset]).toEqual([
+                        '1px',
+                        'solid',
+                        '-1px'
+                    ])
+                    expect(parseColor(style.outlineColor)).toEqual(tokenColor('--app-primary'))
+                } finally {
+                    removeFocus()
+                }
+            })
+
+            // Where the sorted header's arrow sits: pushed to the cell's far end, or drawn before
+            // the title (LOOM-134).
+            const sortPlaceOf = (id: ColumnId) => {
+                const style = styleOf(header(id).get('.tt-sort-icon'))
+                return { marginInlineStart: style.marginInlineStart, order: style.order }
+            }
+
+            it('puts the arrow at the right end of a sorted left-aligned header', async () => {
+                usePrefsStore().set('sortColumn', 'name')
+                await mountStyled()
+                expect(sortPlaceOf('name')).toMatchObject({ marginInlineStart: 'auto' })
+                expect(sortPlaceOf('name').order).not.toBe('-1')
+            })
+
+            it('puts the arrow before the title of a sorted right-aligned header', async () => {
+                usePrefsStore().set('sortColumn', 'size')
+                await mountStyled()
+                expect(sortPlaceOf('size')).toMatchObject({ order: '-1' })
+                expect(sortPlaceOf('size').marginInlineStart).not.toBe('auto')
+                expect(styleOf(header('size').get('.tt-header-content')).justifyContent).toBe(
+                    'flex-end'
+                )
+            })
+
+            // Name and two icon columns: Private left-aligned, Queue Position right-aligned.
+            const iconColumns = () =>
+                usePrefsStore().set('columns', [
+                    { id: 'name', width: 300, enabled: true },
+                    { id: 'private', width: 60, enabled: true },
+                    { id: 'queue', width: 60, enabled: true }
+                ] as ColumnPref[])
+
+            it('puts the arrow at the right end of a sorted left-aligned icon header', async () => {
+                iconColumns()
+                usePrefsStore().set('sortColumn', 'private')
+                await mountStyled()
+                expect(sortPlaceOf('private')).toMatchObject({ marginInlineStart: 'auto' })
+                expect(sortPlaceOf('private').order).not.toBe('-1')
+            })
+
+            it('puts the arrow before the icon of a sorted right-aligned icon header', async () => {
+                iconColumns()
+                usePrefsStore().set('sortColumn', 'queue')
+                await mountStyled()
+                expect(sortPlaceOf('queue')).toMatchObject({ order: '-1' })
+                expect(sortPlaceOf('queue').marginInlineStart).not.toBe('auto')
+                // The icon keeps its place in the flow, so the arrow's order draws it first.
+                expect(styleOf(header('queue').get('.tt-header-icon')).order).toBe('0')
+            })
+
+            // How a header's title is drawn: an icon column's is visually hidden (LOOM-114), a
+            // text column's wraps when the prefs say so.
+            const titleOf = (id: ColumnId) => {
+                const style = styleOf(header(id).get('.tt-title'))
+                return {
+                    position: style.position,
+                    clipPath: style.clipPath,
+                    whiteSpace: style.whiteSpace
+                }
+            }
+
+            it.each([
+                ['', false],
+                [', with wrapped headers', true]
+            ])(
+                "hides an icon column's title visually but not a text column's%s",
+                async (_, wrap) => {
+                    const prefs = usePrefsStore()
+                    prefs.set('wrapHeader', wrap)
+                    prefs.set('columns', [
+                        { id: 'name', width: 300, enabled: true },
+                        { id: 'private', width: 60, enabled: true },
+                        { id: 'ratio', width: 80, enabled: true }
+                    ] as ColumnPref[])
+                    await mountStyled()
+                    expect(titleOf('private')).toEqual({
+                        position: 'absolute',
+                        clipPath: 'inset(50%)',
+                        whiteSpace: 'nowrap'
+                    })
+                    expect(titleOf('ratio')).toMatchObject({
+                        whiteSpace: wrap ? 'normal' : 'nowrap'
+                    })
+                    expect(titleOf('ratio').position).not.toBe('absolute')
+                    expect(titleOf('ratio').clipPath).not.toBe('inset(50%)')
+                }
+            )
+        })
+
+        describe('the rows', () => {
+            // LOOM-142: no line between the rows, as the user's image shows: they sit on the
+            // plain surface, with no divider on a row or its cells, and no pattern behind them.
+            it.each(
+                PLACES.flatMap(([place, mobile]) =>
+                    LOOKS.map(([look, dark]) => [place, look, mobile, dark] as const)
+                )
+            )('draws no line between the rows on %s in %s mode', async (_, __, mobile, dark) => {
+                await mountStyled(fresh(), { mobile, dark })
+                const rows = wrapper!.findAll('tr.tt-row')
+                expect(rows).toHaveLength(3)
+                for (const row of rows) {
+                    expect(styleOf(row).borderBottomWidth).toBe('0px')
+                    for (const td of row.findAll('td')) {
+                        expect(styleOf(td).borderBottomWidth).toBe('0px')
+                        expect(styleOf(td).borderTopWidth).toBe('0px')
+                    }
+                }
+                expect(parseColor(styleOf(rowOf('alpha')).backgroundColor)).toEqual(
+                    tokenColor('--app-surface')
+                )
+                expect(styleOf(wrapper!.get('table.tt-table')).backgroundImage).toBe('none')
+                expect(styleOf(wrapper!.get('tbody')).backgroundImage).toBe('none')
+            })
+
+            // The grid's --row-height, the virtualizer's row height, is the height drawn. The
+            // cells pad the sides only, so the text does not grow the row. A phone's card reads in
+            // the larger stacked text (lr.$text-size-stacked, 0.88rem; 0.8125rem on a desktop).
+            it.each([
+                ['a desktop', false, ROW_HEIGHT, '9.6px', '13px'],
+                ['a phone', true, ROW_HEIGHT_STACKED, '12px', '14.08px']
+            ])(
+                'draws a row at the grid row height on %s, its cells padded at the sides',
+                async (_, mobile, height, side, fontSize) => {
+                    await mountStyled(fresh(), { mobile })
+                    const row = styleOf(rowOf('alpha'))
+                    expect([row.height, row.fontSize]).toEqual([`${height}px`, fontSize])
+                    const td = styleOf(rowOf('alpha').get('td'))
+                    expect([
+                        td.paddingTop,
+                        td.paddingRight,
+                        td.paddingBottom,
+                        td.paddingLeft
+                    ]).toEqual(['0px', side, '0px', side])
+                }
+            )
+
+            // A spacer stands in for the rows not drawn at exactly their height: no padding of
+            // its own adds to it.
+            it('pads no spacer', async () => {
+                await mountStyled(torrents(2000))
+                const td = styleOf(wrapper!.get('tr.tt-spacer-bottom td'))
+                expect([td.paddingTop, td.paddingBottom]).toEqual(['0px', '0px'])
+            })
+
+            it('lights an unselected row under the pointer, and leaves a selected one', async () => {
+                const removeHover = injectState(':hover', '.hovered')
+                try {
+                    await mountStyled()
+                    useListViewStore().select([2])
+                    await flushPromises()
+                    const fill = styleOf(rowOf('bravo')).backgroundColor
+                    for (const name of ['alpha', 'bravo']) {
+                        rowOf(name).element.classList.add('hovered')
+                    }
+                    expect(parseColor(styleOf(rowOf('alpha')).backgroundColor)).toEqual(
+                        tokenColor('--app-surface-raised')
+                    )
+                    expect(styleOf(rowOf('bravo')).backgroundColor).toBe(fill)
+                } finally {
+                    removeHover()
+                }
+            })
+        })
+
+        describe('a stopped row', () => {
+            const colorOf = (name: string, selector: string) =>
+                styleOf(rowOf(name).get(selector)).color
+
+            // The colours of the pieces of charlie's (stopped) row, in the order given.
+            const colorsOf = (selector: string) =>
+                rowOf('charlie')
+                    .findAll(selector)
+                    .map((el) => styleOf(el).color)
+
+            // A desktop row's progress is the bar alone (compact), its status in the tooltip.
+            const mountDesktop = () => {
+                usePrefsStore().set('columns', [
+                    { id: 'name', width: 300, enabled: true },
+                    { id: 'private', width: 60, enabled: true }
+                ] as ColumnPref[])
+                return mountStyled(fresh().map((t) => ({ ...t, is_private: true })))
+            }
+
+            // A phone's card: its status label under the bar, and the download and upload arrows
+            // (a stopped torrent shows no ETA).
+            const mountPhone = () => mountStyled(fresh(), { mobile: true })
+            const PHONE_PIECES = '.torrent-progress-status, .stacked-figure .pi'
+
+            // Every row carries a label chip.
+            const mountLabels = () => {
+                usePrefsStore().set('columns', [
+                    { id: 'name', width: 300, enabled: true },
+                    { id: 'labels', width: 120, enabled: true }
+                ] as ColumnPref[])
+                return mountStyled(fresh().map((t) => ({ ...t, labels: ['linux'] })))
+            }
+
+            const opacityOf = (name: string, selector: string) =>
+                styleOf(rowOf(name).get(selector)).opacity
+
+            // The pale stopped colour of the Nordic palette (#c0cdd7 light, #4f6372 dark), pinned
+            // so a revert to the dim text tokens (#516d80 light, #7590a3 dark) fails.
+            it.each([
+                ['light', false, 'rgb(192, 205, 215)'],
+                ['dark', true, 'rgb(79, 99, 114)']
+            ])(
+                'greys its name out in the pale stopped colour of %s mode',
+                async (_, dark, pale) => {
+                    await mountStyled(fresh(), { dark })
+                    expect(colorOf('charlie', '.cell-name')).toBe(pale)
+                }
+            )
+
+            // At least as greyed out against an active row's figures as LOOM-96 left it (LOOM-112's
+            // D2): 3.60:1 light, 2.09:1 dark then; 3.70:1 and 3.29:1 now.
+            it.each([
+                ['light', false, 3.6],
+                ['dark', true, 2.09]
+            ])(
+                'stands apart from an active row as far as before in %s mode',
+                async (_, dark, floor) => {
+                    await mountStyled(fresh(), { dark })
+                    const stopped = parseColor(colorOf('charlie', '.cell-name'))
+                    const figures = parseColor(styleOf(rowOf('alpha')).color)
+                    expect(contrast(stopped, figures)).toBeGreaterThanOrEqual(floor)
+                }
+            )
+
+            it('fades its label chips, and an active row keeps them whole', async () => {
+                await mountLabels()
+                expect(opacityOf('charlie', '.cell-chip')).toBe('0.6')
+                expect(opacityOf('alpha', '.cell-chip')).toBe('1')
+            })
+
+            it('greys its private icon out as pale as its name', async () => {
+                await mountDesktop()
+                const pale = colorOf('charlie', '.cell-name')
+                expect(pale).not.toBe(colorOf('alpha', '.cell-name'))
+                expect(colorOf('charlie', '.cell-private .pi')).toBe(pale)
+            })
+
+            it('keeps its private icon on-selected once selected', async () => {
+                await mountDesktop()
+                useListViewStore().select([3])
+                await flushPromises()
+                const onSelected = colorOf('charlie', '.cell-name')
+                expect(parseColor(onSelected)).toEqual(tokenColor('--app-on-selected'))
+                expect(colorOf('charlie', '.cell-private .pi')).toBe(onSelected)
+            })
+
+            it('greys its status label and figure icons out as pale as its name on a phone', async () => {
+                await mountPhone()
+                const pale = colorOf('charlie', '.cell-name')
+                expect(pale).not.toBe(colorOf('alpha', '.cell-name'))
+                expect(colorsOf(PHONE_PIECES)).toEqual([pale, pale, pale])
+            })
+
+            it('keeps its status label and figure icons on-selected once selected on a phone', async () => {
+                await mountPhone()
+                useListViewStore().select([3])
+                await flushPromises()
+                const onSelected = colorOf('charlie', '.cell-name')
+                expect(colorsOf(PHONE_PIECES)).toEqual([onSelected, onSelected, onSelected])
+            })
+        })
+
+        describe('a selected row', () => {
+            const trackOf = (name: string) => styleOf(rowOf(name).get('.torrent-progress-track'))
+
+            // The primary as a solid fill, its name in the on-selected ink: white on Fjord Slate
+            // (6.01:1) light, Nordic Moon on Harbor Mist (6.52:1) dark.
+            it.each([
+                ['light', false, 'rgb(255, 255, 255)', 'rgb(70, 103, 125)'],
+                ['dark', true, 'rgb(11, 30, 42)', 'rgb(126, 165, 193)']
+            ])('paints its name on the primary fill in %s mode', async (_, dark, name, fill) => {
+                await mountStyled(fresh(), { dark })
+                useListViewStore().select([3])
+                await flushPromises()
+                const row = rowOf('charlie')
+                expect(styleOf(row.get('.cell-name')).color).toBe(name)
+                expect(styleOf(row).backgroundColor).toBe(fill)
+            })
+
+            // The parts of a bar's look that a frame changes: the track's box, and the fill's
+            // rounded end.
+            const frameOf = (name: string) => {
+                const track = trackOf(name)
+                const fill = styleOf(rowOf(name).get('.torrent-progress-fill'))
+                return {
+                    border: [track.borderTopStyle, track.borderTopWidth],
+                    margin: track.marginTop,
+                    boxSizing: track.boxSizing,
+                    radius: track.borderTopLeftRadius,
+                    fillRadius: fill.borderTopRightRadius
+                }
+            }
+
+            // The user's call (LOOM-100): no frame around a selected row's bar, as in 7fbe82d,
+            // though a full bar then all but vanishes on the primary. Only the track's colour
+            // changes, and the track stays drawn to the right of the fill alone (ProgressBar's
+            // gradient), not solid.
+            it.each(PLACES)(
+                'draws its bar unframed, as an unselected row does, on %s',
+                async (_, mobile) => {
+                    await mountStyled(fresh(), { mobile })
+                    useListViewStore().select([3])
+                    await flushPromises()
+                    expect(rowOf('charlie').classes()).toContain('is-selected')
+                    expect(frameOf('charlie')).toEqual(frameOf('alpha'))
+                    expect(trackOf('charlie').backgroundImage).toMatch(/^linear-gradient\(to right/)
+                    expect(parseColor(trackOf('charlie').getPropertyValue('--track'))).toEqual(
+                        tokenColor('--app-on-selected')
+                    )
+                }
+            )
         })
     })
 })

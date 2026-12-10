@@ -34,10 +34,8 @@ $text-size-compact: 0.8rem;
     }
 }
 
-// The row: the surface behind it, a divider under it (a table draws it on its cells), and a 1px
-// ring in the primary inside it for the keyboard's focus.
-@mixin row {
-    border-bottom: 1px solid var(--app-border);
+// A row on its plain surface, with no line under it: rows read apart by their text alone (LOOM-142).
+@mixin surface {
     background: var(--app-surface);
     color: var(--app-text-secondary);
     text-decoration: none;
@@ -46,6 +44,13 @@ $text-size-compact: 0.8rem;
     // A Shift-click picks a range of rows, and would select the text between them as well, as a
     // double click would select a word of a cell.
     user-select: none;
+}
+
+// The row: its surface, a divider under it (a table draws it on its cells), and a 1px ring in the
+// primary inside it for the keyboard's focus.
+@mixin row {
+    @include surface;
+    border-bottom: 1px solid var(--app-border);
 
     &:focus-visible {
         outline: none;
@@ -53,12 +58,16 @@ $text-size-compact: 0.8rem;
     }
 }
 
-// A selected row is filled with the primary, its content in the on-selected colour, and has no
-// ring: the ring is the keyboard's focus alone. On the fill it is drawn in the on-selected colour,
-// so the row the arrow keys are on still shows after Ctrl+A.
-@mixin selected {
+// A selected row is filled with the primary, its content in the on-selected colour.
+@mixin selected-surface {
     background: var(--app-selected-bg);
     color: var(--app-on-selected);
+}
+
+// A selected row has no ring: the ring is the keyboard's focus alone. On the fill it is drawn in
+// the on-selected colour, so the row the arrow keys are on still shows after Ctrl+A.
+@mixin selected {
+    @include selected-surface;
 
     &:focus-visible {
         @include ring(var(--app-on-selected));

@@ -253,6 +253,210 @@ $row-height-stacked: 64px;
         }
     }
 
+    // The new table (TorrentGrid, LOOM-116): a scroll container around a plain table, its header
+    // drawn by TorrentTableHeader and its rows by TorrentRow. It takes over from the DataTable
+    // rules above, which go once TorrentTable draws it. The rows have no line between them
+    // (LOOM-142): they sit on the plain surface, and only the header keeps a line under it.
+
+    // The grid scrolls its rows itself, both ways, in the box the table root gives it. Below a
+    // short list it shows the plain surface.
+    .tt-scroller {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        background: var(--app-surface);
+    }
+
+    // Separate borders: collapsed ones belong to the table, so a sticky header cell would leave its
+    // line behind as the rows scroll under it.
+    .tt-table {
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    // The header stays at the top of the scroller, over the rows. Small text, so in the text
+    // tokens made for it (main.scss), the sorted header's too. Only the sorted header is bold, in
+    // the primary text; the rest are plain and dim (LOOM-113).
+    .tt-head th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        overflow: hidden;
+        background: var(--app-surface);
+        color: var(--app-dim-text);
+        border: 0 solid var(--app-border);
+        border-bottom-width: 1px;
+        padding: 0.55rem 0.6rem;
+        font-size: 0.7rem;
+        font-weight: 400;
+        letter-spacing: 0.04em;
+        text-align: start;
+        text-transform: uppercase;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+
+        &:not(.is-sorted):hover {
+            background: var(--app-surface-raised);
+            color: var(--app-text-secondary);
+        }
+
+        &.is-sorted {
+            color: var(--app-text-primary);
+            font-weight: 600;
+        }
+
+        // The keyboard's focus: a 1px outline in the primary, inside the cell's edges.
+        &:focus-visible {
+            outline: 1px solid var(--app-primary);
+            outline-offset: -1px;
+        }
+
+        &.align-right .tt-header-content {
+            justify-content: flex-end;
+        }
+
+        // The sorted header's arrow (LOOM-134): at the cell's right end on a left-aligned column,
+        // as in the user's image; before the title on a right-aligned one, so the title stays
+        // flush with the values below it.
+        &.is-sorted:not(.align-right) .tt-sort-icon {
+            margin-inline-start: auto;
+        }
+
+        &.align-right .tt-sort-icon {
+            order: -1;
+        }
+    }
+
+    .tt-header-content {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .tt-title {
+        @include lr.clip;
+    }
+
+    // The sorted header's arrow, a primeicons glyph, in its header's colour.
+    .tt-sort-icon {
+        font-size: 0.65rem;
+        width: 0.65rem;
+        height: 0.65rem;
+    }
+
+    // An icon column's icon (LOOM-114), in its header's colour.
+    .tt-header-icon {
+        font-size: 0.8rem;
+    }
+
+    .tt-head.wrap-header th {
+        white-space: normal;
+
+        .tt-title {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+    }
+
+    // An icon column's header shows its icon: its title is hidden but for screen readers, so the
+    // header keeps its name. After the wrapped title above, to win the tie with it.
+    .tt-head th.is-icon .tt-title {
+        @include st.sr-only;
+    }
+
+    // A row is the grid's --row-height (lib/columnLayout), the height the virtualizer places the
+    // rows by.
+    .tt-row {
+        @include lr.surface;
+        height: var(--row-height);
+        color: var(--row-text);
+
+        &:not(.is-selected):hover {
+            background: var(--app-surface-raised);
+            color: var(--row-text);
+        }
+
+        // Every piece of a selected row takes the on-selected colour, the speeds too whichever way
+        // switchSpeedColors points them. The rules outrank the cells' own and the scoped styles of
+        // ProgressBar and TorrentStackedCell.
+        &.is-selected {
+            --speed-down: var(--app-on-selected);
+            --speed-up: var(--app-on-selected);
+            @include lr.selected-surface;
+
+            .cell-name,
+            .cell-private .pi,
+            .stacked-figure .pi,
+            .torrent-progress-percent,
+            .torrent-progress-status {
+                color: var(--app-on-selected);
+            }
+
+            // A label chip inverts: the row's two colours swapped.
+            .cell-chip {
+                background: var(--app-on-selected);
+                color: var(--app-selected-bg);
+            }
+
+            // The bar keeps its tone on a track in the on-selected colour, with no frame around
+            // it, on purpose: the user's call (LOOM-100), as in 7fbe82d.
+            .torrent-progress-track {
+                --track: var(--app-on-selected);
+            }
+        }
+
+        // A stopped torrent is greyed out: every piece of text and every icon in the pale stopped
+        // colour, and the label chips faded. That includes the status under a phone's bar, whose
+        // own ProgressBar stopped tone these rules override. The pale text and the faded chips
+        // fall below 4.5:1 on purpose, so a stopped row reads as inactive at a glance. Its bar
+        // keeps ProgressBar's grey. A selected row keeps the on-selected colours above.
+        &.is-stopped:not(.is-selected) {
+            --row-name: var(--row-text-stopped);
+            --speed-down: var(--row-text-stopped);
+            --speed-up: var(--row-text-stopped);
+            color: var(--row-text-stopped);
+
+            .cell-private .pi,
+            .stacked-figure .pi,
+            .torrent-progress-percent,
+            .torrent-progress-status {
+                color: var(--row-text-stopped);
+            }
+
+            .cell-chip {
+                opacity: 0.6;
+            }
+        }
+
+        // The cells pad the sides only: the row's height is the grid's, whatever the text.
+        > td {
+            padding: 0 0.6rem;
+            overflow: hidden;
+            white-space: nowrap;
+
+            &.align-right {
+                text-align: right;
+            }
+        }
+    }
+
+    // A phone's card: its larger text, and no long-press callout or text selection to fight the
+    // menu. Its height is the grid's --row-height too.
+    &.stacked .tt-row {
+        font-size: lr.$text-size-stacked;
+        -webkit-touch-callout: none;
+
+        > td {
+            padding: 0 0.75rem;
+        }
+    }
+
+    // A spacer stands in for the rows not drawn, at exactly their height.
+    .tt-spacer > td {
+        padding: 0;
+    }
+
     .cell-text {
         @include lr.clip;
         display: block;
