@@ -70,7 +70,8 @@ watchEffect(() => {
 }
 
 /* The page title, in the top bar beside the way back: the size of a section's own title
-   (SettingsPageHeader), on one line, cut short on a narrow bar. */
+   (SettingsPageHeader), on one line. Only a desktop bar cuts it short, where the left slot shares
+   the bar's width; on a phone the slot takes its content's width (AppTopbar), and "Settings" fits. */
 .settings-title {
     min-width: 0;
     margin: 0;
