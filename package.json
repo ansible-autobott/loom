@@ -20,6 +20,7 @@
         "@fontsource-variable/inter": "^5.2.8",
         "@primeuix/themes": "^2.0.2",
         "@tanstack/vue-query": "^5.71.5",
+        "@tanstack/vue-virtual": "^3.13.60",
         "axios": "^1.7.8",
         "pinia": "^2.2.8",
         "primeflex": "^4.0.0",
