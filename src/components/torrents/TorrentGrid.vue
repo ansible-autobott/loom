@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import TorrentRow from './TorrentRow.vue'
+import TorrentTableHeader from './TorrentTableHeader.vue'
 import { useBreakpoints } from '@/composables/useBreakpoints'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED, fillerColumn, tableMinWidth } from '@/lib/columnLayout'
 import { COLUMNS, type ColumnId } from '@/lib/columns'
@@ -52,12 +53,36 @@ const colStyle = (col: { id: ColumnId; width: number }) =>
 const rowHeight = computed(() => (isMobile.value ? ROW_HEIGHT_STACKED : ROW_HEIGHT))
 
 const scroller = ref<HTMLElement>()
+const head = ref<ComponentPublicInstance>()
 
-// New options for each new list: the keys follow the rows' order, which every poll may change.
+// The header's height, in px, as drawn: a wrapped header grows. The rows start below it, and a
+// row scrolled into view stops below the sticky header, not under it. 0 on the phone, which has
+// no header.
+const headerHeight = ref(0)
+
+watch(
+    () => head.value?.$el as Element | undefined,
+    (el, _, onCleanup) => {
+        if (!el) {
+            headerHeight.value = 0
+            return
+        }
+        const observer = new ResizeObserver(([entry]) => {
+            headerHeight.value = entry.contentRect.height
+        })
+        observer.observe(el)
+        onCleanup(() => observer.disconnect())
+    },
+    { flush: 'post' }
+)
+
+// New options for each new list, whose keys follow the rows' order, which every poll may change,
+// and for each new header height.
 const virtualizer = useVirtualizer(
     computed(() => {
         const rows = props.rows
         const size = rowHeight.value
+        const header = headerHeight.value
         return {
             count: rows.length,
             getScrollElement: () => scroller.value ?? null,
@@ -65,7 +90,9 @@ const virtualizer = useVirtualizer(
             getItemKey: (index: number) => rows[index].id,
             // Until the scroller is mounted and measured: at most a window's height.
             initialRect: { width: 0, height: window.innerHeight },
-            overscan: OVERSCAN
+            overscan: OVERSCAN,
+            paddingStart: header,
+            scrollPaddingStart: header
         }
     })
 )
@@ -113,6 +140,7 @@ const rowCount = computed(() => props.rows.length + (isMobile.value ? 0 : 1))
                     :style="colStyle(col)"
                 />
             </colgroup>
+            <TorrentTableHeader v-if="!isMobile" ref="head" :columns="columns" />
             <tbody>
                 <tr v-if="topSpace > 0" class="tt-spacer tt-spacer-top" aria-hidden="true">
                     <td :colspan="span" :style="{ height: `${topSpace}px` }" />

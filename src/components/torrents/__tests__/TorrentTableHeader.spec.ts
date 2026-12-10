@@ -1,0 +1,230 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import PrimeVue from 'primevue/config'
+import { COLUMNS, type ColumnId } from '@/lib/columns'
+import { usePrefsStore } from '@/stores/prefs'
+import TorrentTableHeader from '../TorrentTableHeader.vue'
+
+const DEFS = new Map(COLUMNS.map((c) => [c.id, c]))
+const columnsOf = (...ids: ColumnId[]) => ids.map((id) => DEFS.get(id)!)
+
+// Name, two icon columns (Private left-aligned, Total Seeders right-aligned) and two text columns
+// (Progress, Ratio).
+const COLS = columnsOf('name', 'progress', 'private', 'seeders', 'ratio')
+
+// The table around the header: a <thead> mounted on its own lands in no table. Attached, so the
+// tooltip has a document to show in.
+function mountHeader(columns = COLS) {
+    const wrapper = mount(
+        {
+            components: { TorrentTableHeader },
+            props: ['columns'],
+            template: '<table><TorrentTableHeader :columns="columns" /></table>'
+        },
+        { props: { columns }, attachTo: document.body, global: { plugins: [PrimeVue] } }
+    )
+    return wrapper
+}
+
+const th = (wrapper: VueWrapper, id: ColumnId) => wrapper.get(`thead th[data-column="${id}"]`)
+
+// Each header that holds a sort icon, by column id, with the icon's direction.
+const sortIcons = (wrapper: VueWrapper) =>
+    Object.fromEntries(
+        wrapper
+            .findAll('thead th[data-column]')
+            .filter((cell) => cell.find('.tt-sort-icon').exists())
+            .map((cell) => {
+                const icon = cell.get('.tt-sort-icon').classes()
+                const up = icon.includes('pi-sort-amount-up-alt')
+                const down = icon.includes('pi-sort-amount-down')
+                return [cell.attributes('data-column'), up === down ? '?' : up ? 'asc' : 'desc']
+            })
+    )
+
+describe('TorrentTableHeader', () => {
+    beforeEach(() => {
+        localStorage.clear()
+        setActivePinia(createPinia())
+    })
+
+    it("draws one column header per column, in order, as the grid's first row", () => {
+        const wrapper = mountHeader()
+        const row = wrapper.get('thead tr')
+        expect(row.attributes()).toMatchObject({ role: 'row', 'aria-rowindex': '1' })
+        const cells = wrapper.findAll('thead th')
+        expect(cells.map((c) => c.attributes('data-column'))).toEqual([
+            'name',
+            'progress',
+            'private',
+            'seeders',
+            'ratio'
+        ])
+        expect(cells.map((c) => c.get('.tt-title').text())).toEqual([
+            'Name',
+            'Progress',
+            'Private',
+            'Total Seeders',
+            'Ratio'
+        ])
+        for (const cell of cells) {
+            // A tab stop each, so sorting needs no mouse.
+            expect(cell.attributes()).toMatchObject({ role: 'columnheader', tabindex: '0' })
+        }
+    })
+
+    it("aligns a right-aligned column's header with its values", () => {
+        const wrapper = mountHeader()
+        expect(th(wrapper, 'ratio').classes()).toContain('align-right')
+        expect(th(wrapper, 'name').classes()).not.toContain('align-right')
+    })
+
+    it('marks the prefs sort column, sorted and aloud, and no other', () => {
+        // Default: Progress, descending.
+        const wrapper = mountHeader()
+        expect(th(wrapper, 'progress').classes()).toContain('is-sorted')
+        expect(th(wrapper, 'progress').attributes('aria-sort')).toBe('descending')
+        expect(th(wrapper, 'name').classes()).not.toContain('is-sorted')
+        expect(th(wrapper, 'name').attributes('aria-sort')).toBe('none')
+    })
+
+    it('sorts by a clicked header, and flips the direction on each click after', async () => {
+        const wrapper = mountHeader()
+        const prefs = usePrefsStore()
+
+        await th(wrapper, 'name').trigger('click')
+        expect(prefs.prefs.sortColumn).toBe('name')
+        expect(prefs.prefs.sortDirection).toBe('asc')
+        expect(th(wrapper, 'name').attributes('aria-sort')).toBe('ascending')
+        expect(th(wrapper, 'progress').attributes('aria-sort')).toBe('none')
+
+        await th(wrapper, 'name').trigger('click')
+        expect(prefs.prefs.sortColumn).toBe('name')
+        expect(prefs.prefs.sortDirection).toBe('desc')
+        expect(th(wrapper, 'name').attributes('aria-sort')).toBe('descending')
+
+        await th(wrapper, 'name').trigger('click')
+        expect(prefs.prefs.sortDirection).toBe('asc')
+    })
+
+    it('starts a newly sorted column ascending, whatever the direction before', async () => {
+        // Default: Progress, descending.
+        const wrapper = mountHeader()
+        await th(wrapper, 'ratio').trigger('click')
+        expect(usePrefsStore().prefs.sortColumn).toBe('ratio')
+        expect(usePrefsStore().prefs.sortDirection).toBe('asc')
+    })
+
+    it.each(['Enter', ' '])(
+        'sorts on %j, and keeps the key from scrolling the page',
+        async (key) => {
+            const wrapper = mountHeader()
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+            th(wrapper, 'name').element.dispatchEvent(event)
+            await wrapper.vm.$nextTick()
+            expect(event.defaultPrevented).toBe(true)
+            expect(usePrefsStore().prefs.sortColumn).toBe('name')
+            expect(usePrefsStore().prefs.sortDirection).toBe('asc')
+
+            th(wrapper, 'name').element.dispatchEvent(
+                new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+            )
+            expect(usePrefsStore().prefs.sortDirection).toBe('desc')
+        }
+    )
+
+    it('leaves other keys alone', async () => {
+        const wrapper = mountHeader()
+        const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })
+        th(wrapper, 'name').element.dispatchEvent(event)
+        expect(event.defaultPrevented).toBe(false)
+        expect(usePrefsStore().prefs.sortColumn).toBe('progress')
+    })
+
+    describe('the sort icon', () => {
+        it('sits on the sort column alone, and points the sort direction', async () => {
+            const wrapper = mountHeader()
+            expect(sortIcons(wrapper)).toEqual({ progress: 'desc' })
+
+            usePrefsStore().set('sortDirection', 'asc')
+            await wrapper.vm.$nextTick()
+            expect(sortIcons(wrapper)).toEqual({ progress: 'asc' })
+        })
+
+        it('moves to a newly sorted column', async () => {
+            const wrapper = mountHeader()
+            await th(wrapper, 'name').trigger('click')
+            expect(sortIcons(wrapper)).toEqual({ name: 'asc' })
+        })
+
+        it('is hidden from assistive technology, which reads aria-sort instead', () => {
+            const wrapper = mountHeader()
+            expect(th(wrapper, 'progress').get('.tt-sort-icon').attributes('aria-hidden')).toBe(
+                'true'
+            )
+        })
+
+        it('carries each of its classes once', () => {
+            const wrapper = mountHeader()
+            const classes = th(wrapper, 'progress')
+                .get('.tt-sort-icon')
+                .attributes('class')!
+                .split(/\s+/)
+            expect(classes.sort()).toEqual(['pi', 'pi-sort-amount-down', 'tt-sort-icon'])
+        })
+    })
+
+    describe("an icon column's header", () => {
+        it('draws an icon, and keeps its title for screen readers', () => {
+            const wrapper = mountHeader()
+            const privateTh = th(wrapper, 'private')
+            expect(privateTh.classes()).toContain('is-icon')
+            const icon = privateTh.get('i.tt-header-icon')
+            expect(icon.classes()).toEqual(expect.arrayContaining(['pi', 'pi-lock']))
+            expect(icon.attributes('aria-hidden')).toBe('true')
+            // The title stays, for the header's accessible name.
+            expect(privateTh.get('.tt-title').text()).toBe('Private')
+
+            const ratioTh = th(wrapper, 'ratio')
+            expect(ratioTh.classes()).not.toContain('is-icon')
+            expect(ratioTh.find('.tt-header-icon').exists()).toBe(false)
+        })
+
+        it('draws an icon in a right-aligned icon column', () => {
+            const wrapper = mountHeader()
+            const seedersTh = th(wrapper, 'seeders')
+            expect(seedersTh.classes()).toEqual(expect.arrayContaining(['is-icon', 'align-right']))
+            expect(seedersTh.get('i.tt-header-icon').classes()).toEqual(
+                expect.arrayContaining(['pi', 'pi-user-plus'])
+            )
+            expect(seedersTh.get('.tt-title').text()).toBe('Total Seeders')
+        })
+
+        it('names the column in a tooltip on hover', async () => {
+            const wrapper = mountHeader()
+            await th(wrapper, 'private').get('.tt-header-icon').trigger('mouseenter')
+            await vi.waitFor(() => expect(document.querySelector('.p-tooltip')).not.toBeNull())
+            expect(document.querySelector('.p-tooltip')!.textContent).toBe('Private')
+            wrapper.unmount()
+        })
+
+        it('keeps aria-sort and the sort icon on a sorted icon column', () => {
+            usePrefsStore().set('sortColumn', 'seeders')
+            usePrefsStore().set('sortDirection', 'asc')
+            const wrapper = mountHeader()
+            const seedersTh = th(wrapper, 'seeders')
+            expect(seedersTh.find('.tt-header-icon').exists()).toBe(true)
+            expect(seedersTh.attributes('aria-sort')).toBe('ascending')
+            expect(sortIcons(wrapper)).toEqual({ seeders: 'asc' })
+        })
+    })
+
+    it('wraps long titles when the prefs say so', async () => {
+        const wrapper = mountHeader()
+        expect(wrapper.get('thead').classes()).not.toContain('wrap-header')
+        usePrefsStore().set('wrapHeader', true)
+        await wrapper.vm.$nextTick()
+        expect(wrapper.get('thead').classes()).toContain('wrap-header')
+    })
+})

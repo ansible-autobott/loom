@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import PrimeVue from 'primevue/config'
 import { nextTick, ref } from 'vue'
 import { ROW_HEIGHT, ROW_HEIGHT_STACKED } from '@/lib/columnLayout'
 import type { ColumnPref } from '@/lib/config'
@@ -9,6 +10,7 @@ import { useListViewStore } from '@/stores/listView'
 import { usePrefsStore } from '@/stores/prefs'
 import TorrentGrid from '../TorrentGrid.vue'
 import TorrentRow from '../TorrentRow.vue'
+import TorrentTableHeader from '../TorrentTableHeader.vue'
 
 const viewport = vi.hoisted(() => ({ mobile: undefined as unknown as { value: boolean } }))
 
@@ -51,11 +53,45 @@ function sizeTheScroller() {
     } as Element['scrollTo']
 }
 
+// A ResizeObserver a test can fire: jsdom has none, and test-setup's never calls back. The
+// virtualizer observes the scroller with one too.
+class FiringResizeObserver {
+    static live = new Set<FiringResizeObserver>()
+    targets: Element[] = []
+    constructor(private callback: ResizeObserverCallback) {
+        FiringResizeObserver.live.add(this)
+    }
+    observe(el: Element) {
+        this.targets.push(el)
+    }
+    unobserve(el: Element) {
+        this.targets = this.targets.filter((t) => t !== el)
+    }
+    disconnect() {
+        this.targets = []
+        FiringResizeObserver.live.delete(this)
+    }
+    // Reports a new height for `el` to whoever observes it.
+    static resize(el: Element, height: number) {
+        for (const ro of FiringResizeObserver.live) {
+            if (!ro.targets.includes(el)) continue
+            const entry = { target: el, contentRect: { height } } as unknown as ResizeObserverEntry
+            ro.callback([entry], ro as unknown as ResizeObserver)
+        }
+    }
+    static watching = (el: Element) =>
+        [...FiringResizeObserver.live].some((ro) => ro.targets.includes(el))
+}
+
 let wrapper: VueWrapper | undefined
 
 async function mountGrid(rows: Torrent[]) {
     scrollHeight = rows.length * (viewport.mobile.value ? ROW_HEIGHT_STACKED : ROW_HEIGHT)
-    wrapper = mount(TorrentGrid, { props: { rows }, attachTo: document.body })
+    wrapper = mount(TorrentGrid, {
+        props: { rows },
+        attachTo: document.body,
+        global: { plugins: [PrimeVue] }
+    })
     await flushPromises()
     return wrapper
 }
@@ -84,10 +120,13 @@ describe('TorrentGrid', () => {
         setActivePinia(createPinia())
         viewport.mobile = ref(false)
         sizeTheScroller()
+        vi.stubGlobal('ResizeObserver', FiringResizeObserver)
     })
     afterEach(() => {
         wrapper?.unmount()
         wrapper = undefined
+        vi.unstubAllGlobals()
+        FiringResizeObserver.live.clear()
         vi.restoreAllMocks()
         if (ownScrollTo) Element.prototype.scrollTo = ownScrollTo
         else delete (Element.prototype as Partial<Element>).scrollTo
@@ -167,8 +206,81 @@ describe('TorrentGrid', () => {
 
     it('draws no row when there are none', async () => {
         await mountGrid([])
-        expect(wrapper!.findAll('tr')).toHaveLength(0)
+        expect(wrapper!.findAll('tbody tr')).toHaveLength(0)
         expect(scroller().attributes('aria-rowcount')).toBe('1')
+    })
+
+    describe('the header', () => {
+        const thead = () => wrapper!.get('thead').element
+
+        it('heads the rows with the enabled columns, inside the scroller', async () => {
+            await mountGrid(torrents(3))
+            const header = wrapper!.getComponent(TorrentTableHeader)
+            expect(header.props('columns').map((c) => c.id)).toEqual(
+                usePrefsStore()
+                    .prefs.columns.filter((c) => c.enabled)
+                    .map((c) => c.id)
+            )
+            expect(scroller().element.contains(thead())).toBe(true)
+            expect(thead().nextElementSibling?.tagName).toBe('TBODY')
+        })
+
+        it('starts the rows below the header, at the height it measures', async () => {
+            await mountGrid(torrents(2000))
+            // Two rows' height, as a wrapped header could be.
+            FiringResizeObserver.resize(thead(), 2 * ROW_HEIGHT)
+            await nextTick()
+            await scrollTo(100 * ROW_HEIGHT)
+
+            // The rows sit two rows further down: row 98 (id 99) is the first in view.
+            const first = 98 - OVERSCAN + 1
+            const last = 98 + VIEW_HEIGHT / ROW_HEIGHT + OVERSCAN
+            expect(drawnIds()).toEqual(range(first, last))
+            expect(spacer('top')).toBe(`${(first - 1) * ROW_HEIGHT}px`)
+            expect(spacer('bottom')).toBe(`${(2000 - last) * ROW_HEIGHT}px`)
+        })
+
+        it('scrolls a row into view below the sticky header, not under it', async () => {
+            await mountGrid(torrents(2000))
+            FiringResizeObserver.resize(thead(), 40)
+            await nextTick()
+            const grid = wrapper!.vm as unknown as {
+                virtualizer: { scrollToIndex: (i: number, o: { align: 'start' }) => void }
+            }
+            grid.virtualizer.scrollToIndex(100, { align: 'start' })
+            await nextTick()
+            // Row 100 starts at 40 + 100 rows; it stops 40 px below the scroller's top.
+            expect(scroller().element.scrollTop).toBe(100 * ROW_HEIGHT)
+        })
+
+        it('stops watching the header when it goes, and on unmount', async () => {
+            await mountGrid(torrents(3))
+            const desktopHead = thead()
+            expect(FiringResizeObserver.watching(desktopHead)).toBe(true)
+
+            viewport.mobile.value = true
+            await flushPromises()
+            expect(wrapper!.find('thead').exists()).toBe(false)
+            expect(FiringResizeObserver.watching(desktopHead)).toBe(false)
+
+            viewport.mobile.value = false
+            await flushPromises()
+            const head = thead()
+            expect(FiringResizeObserver.watching(head)).toBe(true)
+            wrapper!.unmount()
+            wrapper = undefined
+            expect(FiringResizeObserver.watching(head)).toBe(false)
+        })
+
+        it('leaves no room for a header on a phone, which has none', async () => {
+            await mountGrid(torrents(2000))
+            FiringResizeObserver.resize(thead(), 2 * ROW_HEIGHT)
+            viewport.mobile.value = true
+            await flushPromises()
+            const shown = VIEW_HEIGHT / ROW_HEIGHT_STACKED + OVERSCAN
+            expect(drawnIds()).toEqual(range(1, shown))
+            expect(spacer('bottom')).toBe(`${(2000 - shown) * ROW_HEIGHT_STACKED}px`)
+        })
     })
 
     describe('stacked, on a phone', () => {
